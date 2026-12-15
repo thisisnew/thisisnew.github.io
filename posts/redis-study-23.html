@@ -1,7 +1,7 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="초당 10만 건을 처리한 서버가 7만 건짜리보다 느릴 수 있을까? 처리량은 일정 시간에 끝낸 작업 수다. 사용자가 한 건을 얼마나 기다렸는지는 지연 분포로 따로 확인한다."><title>Redis 23 · 벤치마크와 처리량 해석 — 빠르다는 숫자에 조건을 붙이기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-23.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 23 / 30 · DEEP STUDY</p><h1>벤치마크와 처리량 해석 — 빠르다는 숫자에 조건을 붙이기</h1><p class="subtitle"><strong>초당 10만 건을 처리한 서버가 7만 건짜리보다 느릴 수 있을까?</strong></p>
 <p>처리량은 일정 시간에 끝낸 작업 수다. 사용자가 한 건을 얼마나 기다렸는지는 지연 분포로 따로 확인한다.</p>
 <p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-14">실습</a> · <a href="#worked-example">야간 배치라면 어느 쪽이 유리할까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">파이프라인 깊이만 바꾼 두 결과</a></li>
-<li><a href="#section-2">고속도로 통행량과 자동차 한 대의 이동 시간</a></li>
+<li><a href="#section-2">클라이언트를 늘리면 어디서부터 대기가 생길까?</a></li>
 <li><a href="#section-3">가장 먼저 단위를 정의한다</a></li>
 <li><a href="#section-4">실험 질문이 먼저이고 도구는 나중이다</a></li>
 <li><a href="#section-5">redis-benchmark를 어떻게 읽을까</a></li>
@@ -27,10 +27,9 @@
 <tr><td>B</td><td>초당 10만 건, p99는 18ms였다.</td></tr>
 <tr><td>조회 API</td><td>초당 6만 건 이상, p99 10ms 이하면 A만 두 조건을 만족한다.</td></tr></tbody></table>
 <p>아래 벤치마크 수치는 모두 가상 예시이며 이 저장소에서 실제로 Redis 처리량이나 p99를 측정했다는 의미가 아니다. 실제로 실행한 Java 실습은 기본 명령과 오류 의미 검증이고 성능 테스트가 아니다. </p>
-<h2 id="section-2">고속도로 통행량과 자동차 한 대의 이동 시간</h2>
-<p>처리량을 고속도로 톨게이트를 통과하는 자동차 수에 비유해 보자. 초당 100대가 지나간다는 것은 통행량이다. 자동차 한 대가 입구에서 출구까지 2분 걸린다는 것은 지연 시간이다.</p>
-<p>통행량이 많다고 각 자동차가 빠르게 도착한다고 보장하지 않는다. 오히려 진입 차량을 계속 늘리면 도로 안에 줄이 생겨 개별 이동 시간이 길어질 수 있다.</p>
-<p>Redis에서도 초당 완료 명령 수와 명령 하나의 지연은 다른 지표다. 연결 수를 늘리면 동시에 진행 중인 요청이 증가하여 서버가 더 바쁘게 일할 수 있다.</p>
+<h2 id="section-2">클라이언트를 늘리면 어디서부터 대기가 생길까?</h2>
+<p>연결 수를 10개에서 20개로 늘리자 처리량이 두 배 가까이 올랐다. 다시 40개로 늘렸더니 처리량은 거의 그대로인데 p99만 길어졌다. 이때는 요청이 어느 구간에서 기다리는지 확인한다.</p>
+<p>같은 GET 1만 건이라도 응답이 100바이트일 때와 100KiB일 때는 값의 전송량이 1,024배 차이 난다. 명령 조합과 데이터 크기, 연결 수와 파이프라인 깊이를 고정한 뒤 한 조건씩 바꿔 본다.</p>
 <p>어느 지점까지는 처리량이 증가하지만 자원 한계에 가까워지면 대기열이 늘고 꼬리 지연이 악화될 수 있다. 최고 처리량만 보고 운영 부하를 그 수준에 맞추면 작은 변동에도 지연이 급격히 늘어날 수 있다.</p>
 <p>이 비유의 한계도 있다. Redis 명령은 길이가 모두 같은 자동차가 아니다. 작은 GET과 큰 응답을 만드는 조회는 드는 비용이 다르다. 자료구조를 순회하는 명령이나 Lua 스크립트도 각각 필요한 CPU와 메모리, 네트워크 비용이 다르다.</p>
 <p>큰 화물차와 자전거를 같은 한 대로 세는 것처럼, 명령 수만 세면 서로 다른 일을 같은 단위로 취급하게 된다. 그래서 명령 혼합과 데이터 크기를 기록해야 한다.</p>
