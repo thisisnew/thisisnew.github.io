@@ -19,7 +19,7 @@ const root=path.resolve(__dirname,'..');
     if(await page.locator('details.question[open]').count()!==questions)errors.push(`expand ${width}/${n}`);
     await page.getByRole('button',{name:'모든 답변 접기',exact:true}).click();
     if(await page.locator('details.question[open]').count()!==0)errors.push(`collapse ${width}/${n}`);
-    await page.locator('summary').first().focus();await page.keyboard.press('Enter');
+    await page.locator('details.question > summary').first().focus();await page.keyboard.press('Enter');
     if(await page.locator('details.question[open]').count()!==1)errors.push(`keyboard ${width}/${n}`);
    }
    const state=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,skin:getComputedStyle(document.body).backgroundColor,h1:document.querySelector('h1').textContent}));
