@@ -1,2 +1,25 @@
 body{margin:0}main{max-width:910px;margin:auto;padding:30px}a:hover{text-decoration:underline}h1{overflow-wrap:anywhere}h2,h3{scroll-margin-top:20px}pre{font:14px/1.7 ui-monospace,SFMono-Regular,monospace}pre code{padding:0!important}.subtitle{font-size:19px}.note,.toc{padding:20px;margin:24px 0}.toc h2{margin:0 0 15px!important}.toc ol{padding-left:24px}.toc li{margin:7px 0}article li{margin:10px 0;line-height:1.95}article blockquote{margin:24px 0;padding:8px 22px;border-left:5px solid #428c69;background:#f3eac5}article table{border-collapse:collapse;width:100%;margin:24px 0;font-size:15px}article th,article td{border:2px solid #b6a07e;padding:12px;text-align:left;overflow-wrap:anywhere}article th{background:#edf1cb}article .table-scroll{overflow-x:auto}summary{font-weight:750}details p{margin:12px 0}.qa-tools{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}button{padding:8px 14px;cursor:pointer}footer{padding:30px 0;font-size:13px}nav a{max-width:100%}article img{max-width:100%}@media(max-width:600px){article th,article td{padding:7px;font-size:13px}pre{font-size:12px}.toc{padding:14px}}
 article,header,aside,nav,footer{overflow-wrap:anywhere;min-width:0}article code{word-break:break-word}.table-scroll{max-width:100%;width:100%}
+
+/* JVM articles */
+body:not(:has(.layout)) main:has(.walk){max-width:820px!important;padding:32px clamp(16px,4vw,48px) 64px!important}
+body:not(:has(.layout)) header h1{font-size:clamp(24px,3.6vw,36px)!important;line-height:1.4!important;padding:18px 20px!important;margin:18px 0 26px!important;word-break:keep-all}
+body:not(:has(.layout)) header p.lead,body:not(:has(.layout)) article .walk p{font-size:17px!important;line-height:1.85!important;word-break:keep-all;overflow-wrap:anywhere}
+body:not(:has(.layout)) article .walk h2{margin-top:28px!important}
+body:not(:has(.layout)) article h3{font-size:21px!important;line-height:1.5!important;margin:32px 0 12px!important;word-break:keep-all}
+body:not(:has(.layout)) article details{scroll-margin-top:18px;margin:14px 0!important}
+body:not(:has(.layout)) article details>summary{padding:13px 16px!important;word-break:keep-all}
+body:not(:has(.layout)) article details:not([open])>summary:before{content:"▶ "}
+article details.topic>section,article .check>p{padding:4px clamp(12px,2vw,22px) 14px;background:#fffbea}
+article .check>p{margin:0;padding-top:14px}
+article .walk pre{max-width:100%;overflow:auto}
+article .steps{line-height:1.65}
+article .steps td,article .steps th{word-break:keep-all;overflow-wrap:anywhere}
+body:not(:has(.layout)) article p.scope{margin-top:38px;font-size:14px!important}
+@media(max-width:600px){
+ body:not(:has(.layout)) main:has(.walk){padding:18px 14px 44px!important;margin:10px auto 26px!important}
+ body:not(:has(.layout)) article .walk pre{white-space:pre-wrap!important;overflow-wrap:anywhere;padding:13px!important;font-size:13px!important}
+ body:not(:has(.layout)) article .walk pre code{white-space:inherit!important;font-size:inherit!important}
+ body:not(:has(.layout)) article .walk p,body:not(:has(.layout)) header p.lead{font-size:16px!important}
+ article .steps{font-size:14px}
+}
