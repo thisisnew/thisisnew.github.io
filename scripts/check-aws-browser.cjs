@@ -6,7 +6,7 @@ for(const width of [1440,390]){await page.setViewportSize({width,height:960});
  const q=page.locator('details.question');const count=await q.count();if(count<4)throw Error('Q&A count '+n);
  await page.getByRole('button',{name:'모든 답변 펼치기',exact:true}).click();if(await page.locator('details.question[open]').count()!==count)throw Error('expand '+n);
  await page.getByRole('button',{name:'모든 답변 접기',exact:true}).click();if(await page.locator('details.question[open]').count())throw Error('collapse '+n);
- await page.locator('summary').first().focus();await page.keyboard.press('Enter');if(!await q.first().getAttribute('open').then(x=>x!==null))throw Error('keyboard '+n);
+ await page.locator('details.question > summary').first().focus();await page.keyboard.press('Enter');if(!await q.first().getAttribute('open').then(x=>x!==null))throw Error('keyboard '+n);
  if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('overflow '+width+' '+n);
  if(await page.locator('body').getAttribute('data-series')!=='aws')throw Error('category '+n);
  rows.push({width,n,questions:count,expandCollapse:true,keyboard:true,noOverflow:true});
