@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="DB 전체 복사가 끝났는데 바로 새 DB로 연결해도 될까? 복사하는 동안 원본에 들어온 변경까지 새 DB가 반영했는지 확인해야 합니다. 전환 직전에는 기존 DB에 쓰는 앱과 배치도 빠짐없이 찾아야 합니다."><title>AWS 11 · 마이그레이션과 하이브리드: 서버·DB·파일은 다르게 옮긴다 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-11.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 11 / 22 · CORE · 2026-10-20</p><h1>마이그레이션과 하이브리드: 서버·DB·파일은 다르게 옮긴다</h1><p class="subtitle"><strong>DB 전체 복사가 끝났는데 바로 새 DB로 연결해도 될까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="오전 9시에 데이터 복사를 시작했습니다. 정오에 끝났는데 그사이 주문이 300건 더 들어왔습니다. 이대로 새 서버를 열어도 될까요?"><title>AWS 11 · 운영 중인 쇼핑몰을 AWS로 옮기는 동안 새 주문은 어떻게 할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-11.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 11 / 22 · 기초부터 읽기</p><h1>운영 중인 쇼핑몰을 AWS로 옮기는 동안 새 주문은 어떻게 할까?</h1><p class="lead">오전 9시에 데이터 복사를 시작했습니다. 정오에 끝났는데 그사이 주문이 300건 더 들어왔습니다. 이대로 새 서버를 열어도 될까요?</p></header><article><section class="walk beginner"><pre><code>09시  기존 주문 10,000건
+12시  기존 DB 10,300건
+12시  새 DB에 처음 복사한 주문 10,000건</code></pre><h3><span class="seq">1</span> 먼저 무엇을 옮기는지 나눕니다</h3><p>주문 서버에는 프로그램과 설정이 있습니다. 상품 사진은 파일이고 주문 내역은 계속 바뀌는 DB에 있습니다.</p>
+<p>서버를 통째로 복제해도 복제 이후에 DB에 기록된 주문까지 저절로 옮겨지지는 않습니다.</p>
+<h3><span class="seq">2</span> 처음 복사한 뒤의 변경을 따라갑니다</h3><p>지원하는 DB 조합에서는 AWS DMS가 기존 데이터를 옮긴 뒤 변경 기록을 읽어 새 DB에 반영할 수 있습니다.</p>
+<p>이 방식을 CDC라고 합니다. 새 주문뿐 아니라 오전에 취소한 주문과 수정된 주소도 확인합니다.</p>
+<h3><span class="seq">3</span> 마지막 차이를 없애고 연결을 바꿉니다</h3><p>잠시 새 쓰기를 멈출 수 있다면 기존 DB에 마지막으로 기록된 변경까지 도착했는지 확인합니다.</p>
+<p>주문 번호와 금액, 상태를 대조한 뒤 앱이 새 DB에 쓰게 합니다. 새 DB에 주문이 생긴 뒤 되돌릴 때는 그 주문을 어떻게 보존할지도 정해 둡니다.</p><section class="try-it"><h3>두 DB의 주문 수가 같으면 이전이 끝났을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>건수만 같으면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 기존 주문 한 건을 취소해도 행을 지우지 않고 상태만 바꿀 수 있습니다.</p></details><details name="choice" class="choice"><summary>취소와 수정 내역도 대조한다</summary><p><strong>맞습니다.</strong> 배송지나 결제 상태가 달라도 행 수는 같을 수 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-12.html">다음 글 · 오늘 많이 본 상품과 지난달 많이 본 상품은 어떻게 집계할까? →</a></section><details class="extension"><summary>더 공부하기 · 마이그레이션과 하이브리드: 서버·DB·파일은 다르게 옮긴다</summary><p class="subtitle"><strong>DB 전체 복사가 끝났는데 바로 새 DB로 연결해도 될까?</strong></p>
 <p>복사하는 동안 원본에 들어온 변경까지 새 DB가 반영했는지 확인해야 합니다. 전환 직전에는 기존 DB에 쓰는 앱과 배치도 빠짐없이 찾아야 합니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">남은 6만 건은 몇 분이면 따라잡을까?</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">복사가 끝난 뒤에도 주문이 모자라는 이유</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">남은 6만 건은 몇 분이면 따라잡을까?</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">복사가 끝난 뒤에도 주문이 모자라는 이유</a></li>
 <li><a href="#section-2">도구를 이전 단위로 비교하기</a></li>
 <li><a href="#section-3">DMS: 전체 복사 후 변경분을 따라가기</a></li>
 <li><a href="#section-4">전환 시점과 쓰기 주체</a></li>
@@ -13,7 +20,7 @@
 <li><a href="#section-10">데이터 복사 완료와 서비스 이전 완료 사이</a></li>
 <li><a href="#section-11">이전 작업의 종료 조건</a></li>
 <li><a href="#section-12">새 DB로 옮긴 뒤 다시 돌아갈 수 있을까</a></li>
-<li><a href="#section-13">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">복사가 끝난 뒤에도 주문이 모자라는 이유</h2>
+<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">복사가 끝난 뒤에도 주문이 모자라는 이유</h2>
 <p>오전 9시에 주문 테이블을 옮기기 시작했습니다. 9시 10분에 기존 주문의 배송지가 바뀌고 9시 20분에는 새 주문이 생겼습니다. 처음 읽은 내용만 복사했다면 이 변경들이 빠질 수 있습니다.</p>
 <p>AWS DMS에서 전체 로드와 변경 데이터 캡처(CDC)를 함께 쓰면 원본에서 이어지는 변경을 추적할 수 있습니다. 원본 엔진에서 필요한 로그를 제공해야 하며, 대상에 아직 적용하지 못한 변경량도 살펴야 합니다.</p>
 <h2 id="section-2">도구를 이전 단위로 비교하기</h2>
@@ -164,4 +171,4 @@
 <li><p><a href="https://docs.aws.amazon.com/dms/latest/userguide/CHAP_Validating.html">DMS 데이터 검증 범위</a></p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-10.html">← 비용 관리: Cost Explorer·Budgets·Savings Plans를 제대로 읽기</a><a href="/posts/aws-study-12.html">데이터 분석 흐름: Kinesis·Firehose·Flink·Athena·Glue·Redshift·MSK →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-10.html">← 10 · 이번 달 AWS 요금이 갑자기 늘었다면 어디부터 볼까?</a><a href="/posts/aws-study-12.html">12 · 오늘 많이 본 상품과 지난달 많이 본 상품은 어떻게 집계할까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

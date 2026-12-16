@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="백업 파일이 정상인데 왜 복원한 서버에서 키가 사라졌을까? 백업 당시에는 유효해도 복원할 때 만료 시각을 지났을 수 있다. 파일이 온전한지와 업무 데이터가 예상대로 남았는지를 따로 확인한다."><title>Redis 06 · 백업과 재해 복구 — 파일 생성이 아니라 복원 가능한 상태를 증명하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 06 / 30 · DEEP STUDY</p><h1>백업과 재해 복구 — 파일 생성이 아니라 복원 가능한 상태를 증명하기</h1><p class="subtitle"><strong>백업 파일이 정상인데 왜 복원한 서버에서 키가 사라졌을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="오전 10시에 장애가 났습니다. 백업 파일을 여는 데는 성공했지만 고객이 주문을 다시 넣을 수 있었던 건 10시 45분이었습니다."><title>Redis 06 · 백업 파일이 정상인데 복구 훈련은 왜 실패했을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 06 / 30 · 기초부터 읽기</p><h1>백업 파일이 정상인데 복구 훈련은 왜 실패했을까?</h1><p class="lead">오전 10시에 장애가 났습니다. 백업 파일을 여는 데는 성공했지만 고객이 주문을 다시 넣을 수 있었던 건 10시 45분이었습니다.</p></header><article><section class="walk beginner"><pre><code>파일 가져오기  15분
+Redis에 읽기   10분
+앱 연결과 검증 20분</code></pre><h3><span class="seq">1</span> 운영과 분리한 곳에서 열어 봅니다</h3><p>백업이 있는 곳에 접근할 권한과 필요한 설정을 준비합니다. 별도의 테스트 서버에 복원해 실제로 읽히는지 확인합니다.</p>
+<p>운영 데이터 위에 바로 복원하면 지금 남아 있는 최신 기록까지 잃을 수 있습니다.</p>
+<h3><span class="seq">2</span> 무엇이 돌아왔는지 확인합니다</h3><p>키 개수만 보면 가격이 맞는지 알 수 없습니다. 미리 기록해 둔 주문의 상태와 재고를 대조합니다.</p>
+<p>만료 시각이 지난 키는 복원한 뒤 보이지 않을 수 있으니 오래 남아야 하는 데이터와 구분합니다.</p>
+<h3><span class="seq">3</span> 앱에서 주문까지 해 봅니다</h3><p>15분과 10분을 더하면 Redis를 준비하는 시간은 25분입니다. 앱 설정 변경과 테스트까지 더하면 45분입니다.</p>
+<p>30분 안에 주문을 받아야 한다면 마지막 구간도 줄여야 합니다.</p><section class="try-it"><h3>파일을 읽는 시간만 10분에서 5분으로 줄이면 30분 안에 열 수 있을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>20분이면 된다</summary><p><strong>다시 생각해 보세요.</strong> 앱 연결과 검증에 걸리는 20분이 빠졌습니다.</p></details><details name="choice" class="choice"><summary>아직 40분이 걸린다</summary><p><strong>맞습니다.</strong> 15분과 5분과 20분을 모두 더해야 합니다.</p></details></section><a class="continue" href="/posts/redis-study-07.html">다음 글 · 복제 연결이 끊기면 데이터를 처음부터 다시 받을까? →</a></section><details class="extension"><summary>더 공부하기 · 백업과 재해 복구 — 파일 생성이 아니라 복원 가능한 상태를 증명하기</summary><p class="subtitle"><strong>백업 파일이 정상인데 왜 복원한 서버에서 키가 사라졌을까?</strong></p>
 <p>백업 당시에는 유효해도 복원할 때 만료 시각을 지났을 수 있다. 파일이 온전한지와 업무 데이터가 예상대로 남았는지를 따로 확인한다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">복구 훈련에 15분이 주어졌다면 어디까지 재야 할까?</a> · <a href="#section-24">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">아침 9시 백업을 정오에 복원했다</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">복구 훈련에 15분이 주어졌다면 어디까지 재야 할까?</a> · <a href="#section-24">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">아침 9시 백업을 정오에 복원했다</a></li>
 <li><a href="#section-2">백업은 복사 버튼이 아니라 되돌아갈 약속이다</a></li>
 <li><a href="#section-3">영속성, 복제, 백업, 재해 복구를 분리하기</a></li>
 <li><a href="#section-4">RPO와 RTO를 업무 언어로 바꾸기</a></li>
@@ -27,7 +34,7 @@
 <li><a href="#section-24">면접 질문과 답변</a></li>
 <li><a href="#section-25">복구 기록 예시. 담당자가 바뀌어도 같은 판단을 내릴 수 있게 쓰기</a></li>
 <li><a href="#section-26">파일에서 서비스까지 복구하기</a></li>
-<li><a href="#section-27">정리와 공식 자료</a></li></ol></details></aside><article><h2 id="section-1">아침 9시 백업을 정오에 복원했다</h2>
+<li><a href="#section-27">정리와 공식 자료</a></li></ol></details></aside><h2 id="section-1">아침 9시 백업을 정오에 복원했다</h2>
 <p>Redis는 만료 시각을 절대 시각으로 저장한다. 파일을 보관한 동안에도 시간은 흐른다. 서버 시계가 맞는다고 가정하고 다음 세 키를 보자.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>9시 30분 만료 세션</td><td>조회되지 않는 게 정상이다.</td></tr>
 <tr><td>15시 만료 쿠폰</td><td>약 세 시간이 남아야 한다.</td></tr>
@@ -695,4 +702,4 @@ public final class RestoreBusinessLesson {
 <li><a href="https://redis.io/docs/latest/commands/info/">INFO</a>, <a href="https://redis.io/docs/latest/commands/lastsave/">LASTSAVE</a>: 저장 상태와 최근 성공 시각의 확인.</li>
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">Redis replication</a>: 복제의 역할과 비동기 특성.</li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-05.html">← AOF 기록·재작성·복구 — 성공 응답과 디스크 내구성 사이</a><a href="/posts/redis-study-07.html">복제 원리와 재동기화 — 같은 이력의 어디까지 따라왔는가 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-05.html">← 05 · Redis가 성공이라고 답하면 디스크에도 기록됐을까?</a><a href="/posts/redis-study-07.html">07 · 복제 연결이 끊기면 데이터를 처음부터 다시 받을까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

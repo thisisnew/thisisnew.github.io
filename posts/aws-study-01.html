@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="SAA 문제에서 ‘운영 부담 최소화’가 보이면 무엇부터 읽을까? 언제까지 어떤 결과를 돌려줘야 하는지 먼저 찾으세요. 그 기한을 지키는 후보끼리 설치와 패치, 장애 복구에 드는 일을 비교하면 됩니다."><title>AWS 01 · SAA-C03 시험 가이드: 긴 문제에서 설계 조건을 추출하는 법 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 01 / 22 · CORE · 2026-10-20</p><h1>SAA-C03 시험 가이드: 긴 문제에서 설계 조건을 추출하는 법</h1><p class="subtitle"><strong>SAA 문제에서 ‘운영 부담 최소화’가 보이면 무엇부터 읽을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="“행사 때 주문이 몰린다. 주문을 받은 뒤 송장을 만드는 데 30초가 걸린다. 고객은 바로 주문 번호를 받아야 하고 송장은 나중에 받아도 된다.” 어떤 부분이 선택을 바꿀까요?"><title>AWS 01 · AWS 시험 문제가 길 때 어디부터 읽을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 01 / 22 · 기초부터 읽기</p><h1>AWS 시험 문제가 길 때 어디부터 읽을까?</h1><p class="lead">“행사 때 주문이 몰린다. 주문을 받은 뒤 송장을 만드는 데 30초가 걸린다. 고객은 바로 주문 번호를 받아야 하고 송장은 나중에 받아도 된다.” 어떤 부분이 선택을 바꿀까요?</p></header><article><section class="walk beginner"><pre><code>지금 필요함  주문 번호
+나중에 가능  송장 파일
+바쁜 시간대  주문량 10배</code></pre><h3><span class="seq">1</span> 고객이 기다려야 하는 일부터 고릅니다</h3><p>주문 번호를 알려 주려면 주문을 먼저 저장해야 합니다. 송장은 아직 없어도 됩니다. 이 둘을 한 요청에서 차례로 처리하면 고객은 송장을 기다리는 데만 30초를 씁니다.</p>
+<h3><span class="seq">2</span> 뒤로 미룬 작업을 어디엔가 남깁니다</h3><p>메모리에만 적어 두면 서버가 재시작할 때 사라질 수 있습니다. 주문과 함께 송장 발행이 필요하다는 기록을 DB에 남기고, 별도 프로그램이 그 기록을 읽어 SQS에 보냅니다.</p>
+<p>SQS는 처리할 메시지를 맡아 두는 대기열입니다.</p>
+<h3><span class="seq">3</span> 보기에서 조건을 하나씩 지웁니다</h3><p>서버를 늘리는 보기는 밀린 주문을 빨리 처리하는 데 도움이 됩니다. 하지만 고객 한 명이 계속 송장 완성을 기다린다면 즉시 응답 조건을 놓칩니다.</p>
+<p>작업을 넘긴 뒤 주문 번호를 먼저 돌려주는 보기를 찾습니다.</p><section class="try-it"><h3>문제가 “응답에 송장 파일을 첨부해야 한다”로 바뀌었다면?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>파일을 준비한 뒤 응답한다</summary><p><strong>맞습니다.</strong> 이번에는 송장 자체가 응답에 필요합니다. 작업 완료 시간을 줄이는 방법을 찾아야 합니다.</p></details><details name="choice" class="choice"><summary>주문 번호만 먼저 보낸다</summary><p><strong>다시 생각해 보세요.</strong> 바뀐 조건에서는 번호만 받은 고객이 파일을 받을 수 없습니다. 대기열을 넣는 것만으로는 해결되지 않습니다.</p></details></section><a class="continue" href="/posts/aws-study-02.html">다음 글 · 서버 두 대를 서울에 두면 한 대가 고장 나도 괜찮을까? →</a></section><details class="extension"><summary>더 공부하기 · SAA-C03 시험 가이드: 긴 문제에서 설계 조건을 추출하는 법</summary><p class="subtitle"><strong>SAA 문제에서 ‘운영 부담 최소화’가 보이면 무엇부터 읽을까?</strong></p>
 <p>언제까지 어떤 결과를 돌려줘야 하는지 먼저 찾으세요. 그 기한을 지키는 후보끼리 설치와 패치, 장애 복구에 드는 일을 비교하면 됩니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">보기 두 개를 남겼을 때</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">접수까지 1초인가, 처리까지 1초인가</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">보기 두 개를 남겼을 때</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">접수까지 1초인가, 처리까지 1초인가</a></li>
 <li><a href="#section-2">채점 구조를 오해하지 않기</a></li>
 <li><a href="#section-3">네 영역을 업무 질문으로 번역하기</a></li>
 <li><a href="#section-4">원문의 14개 과제를 빠짐없이 연결하기</a></li>
@@ -11,7 +17,7 @@
 <li><a href="#section-8">문제의 문장을 아키텍처 제약으로 번역하기</a></li>
 <li><a href="#section-9">선택 이유를 끝까지 설명하기</a></li>
 <li><a href="#section-10">가장 저렴하다는 문장에 함정이 있다</a></li>
-<li><a href="#section-11">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">접수까지 1초인가, 처리까지 1초인가</h2>
+<li><a href="#section-11">공식 문서</a></li></ol></details></aside><h2 id="section-1">접수까지 1초인가, 처리까지 1초인가</h2>
 <p>“사진을 올린 뒤 1초 안에 접수 번호를 받아야 한다. 분석 결과는 5분 안에 확인할 수 있다.” 이 문장에서 1초와 5분에 각각 밑줄을 그어 보세요. 서로 다른 작업에 걸린 시간제한입니다.</p>
 <p>분석에 20초가 걸려도 접수 번호는 먼저 돌려줄 수 있습니다. 원본과 처리할 일을 안전하게 남긴 뒤 분석을 별도로 실행하면 됩니다. 다만 작업이 밀린 시간까지 합쳐 5분 안에 끝나는지 확인해야 합니다.</p>
 <h2 id="section-2">채점 구조를 오해하지 않기</h2>
@@ -229,4 +235,4 @@
 <ul>
 <li><a href="https://docs.aws.amazon.com/aws-certification/latest/solutions-architect-associate-03/solutions-architect-associate-03.html">SAA-C03 가이드: 채점·영역·범위</a></li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-00.html">← AWS SAA 학습 지도: 서비스 이름을 설계 판단으로 바꾸는 23편</a><a href="/posts/aws-study-02.html">클라우드와 글로벌 인프라: 계정·리전·AZ를 처음부터 구분하기 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-00.html">← 00 · AWS로 사진 한 장을 저장하려면 무엇이 필요할까?</a><a href="/posts/aws-study-02.html">02 · 서버 두 대를 서울에 두면 한 대가 고장 나도 괜찮을까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

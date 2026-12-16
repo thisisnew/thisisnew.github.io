@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis에 비밀번호를 걸었는데 앱에서도 왜 권한을 확인할까? Redis가 아는 사용자는 대개 서버 프로그램의 계정이다. 로그인한 직원이 특정 센터의 주문을 볼 수 있는지는 앱이 판단해야 한다."><title>Redis 24 · 보안 경계와 인증: 비밀번호 앞에 네트워크가 있다 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-24.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 24 / 30 · DEEP STUDY</p><h1>보안 경계와 인증: 비밀번호 앞에 네트워크가 있다</h1><p class="subtitle"><strong>Redis에 비밀번호를 걸었는데 앱에서도 왜 권한을 확인할까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="고객 A가 로그인해서 장바구니를 열었습니다. Redis에는 고객 A와 B의 장바구니가 모두 있습니다. Redis가 둘을 구분해서 보여 줄까요?"><title>Redis 24 · Redis에 비밀번호를 걸었는데 왜 앱에서도 권한을 검사할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-24.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 24 / 30 · 기초부터 읽기</p><h1>Redis에 비밀번호를 걸었는데 왜 앱에서도 권한을 검사할까?</h1><p class="lead">고객 A가 로그인해서 장바구니를 열었습니다. Redis에는 고객 A와 B의 장바구니가 모두 있습니다. Redis가 둘을 구분해서 보여 줄까요?</p></header><article><section class="walk beginner"><pre><code>로그인한 사람    고객 A
+Redis에 접속한 주체  쇼핑몰 앱
+요청한 데이터    고객 B의 장바구니</code></pre><h3><span class="seq">1</span> 누가 Redis에 연결할 수 있을까요?</h3><p>상품 서버나 장바구니 서버처럼 필요한 곳에서만 Redis에 연결할 수 있게 네트워크 접근을 제한합니다.</p>
+<p>연결이 가능하다는 것만으로 고객의 신원이 확인되지는 않습니다.</p>
+<h3><span class="seq">2</span> Redis는 어떤 계정을 보나요?</h3><p>앱이 장바구니용 계정으로 Redis에 연결합니다. 그 계정이 여러 고객의 장바구니를 읽을 수 있다면 Redis가 본 사용자는 앱입니다.</p>
+<p>화면을 보고 있는 고객이 누구인지는 이 연결만으로 알 수 없습니다.</p>
+<h3><span class="seq">3</span> 앱에서 무엇을 확인할까요?</h3><p>로그인한 고객에게 허용된 장바구니인지 확인한 뒤 조회할 키를 결정합니다. A가 B의 장바구니를 요청하면 Redis에서 데이터를 읽어 돌려주기 전에 거절해야 합니다.</p>
+<p>테스트에는 자기 장바구니를 여는 경우와 다른 사람 것을 요청하는 경우를 모두 넣습니다.</p><section class="try-it"><h3>Redis 비밀번호를 바꾸면 고객별 접근 검사도 해결될까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>앱의 소유자 확인이 따로 필요하다</summary><p><strong>맞습니다.</strong> 앱은 새 비밀번호로도 여러 고객의 장바구니에 접근할 수 있습니다.</p></details><details name="choice" class="choice"><summary>비밀번호를 바꾸면 된다</summary><p><strong>다시 생각해 보세요.</strong> 달라진 것은 앱이 Redis에 로그인할 때 쓰는 정보입니다. 실제 고객을 구분하는 절차는 그대로입니다.</p></details></section><a class="continue" href="/posts/redis-study-25.html">다음 글 · 같은 GET인데 상품은 읽히고 주문은 거절되는 이유 →</a></section><details class="extension"><summary>더 공부하기 · 보안 경계와 인증: 비밀번호 앞에 네트워크가 있다</summary><p class="subtitle"><strong>Redis에 비밀번호를 걸었는데 앱에서도 왜 권한을 확인할까?</strong></p>
 <p>Redis가 아는 사용자는 대개 서버 프로그램의 계정이다. 로그인한 직원이 특정 센터의 주문을 볼 수 있는지는 앱이 판단해야 한다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">사설망에서는 계정을 하나로 써도 될까?</a> · <a href="#section-10">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">A센터 직원이 B센터 주문을 요청했다</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">사설망에서는 계정을 하나로 써도 될까?</a> · <a href="#section-10">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">A센터 직원이 B센터 주문을 요청했다</a></li>
 <li><a href="#section-2">요청 경로를 그리면 방어선이 보인다</a></li>
 <li><a href="#section-3">bind, 방화벽, protected mode는 서로 대체재가 아니다</a></li>
 <li><a href="#section-4">AUTH는 로그인이지 암호화가 아니다</a></li>
@@ -11,7 +18,7 @@
 <li><a href="#section-9">위협 모델을 작은 표로 남기기</a></li>
 <li><a href="#worked-example">사설망에서는 계정을 하나로 써도 될까?</a></li>
 <li><a href="#section-10">면접에서 설명해 보기</a></li>
-<li><a href="#section-11">운영 전 확인할 질문</a></li></ol></details></aside><article><h2 id="section-1">A센터 직원이 B센터 주문을 요청했다</h2>
+<li><a href="#section-11">운영 전 확인할 질문</a></li></ol></details></aside><h2 id="section-1">A센터 직원이 B센터 주문을 요청했다</h2>
 <p>직원이 정상 로그인한 뒤 다른 센터의 발주번호를 입력했다. 앱이 번호만 보고 공용 계정으로 키를 읽으면 Redis 입장에서는 허용된 조회일 수 있다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>네트워크</td><td>업무에 필요한 서버에서만 연결할 수 있는가?</td></tr>
 <tr><td>Redis 사용자</td><td>해당 앱이 맡은 기능에 필요한 명령과 키만 허용하는가?</td></tr>
@@ -251,4 +258,4 @@ GET other:hello
 </ul>
 <p>제공된 학습 원문의 주제를 바탕으로 설명을 재구성했다. 실습은 로컬 전용이며 이 글에서 실행을 완료했다고 주장하지 않는다. 배포판과 관리형 서비스는 사용 가능한 설정 및 관리 명령이 다를 수 있다.</p>
 <p>Spring 설정명은 <a href="https://docs.spring.io/spring-boot/appendix/application-properties/index.html">Spring Boot 공식 설정 목록</a>과 프로젝트에 고정된 버전의 메타데이터를 대조한다. <code>latest</code> 문서의 버전과 프로젝트 버전이 같다고 가정하지 않는다.</p>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-23.html">← 벤치마크와 처리량 해석 — 빠르다는 숫자에 조건을 붙이기</a><a href="/posts/redis-study-25.html">ACL 최소 권한 설계: 누가 어떤 명령으로 어느 키에 접근하는가 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-23.html">← 23 · 초당 10만 건을 처리한 서버가 왜 더 느리게 느껴질까?</a><a href="/posts/redis-study-25.html">25 · 같은 GET인데 상품은 읽히고 주문은 거절되는 이유 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

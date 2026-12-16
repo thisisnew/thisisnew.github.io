@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Sentinel 세 개를 띄우면 데이터 사본도 세 개가 될까? 데이터를 보관하는 쪽은 primary와 replica다. Sentinel은 쓰기를 맡은 서버를 감시하고 필요하면 복제본을 승격시킨다."><title>Redis 09 · Sentinel 역할과 배치 설계 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-09.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 09 / 30 · DEEP STUDY</p><h1>Sentinel 역할과 배치 설계</h1><p class="subtitle"><strong>Sentinel 세 개를 띄우면 데이터 사본도 세 개가 될까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis가 멈췄을 때 대신 쓸 서버가 필요합니다. 장애를 살피는 프로그램을 세 개 띄우면 대신 쓸 서버도 세 개 생길까요?"><title>Redis 09 · Sentinel 세 대가 있으면 데이터도 세 벌일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-09.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 09 / 30 · 기초부터 읽기</p><h1>Sentinel 세 대가 있으면 데이터도 세 벌일까?</h1><p class="lead">Redis가 멈췄을 때 대신 쓸 서버가 필요합니다. 장애를 살피는 프로그램을 세 개 띄우면 대신 쓸 서버도 세 개 생길까요?</p></header><article><section class="walk beginner"><pre><code>A  주문을 기록하는 Redis
+B  A의 데이터를 복사하는 Redis
+S1, S2, S3  두 서버를 살피는 Sentinel</code></pre><h3><span class="seq">1</span> 주문을 실제로 보관하는 곳을 셉니다</h3><p>앱이 A에 주문을 쓰면 B가 그 내용을 따라 받습니다. 여기서 주문을 담는 서버는 A와 B입니다.</p>
+<p>복제가 따라잡은 시점에는 같은 데이터가 두 벌 있습니다.</p>
+<h3><span class="seq">2</span> Sentinel은 어떤 일을 할까요?</h3><p>Sentinel은 Redis가 응답하는지 살피고 다른 Sentinel과 확인 결과를 주고받습니다.</p>
+<p>A에 문제가 생기면 조건을 확인해 B가 새 쓰기 서버를 맡도록 전환합니다. 앱은 Sentinel에 현재 쓰기 서버의 주소를 물어볼 수 있습니다.</p>
+<h3><span class="seq">3</span> 세 개를 한 컴퓨터에 두면 어떨까요?</h3><p>그 컴퓨터가 꺼지면 세 개가 동시에 멈춥니다. 한 곳이 멈춰도 나머지가 서로 통신하고 결정할 수 있게 배치합니다.</p>
+<p>실제 데이터가 있는 A와 B도 동시에 꺼지지 않도록 나눕니다.</p><section class="try-it"><h3>B 없이 A와 Sentinel 세 대만 있으면 A가 꺼졌을 때 누가 쓰기를 받을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>Sentinel 한 대가 주문을 받는다</summary><p><strong>다시 생각해 보세요.</strong> Sentinel은 서버의 역할을 바꾸는 일을 맡습니다. A의 주문 데이터를 보관하지 않습니다.</p></details><details name="choice" class="choice"><summary>승격할 복사본이 없다</summary><p><strong>맞습니다.</strong> 장애를 알아채도 대신 주문을 보관할 Redis가 없습니다.</p></details></section><a class="continue" href="/posts/redis-study-10.html">다음 글 · Redis 전환은 끝났는데 앱은 왜 계속 쓰지 못할까? →</a></section><details class="extension"><summary>더 공부하기 · Sentinel 역할과 배치 설계</summary><p class="subtitle"><strong>Sentinel 세 개를 띄우면 데이터 사본도 세 개가 될까?</strong></p>
 <p>데이터를 보관하는 쪽은 primary와 replica다. Sentinel은 쓰기를 맡은 서버를 감시하고 필요하면 복제본을 승격시킨다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">Sentinel을 한 호스트에 모으면 어떤 문제가 생길까?</a> · <a href="#section-16">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">다섯 프로세스가 맡는 일</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">Sentinel을 한 호스트에 모으면 어떤 문제가 생길까?</a> · <a href="#section-16">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">다섯 프로세스가 맡는 일</a></li>
 <li><a href="#section-2">Sentinel을 설치하기 전에 해결할 문제부터 정한다</a></li>
 <li><a href="#section-3">프로세스 수보다 독립 장애 도메인이 먼저다</a></li>
 <li><a href="#section-4">두 Sentinel에서 quorum을 1로 낮추면 왜 충분하지 않을까</a></li>
@@ -19,7 +26,7 @@
 <li><a href="#section-16">면접 질문과 답변</a></li>
 <li><a href="#section-17">배포가 감시자를 한꺼번에 지우지 않는지 확인하기</a></li>
 <li><a href="#section-18">배치의 필요조건을 정확히 설명하기</a></li>
-<li><a href="#section-19">공식 문서와 참고 자료</a></li></ol></details></aside><article><h2 id="section-1">다섯 프로세스가 맡는 일</h2>
+<li><a href="#section-19">공식 문서와 참고 자료</a></li></ol></details></aside><h2 id="section-1">다섯 프로세스가 맡는 일</h2>
 <p>서버 목록에 Redis 관련 프로세스 다섯 개가 보인다. 어떤 프로세스가 멈췄을 때 무엇을 잃는지부터 구분해 보자.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>primary 한 대</td><td>앱이 주문을 기록하는 곳이다.</td></tr>
 <tr><td>replica 한 대</td><td>변경 이력을 따라가며 전환 때 승격 후보가 된다.</td></tr>
@@ -489,4 +496,4 @@ public class SentinelClientConfiguration {
 <li><a href="https://redis.io/docs/latest/develop/reference/sentinel-clients/">Sentinel 클라이언트 구현 지침</a>: 발견과 재연결을 검토할 때 참고.</li>
 <li><a href="https://redis.io/docs/latest/commands/wait/">WAIT 명령의 보장 범위</a>: 복제 확인과 강한 일관성을 구분할 때 참고.</li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-08.html">← 복제 운영과 쓰기 제한 — 연결됨과 안전함을 구별하기</a><a href="/posts/redis-study-10.html">Sentinel 장애 전환과 운영 API →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-08.html">← 08 · 복사본 두 대를 기다렸는데 한 대만 답하면 쓰기는 취소될까?</a><a href="/posts/redis-study-10.html">10 · Redis 전환은 끝났는데 앱은 왜 계속 쓰지 못할까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

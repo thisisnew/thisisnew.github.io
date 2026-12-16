@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="공용 인프라 비용을 팀별로 어떻게 나눠야 납득할 수 있을까? 직접 사용한 자원은 해당 팀에 연결하고, 공용 자원은 비용이 늘어나는 원인에 맞춰 배분하세요. 기준을 정하지 못한 금액은 따로 보여 주는 편이 좋습니다."><title>AWS 21 · 비용 심화 1: 팀이 비용을 소유하고 설명하는 체계 만들기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-21.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 21 / 22 · DEEP DIVE · 2026-10-20</p><h1>비용 심화 1: 팀이 비용을 소유하고 설명하는 체계 만들기</h1><p class="subtitle"><strong>공용 인프라 비용을 팀별로 어떻게 나눠야 납득할 수 있을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="이번 달 비용은 100만 원입니다. 주문팀이 직접 쓴 금액은 40만 원, 검색팀은 20만 원입니다. 나머지 40만 원을 누가 썼는지 알아봅니다."><title>AWS 21 · 주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-21.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 21 / 22 · 기초부터 읽기</p><h1>주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까?</h1><p class="lead">이번 달 비용은 100만 원입니다. 주문팀이 직접 쓴 금액은 40만 원, 검색팀은 20만 원입니다. 나머지 40만 원을 누가 썼는지 알아봅니다.</p></header><article><section class="walk beginner"><pre><code>주문팀 전용  40만 원
+검색팀 전용  20만 원
+공용 자원    40만 원</code></pre><h3><span class="seq">1</span> 먼저 주인을 아는 자원부터 표시합니다</h3><p>서버나 저장소에 팀과 서비스 이름을 태그로 붙입니다. 비용 배분에 쓸 태그를 활성화하고 청구 자료에 들어오는지 확인합니다.</p>
+<p>태그가 빠진 자원과 실제 두 팀이 함께 쓰는 자원을 구분합니다.</p>
+<h3><span class="seq">2</span> 공용 비용의 기준을 합의합니다</h3><p>공용 비용이 로그 저장료이고 저장 기간과 단가가 같다고 합시다. 로그 양을 보니 주문팀 75%, 검색팀 25%입니다.</p>
+<p>40만 원에 각각 비율을 곱하면 30만 원과 10만 원입니다.</p>
+<h3><span class="seq">3</span> 처음 금액에 더합니다</h3><p>주문팀은 40만 원에 30만 원을 더해 70만 원, 검색팀은 20만 원에 10만 원을 더해 30만 원입니다.</p>
+<p>합계가 청구서의 100만 원과 맞습니다. 다음 달에는 로그가 늘어난 이유도 해당 팀이 찾을 수 있습니다.</p><section class="try-it"><h3>공용 DB 비용까지 로그 비율로 나눠도 될까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>DB 비용이 무엇에 따라 달라지는지 다시 본다</summary><p><strong>맞습니다.</strong> 로그를 적게 남기는 팀이 DB를 훨씬 많이 사용할 수 있습니다. 자원별로 설명 가능한 기준을 정합니다.</p></details><details name="choice" class="choice"><summary>모든 공용 비용에 75%와 25%를 쓴다</summary><p><strong>다시 생각해 보세요.</strong> 간단하지만 두 팀의 실제 DB 사용량과 관계가 없을 수 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-22.html">다음 글 · 행사에만 쓰는 서버까지 장기 약정을 해야 할까? →</a></section><details class="extension"><summary>더 공부하기 · 비용 심화 1: 팀이 비용을 소유하고 설명하는 체계 만들기</summary><p class="subtitle"><strong>공용 인프라 비용을 팀별로 어떻게 나눠야 납득할 수 있을까?</strong></p>
 <p>직접 사용한 자원은 해당 팀에 연결하고, 공용 자원은 비용이 늘어나는 원인에 맞춰 배분하세요. 기준을 정하지 못한 금액은 따로 보여 주는 편이 좋습니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">고정비와 변동비를 섞지 않고 계산하기</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">같은 120만 원을 나누는 두 방식</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">고정비와 변동비를 섞지 않고 계산하기</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">같은 120만 원을 나누는 두 방식</a></li>
 <li><a href="#section-2">COST 1: 소유자와 재무·기술 협업</a></li>
 <li><a href="#section-3">단위 원가와 사업 가치</a></li>
 <li><a href="#section-4">COST 2: 사용량을 관리하는 정책</a></li>
@@ -12,7 +19,7 @@
 <li><a href="#section-9">비용을 책임자와 사업 결과에 연결하기</a></li>
 <li><a href="#section-10">비용 문화와 기술 판단</a></li>
 <li><a href="#section-11">주인이 없는 자원 비용</a></li>
-<li><a href="#section-12">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">같은 120만 원을 나누는 두 방식</h2>
+<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">같은 120만 원을 나누는 두 방식</h2>
 <p>두 팀이 공용 서비스를 씁니다. 요청 수는 A팀 80%, B팀 20%입니다. 120만 원을 요청 수로 나누면 A팀은 96만 원, B팀은 24만 원입니다. 그런데 B팀의 요청이 대부분 큰 파일 다운로드라면 어떨까요?</p>
 <p>비용 대부분이 전송량에서 나오고 B팀이 전체 바이트의 70%를 썼다면 같은 금액을 전송량으로 나눴을 때 B팀 몫은 84만 원입니다. 청구액이 같아도 무엇을 세는지에 따라 어느 팀이 개선할 수 있는지 달라집니다.</p>
 <h2 id="section-2">COST 1: 소유자와 재무·기술 협업</h2>
@@ -154,4 +161,4 @@
 <li><a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html">비용 배분 태그</a></li>
 <li><a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html">AWS Budgets</a></li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-20.html">← 성능 심화 2: 데이터 접근과 네트워크 왕복을 줄이는 설계</a><a href="/posts/aws-study-22.html">비용 심화 2: 자원·약정·데이터 전송·수요를 함께 최적화하기 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-20.html">← 20 · 쿼리는 빠른데 상품 목록은 왜 1초나 걸릴까?</a><a href="/posts/aws-study-22.html">22 · 행사에만 쓰는 서버까지 장기 약정을 해야 할까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

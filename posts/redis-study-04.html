@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="10시 5분에 완성된 RDB에 왜 10시 3분 주문이 없을까? BGSAVE로 만든 파일은 자식 프로세스가 갈라져 나온 시점의 데이터를 담는다. 파일이 완성된 시각을 기준으로 복구 범위를 계산하면 그사이 들어온 쓰기를 놓친다."><title>Redis 04 · 영속성 선택과 RDB — 스냅샷이 지키는 시점과 잃을 수 있는 시간 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-04.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 04 / 30 · DEEP STUDY</p><h1>영속성 선택과 RDB — 스냅샷이 지키는 시점과 잃을 수 있는 시간</h1><p class="subtitle"><strong>10시 5분에 완성된 RDB에 왜 10시 3분 주문이 없을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis의 RDB 파일은 한 시점의 데이터를 담습니다. 저장하는 데 5분이 걸렸다면 어느 시점의 모습이 파일에 들어갈까요?"><title>Redis 04 · 10시 5분에 저장이 끝났는데 10시 3분 주문이 없는 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-04.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 04 / 30 · 기초부터 읽기</p><h1>10시 5분에 저장이 끝났는데 10시 3분 주문이 없는 이유</h1><p class="lead">Redis의 RDB 파일은 한 시점의 데이터를 담습니다. 저장하는 데 5분이 걸렸다면 어느 시점의 모습이 파일에 들어갈까요?</p></header><article><section class="walk beginner"><pre><code>10시 00분  BGSAVE 시작, 재고 10개
+10시 03분  주문으로 재고 9개
+10시 05분  파일 저장 완료</code></pre><h3><span class="seq">1</span> 시작할 때 기준이 정해집니다</h3><p>BGSAVE는 파일을 쓰는 일을 별도 프로세스에 맡깁니다. 그 프로세스는 시작할 때 보이던 데이터를 읽습니다.</p>
+<p>이때 재고는 10개입니다.</p>
+<h3><span class="seq">2</span> 원래 Redis는 계속 주문을 받습니다</h3><p>3분 뒤 원래 Redis의 재고는 9개가 됩니다. 저장하는 쪽은 시작할 때 봤던 10개를 파일에 씁니다.</p>
+<p>두 작업을 동시에 진행하려고 변경 전 내용을 필요한 동안 남겨 둡니다.</p>
+<h3><span class="seq">3</span> 이 파일 하나로 다시 시작합니다</h3><p>완료된 파일만 복원하면 10개가 보입니다. 10시 3분 주문을 찾으려면 그 뒤의 변경 기록이나 주문 DB가 필요합니다.</p>
+<p>허용할 수 있는 손실 시간을 정할 때는 마지막으로 성공한 파일이 담은 시점을 봅니다.</p><section class="try-it"><h3>10시 4분에 서버가 멈췄다면 이번 파일을 믿어도 될까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>직전에 완성된 파일부터 확인한다</summary><p><strong>맞습니다.</strong> 이번 저장은 아직 끝나지 않았습니다. 복원에 실제 쓸 수 있는 완성본을 찾아야 합니다.</p></details><details name="choice" class="choice"><summary>이번 저장의 시작 시점까지 무조건 복원된다</summary><p><strong>다시 생각해 보세요.</strong> 시작했다고 파일이 완성된 것은 아닙니다. 이전 성공 시점까지 거슬러 갈 수 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-05.html">다음 글 · Redis가 성공이라고 답하면 디스크에도 기록됐을까? →</a></section><details class="extension"><summary>더 공부하기 · 영속성 선택과 RDB — 스냅샷이 지키는 시점과 잃을 수 있는 시간</summary><p class="subtitle"><strong>10시 5분에 완성된 RDB에 왜 10시 3분 주문이 없을까?</strong></p>
 <p><code>BGSAVE</code>로 만든 파일은 자식 프로세스가 갈라져 나온 시점의 데이터를 담는다. 파일이 완성된 시각을 기준으로 복구 범위를 계산하면 그사이 들어온 쓰기를 놓친다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">10시 06분에 장애가 나면 손실 구간은 1분일까?</a> · <a href="#section-23">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">스냅샷을 만드는 동안 들어온 주문</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">10시 06분에 장애가 나면 손실 구간은 1분일까?</a> · <a href="#section-23">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">스냅샷을 만드는 동안 들어온 주문</a></li>
 <li><a href="#section-2">성공 응답과 복구 가능한 기록을 분리해서 보기</a></li>
 <li><a href="#section-3">무엇을 잃어도 되는지 먼저 정하기</a></li>
 <li><a href="#section-4">RDB의 핵심은 특정 시점의 상태</a></li>
@@ -25,7 +32,7 @@
 <li><a href="#worked-example">10시 06분에 장애가 나면 손실 구간은 1분일까?</a></li>
 <li><a href="#section-23">면접 질문과 답변</a></li>
 <li><a href="#section-24">복구를 시간과 증거로 설명하기</a></li>
-<li><a href="#section-25">공식 자료</a></li></ol></details></aside><article><h2 id="section-1">스냅샷을 만드는 동안 들어온 주문</h2>
+<li><a href="#section-25">공식 자료</a></li></ol></details></aside><h2 id="section-1">스냅샷을 만드는 동안 들어온 주문</h2>
 <p>저장을 시작할 때 주문 730번까지 있었다. 부모는 새 주문을 받고 자식은 처음에 보던 내용을 파일에 적는다. 이 파일 하나만 복원하면 어떤 주문이 남을까?</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>10시 00분</td><td>fork 시점에 주문 730번이 있다.</td></tr>
 <tr><td>10시 03분</td><td>서버가 주문 731번을 받고 성공을 응답한다.</td></tr>
@@ -549,4 +556,4 @@ public final class RedisSnapshotLesson {
 <li><a href="https://redis.io/docs/latest/commands/expire/">EXPIRE</a>: 시간과 만료 의미.</li>
 </ul>
 <p>다음 장에서는 사진 사이의 변화를 어떻게 기록하는지, 그리고 기록을 압축해서 다시 만드는 AOF 재작성이 왜 필요한지 살펴본다.</p>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-03.html">← 메모리 인코딩과 자료 모델링 — 같은 데이터도 담는 방법에 따라 다르다</a><a href="/posts/redis-study-05.html">AOF 기록·재작성·복구 — 성공 응답과 디스크 내구성 사이 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-03.html">← 03 · 상품 하나를 키 세 개에 담을까, 하나에 모을까?</a><a href="/posts/redis-study-05.html">05 · Redis가 성공이라고 답하면 디스크에도 기록됐을까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="센서 온도를 지금 경고하고 내일 다시 집계하려면 어떻게 나눌까? 경고를 내는 경로와 나중에 다시 계산할 원본 보관 경로를 나눕니다. 두 경로가 같은 이벤트를 가리키도록 센서 번호와 측정 시각을 남기세요."><title>AWS 12 · 데이터 분석 흐름: Kinesis·Firehose·Flink·Athena·Glue·Redshift·MSK | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 12 / 22 · CORE · 2026-10-20</p><h1>데이터 분석 흐름: Kinesis·Firehose·Flink·Athena·Glue·Redshift·MSK</h1><p class="subtitle"><strong>센서 온도를 지금 경고하고 내일 다시 집계하려면 어떻게 나눌까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품을 누를 때마다 조회 기록이 한 건 생깁니다. 화면에는 최근 5분 순위가 필요하고, 다음 달에는 한 달치 기록을 다시 분석해야 합니다."><title>AWS 12 · 오늘 많이 본 상품과 지난달 많이 본 상품은 어떻게 집계할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 12 / 22 · 기초부터 읽기</p><h1>오늘 많이 본 상품과 지난달 많이 본 상품은 어떻게 집계할까?</h1><p class="lead">상품을 누를 때마다 조회 기록이 한 건 생깁니다. 화면에는 최근 5분 순위가 필요하고, 다음 달에는 한 달치 기록을 다시 분석해야 합니다.</p></header><article><section class="walk beginner"><pre><code>10시 01분  상품 A 조회
+10시 02분  상품 B 조회
+10시 03분  상품 A 조회</code></pre><h3><span class="seq">1</span> 기록을 계속 받습니다</h3><p>조회가 생길 때마다 상품 번호와 시각을 보냅니다. Kinesis Data Streams로 이 기록을 계속 받아 여러 프로그램이 읽을 수 있습니다.</p>
+<p>기존에 Kafka를 사용하고 있다면 AWS에서 Kafka를 관리해 주는 MSK도 선택지입니다.</p>
+<h3><span class="seq">2</span> 지금 순위를 계산합니다</h3><p>10시 04분에는 최근 5분 동안 A가 두 번, B가 한 번 보였습니다. 10시 07분 30초에는 10시 02분 30초보다 오래된 기록이 빠져 A 한 번만 남습니다.</p>
+<p>Flink는 이렇게 시간이 지나면서 집계에 넣고 뺄 기록을 관리할 수 있습니다.</p>
+<h3><span class="seq">3</span> 지난달 기록을 다시 읽습니다</h3><p>Firehose로 원본을 모아 S3에 파일로 저장할 수 있습니다. Glue 데이터 카탈로그에 각 열의 의미와 파일 위치를 등록하면 Athena에서 SQL로 날짜별 집계를 낼 수 있습니다.</p>
+<p>같은 대형 보고서를 반복해서 조회한다면 Redshift에 모으는 비용과 시간도 비교합니다.</p><section class="try-it"><h3>최근 5분의 합계만 계속 덮어쓰면 지난달 순위를 다시 계산할 수 있을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>과거 기록이나 기간별 집계를 보관해야 한다</summary><p><strong>맞습니다.</strong> 지나간 조회는 최신 5분에서 빠집니다. 나중에 계산 기준을 바꾸려면 원본이 유용합니다.</p></details><details name="choice" class="choice"><summary>최신 합계 하나면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 최신 값에서는 어제 어떤 상품을 몇 번 눌렀는지 복원할 수 없습니다.</p></details></section><a class="continue" href="/posts/aws-study-13.html">다음 글 · 서버를 두 배로 늘리면 좋은 설계일까? →</a></section><details class="extension"><summary>더 공부하기 · 데이터 분석 흐름: Kinesis·Firehose·Flink·Athena·Glue·Redshift·MSK</summary><p class="subtitle"><strong>센서 온도를 지금 경고하고 내일 다시 집계하려면 어떻게 나눌까?</strong></p>
 <p>경고를 내는 경로와 나중에 다시 계산할 원본 보관 경로를 나눕니다. 두 경로가 같은 이벤트를 가리키도록 센서 번호와 측정 시각을 남기세요.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">같은 측정값을 두 번 쓰는 구성</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">측정한 시각과 서버에 도착한 시각</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">같은 측정값을 두 번 쓰는 구성</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">측정한 시각과 서버에 도착한 시각</a></li>
 <li><a href="#section-2">스트림과 큐의 차이부터</a></li>
 <li><a href="#section-3">Firehose와 Flink: 전달과 계산</a></li>
 <li><a href="#section-4">S3·Glue·Lake Formation: 데이터와 설명서와 출입 통제</a></li>
@@ -12,7 +19,7 @@
 <li><a href="#section-9">업무 데이터가 분석 결과가 되기까지</a></li>
 <li><a href="#section-10">빠른 집계보다 올바른 집계</a></li>
 <li><a href="#section-11">어제 집계가 오늘 바뀌었다</a></li>
-<li><a href="#section-12">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">측정한 시각과 서버에 도착한 시각</h2>
+<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">측정한 시각과 서버에 도착한 시각</h2>
 <p>센서가 밤 11시 59분에 온도를 재고 통신이 끊겼습니다. 데이터는 다음 날 0시 2분에 도착했습니다. 어제의 최고 온도를 계산할 때 도착 날짜만 보면 이 측정값이 빠집니다.</p>
 <p>측정 시각은 어느 날짜 통계에 포함할지 정하는 데 씁니다. 수신 시각은 경고가 왜 늦었는지 확인할 때 필요합니다. 센터의 날짜 기준과 저장한 시간대가 같은지도 확인하세요.</p>
 <h2 id="section-2">스트림과 큐의 차이부터</h2>
@@ -142,4 +149,4 @@
 <li><p><a href="https://docs.aws.amazon.com/athena/latest/ug/performance-tuning-data-optimization-techniques.html">Athena 데이터 배치·파일·파티션 최적화</a></p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-11.html">← 마이그레이션과 하이브리드: 서버·DB·파일은 다르게 옮긴다</a><a href="/posts/aws-study-13.html">Well-Architected 여섯 원칙: 좋은 설계를 질문으로 검증하기 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-11.html">← 11 · 운영 중인 쇼핑몰을 AWS로 옮기는 동안 새 주문은 어떻게 할까?</a><a href="/posts/aws-study-13.html">13 · 서버를 두 배로 늘리면 좋은 설계일까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="로그인은 됐는데 검수 사진을 열면 왜 403이 나올까? 로그인한 사람과 S3에 요청을 보낸 주체가 다를 수 있습니다. 거절된 요청이 앱에서 나왔는지, S3에서 나왔는지부터 구분하세요."><title>AWS 08 · AWS 보안 서비스 지도: IAM·KMS·Secrets·WAF의 서로 다른 역할 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-08.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 08 / 22 · CORE · 2026-10-20</p><h1>AWS 보안 서비스 지도: IAM·KMS·Secrets·WAF의 서로 다른 역할</h1><p class="subtitle"><strong>로그인은 됐는데 검수 사진을 열면 왜 403이 나올까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="직원은 사진을 올릴 수 있지만 기존 사진을 지울 수는 없어야 합니다. 앱은 DB에도 접속합니다. 비밀번호 하나로 이 요구를 모두 해결할 수 있을까요?"><title>AWS 08 · 사진을 올리는 앱에 어떤 권한이 필요할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-08.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 08 / 22 · 기초부터 읽기</p><h1>사진을 올리는 앱에 어떤 권한이 필요할까?</h1><p class="lead">직원은 사진을 올릴 수 있지만 기존 사진을 지울 수는 없어야 합니다. 앱은 DB에도 접속합니다. 비밀번호 하나로 이 요구를 모두 해결할 수 있을까요?</p></header><article><section class="walk beginner"><pre><code>직원     상품 등록 화면 사용
+서버     사진 저장, DB 접속
+저장소   기존 사진 보관</code></pre><h3><span class="seq">1</span> 요청이 들어오는 입구를 봅니다</h3><p>웹 요청을 검사해 정해 둔 조건에 맞는 요청을 차단하는 서비스가 WAF입니다. 정상적인 요청이 도착한 뒤에는 앱에서 로그인한 직원에게 상품 등록 권한이 있는지 확인합니다.</p>
+<h3><span class="seq">2</span> 서버가 할 수 있는 일을 정합니다</h3><p>AWS에서 누가 어떤 작업을 할 수 있는지 관리하는 서비스가 IAM입니다. 사진 서버가 쓰는 역할에는 업로드 경로에 쓸 권한만 줍니다.</p>
+<p>같은 이름으로 다시 올리면 기존 내용이 바뀔 수 있으니 파일 이름도 매번 새로 정합니다.</p>
+<h3><span class="seq">3</span> DB 접속 정보와 암호화 키를 나눕니다</h3><p>Secrets Manager에는 앱이 꺼내 쓸 비밀번호 같은 값을 보관합니다. KMS는 데이터를 암호화할 때 쓰는 키를 관리합니다.</p>
+<p>앱이 비밀번호를 읽을 권한과 사진을 지울 권한은 각각 따로 결정합니다.</p><section class="try-it"><h3>웹 요청을 WAF에서 검사하면 서버의 사진 삭제 권한도 없어질까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>WAF를 켜면 삭제도 막힌다</summary><p><strong>다시 생각해 보세요.</strong> 서버가 직접 S3에 보내는 요청은 앞단의 웹 요청 검사만으로 제한되지 않습니다.</p></details><details name="choice" class="choice"><summary>서버의 IAM 권한을 따로 확인한다</summary><p><strong>맞습니다.</strong> 웹 요청을 통과시킬지와 서버가 S3에서 무슨 일을 할 수 있는지는 별도의 판단입니다.</p></details></section><a class="continue" href="/posts/aws-study-09.html">다음 글 · 어제부터 주문이 느려졌다. 누가 무엇을 바꿨을까? →</a></section><details class="extension"><summary>더 공부하기 · AWS 보안 서비스 지도: IAM·KMS·Secrets·WAF의 서로 다른 역할</summary><p class="subtitle"><strong>로그인은 됐는데 검수 사진을 열면 왜 403이 나올까?</strong></p>
 <p>로그인한 사람과 S3에 요청을 보낸 주체가 다를 수 있습니다. 거절된 요청이 앱에서 나왔는지, S3에서 나왔는지부터 구분하세요.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">같은 발주서의 사진 한 장만 안 열린다면</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">직원 한 명과 권한 검사 세 번</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">같은 발주서의 사진 한 장만 안 열린다면</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">직원 한 명과 권한 검사 세 번</a></li>
 <li><a href="#section-2">IAM: 인증과 인가를 분리하기</a></li>
 <li><a href="#section-3">KMS: 데이터를 암호화하는 키의 수명주기</a></li>
 <li><a href="#section-4">Secrets Manager: 저장보다 교체가 어렵다</a></li>
@@ -12,7 +18,7 @@
 <li><a href="#section-9">권한과 암호화를 실제 요청 순서로 해석하기</a></li>
 <li><a href="#section-10">보안을 한 겹으로 설명하지 않기</a></li>
 <li><a href="#section-11">암호화된 파일을 관리자도 못 읽는다</a></li>
-<li><a href="#section-12">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">직원 한 명과 권한 검사 세 번</h2>
+<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">직원 한 명과 권한 검사 세 번</h2>
 <p>직원이 앱에 로그인합니다. 앱은 이 직원이 해당 센터의 발주서를 볼 수 있는지 확인합니다. 그다음 서버가 자기 역할로 S3에서 사진을 읽습니다. 이 구조에서 직원의 로그인 성공은 첫 단계까지만 설명해 줍니다.</p>
 <p>앱에서 발주서 접근을 거절했다면 서버의 S3 권한을 넓혀도 달라지지 않습니다. S3가 요청을 거절했다면 실제 호출 역할과 객체 키를 대조합니다. 고객 관리형 KMS 키로 암호화한 객체라면 복호화 권한도 확인합니다.</p>
 <h2 id="section-2">IAM: 인증과 인가를 분리하기</h2>
@@ -165,4 +171,4 @@
 <li><p><a href="https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html">KMS 키 회전의 범위</a></p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-07.html">← 메시징과 통합: SQS·SNS·EventBridge·Step Functions를 구분하기</a><a href="/posts/aws-study-09.html">운영과 관찰성: CloudWatch·CloudTrail·Config에서 조직 관리까지 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-07.html">← 07 · 주문 한 건을 배송팀과 알림팀에 모두 보내려면?</a><a href="/posts/aws-study-09.html">09 · 어제부터 주문이 느려졌다. 누가 무엇을 바꿨을까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Sentinel 다섯 대 중 두 대가 장애라고 판단했는데 왜 승격되지 않을까? quorum이 2라면 두 대가 장애 판단 기준을 채울 수 있다. 다섯 대 구성에서 전환을 이끌 Sentinel이 선출되려면 최소 세 표가 필요하다."><title>Redis 12 · Sentinel 합의와 네트워크 분할 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 12 / 30 · DEEP STUDY</p><h1>Sentinel 합의와 네트워크 분할</h1><p class="subtitle"><strong>Sentinel 다섯 대 중 두 대가 장애라고 판단했는데 왜 승격되지 않을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="설정에는 두 대가 동의하면 된다고 적혀 있습니다. 그런데 두 대가 모두 장애라고 보고해도 새 쓰기 서버가 정해지지 않았습니다."><title>Redis 12 · Sentinel 다섯 대 중 두 대가 장애라고 했는데 왜 전환하지 않을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 12 / 30 · 기초부터 읽기</p><h1>Sentinel 다섯 대 중 두 대가 장애라고 했는데 왜 전환하지 않을까?</h1><p class="lead">설정에는 두 대가 동의하면 된다고 적혀 있습니다. 그런데 두 대가 모두 장애라고 보고해도 새 쓰기 서버가 정해지지 않았습니다.</p></header><article><section class="walk beginner"><pre><code>Sentinel 전체  5대
+장애 판단 기준  2대
+지금 서로 통신할 수 있는 쪽  2대</code></pre><h3><span class="seq">1</span> 첫 번째 질문은 “장애로 볼까?”입니다</h3><p>한 Sentinel이 원래 쓰기 서버에서 답을 못 받았습니다. 다른 한 대도 같은 판단을 했습니다.</p>
+<p>장애라고 판단하는 데 필요한 수를 quorum이라고 부릅니다. 여기서는 두 대라서 이 조건을 채웠습니다.</p>
+<h3><span class="seq">2</span> 두 번째 질문은 “누가 교체를 진행할까?”입니다</h3><p>한 Sentinel이 전환을 진행하려면 과반수의 승인을 받아야 합니다. 다섯 대에서는 세 대가 필요합니다.</p>
+<p>지금은 두 대만 서로 연락할 수 있으니 한 대가 모자랍니다.</p>
+<h3><span class="seq">3</span> 왜 보이는 두 대만 세지 않을까요?</h3><p>통신이 끊겨 두 대와 세 대로 갈라졌다고 해 봅시다. 양쪽이 보이는 수만 기준으로 삼으면 서로 다른 서버를 쓰기 담당으로 정할 수 있습니다.</p>
+<p>원래 다섯 대를 기준으로 세면 두 대 쪽은 단독으로 교체를 진행하지 못합니다.</p><section class="try-it"><h3>기준이 두 대이고 전체가 세 대라면 두 대는 과반수일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>그렇다</summary><p><strong>맞습니다.</strong> 세 대 중 두 대는 절반을 넘습니다. 실제 전환에는 승격할 정상 복사본도 필요합니다.</p></details><details name="choice" class="choice"><summary>세 대가 항상 필요하다</summary><p><strong>다시 생각해 보세요.</strong> 세 대라는 숫자는 전체가 다섯 대였을 때 나온 값입니다.</p></details></section><a class="continue" href="/posts/redis-study-13.html">다음 글 · Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까? →</a></section><details class="extension"><summary>더 공부하기 · Sentinel 합의와 네트워크 분할</summary><p class="subtitle"><strong>Sentinel 다섯 대 중 두 대가 장애라고 판단했는데 왜 승격되지 않을까?</strong></p>
 <p>quorum이 2라면 두 대가 장애 판단 기준을 채울 수 있다. 다섯 대 구성에서 전환을 이끌 Sentinel이 선출되려면 최소 세 표가 필요하다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-8">실습</a> · <a href="#worked-example">세 대 쪽은 무조건 새 primary를 만들까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">네트워크가 둘로 갈라졌다</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-8">실습</a> · <a href="#worked-example">세 대 쪽은 무조건 새 primary를 만들까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">네트워크가 둘로 갈라졌다</a></li>
 <li><a href="#section-2">무엇에 합의하는가를 먼저 묻자</a></li>
 <li><a href="#section-3">quorum과 승인 수를 표로 계산한다</a></li>
 <li><a href="#section-4">configuration epoch는 새 주소의 버전 번호다</a></li>
@@ -21,7 +28,7 @@
 <li><a href="#worked-example">세 대 쪽은 무조건 새 primary를 만들까?</a></li>
 <li><a href="#section-19">면접 질문과 답변</a></li>
 <li><a href="#section-20">합의의 대상과 한계를 구체적으로 말하기</a></li>
-<li><a href="#section-21">공식 문서와 참고 자료</a></li></ol></details></aside><article><h2 id="section-1">네트워크가 둘로 갈라졌다</h2>
+<li><a href="#section-21">공식 문서와 참고 자료</a></li></ol></details></aside><h2 id="section-1">네트워크가 둘로 갈라졌다</h2>
 <p>서로를 알고 있던 감시자 다섯 대가 두 대와 세 대로 갈라졌다. 두 대 쪽에서 기존 primary가 보이지 않는다고 가정하자.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>한 대만 응답을 못 받음</td><td>그 감시자의 개별 판단인 <code>SDOWN</code>이 가능하다.</td></tr>
 <tr><td>두 대가 장애에 동의</td><td>quorum 2를 채워 <code>ODOWN</code>으로 판단할 수 있다.</td></tr>
@@ -543,4 +550,4 @@ public final class SentinelEpochLesson {
 <li><a href="https://redis.io/docs/latest/develop/reference/sentinel-clients/">Sentinel 클라이언트 구현 지침</a>: 발견과 재연결을 검토할 때 참고.</li>
 <li><a href="https://redis.io/docs/latest/commands/wait/">WAIT 명령의 보장 범위</a>: 복제 확인과 강한 일관성을 구분할 때 참고.</li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-11.html">← Sentinel 인증과 장애 판단</a><a href="/posts/redis-study-13.html">Cluster 샤딩과 보장 범위 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-11.html">← 11 · 앱은 접속되는데 Sentinel만 인증에 실패하는 이유</a><a href="/posts/redis-study-13.html">13 · Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

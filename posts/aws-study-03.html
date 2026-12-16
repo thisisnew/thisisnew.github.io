@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Spring Boot 앱을 컨테이너로 만들었다면 EC2도 직접 관리해야 할까? ECS에서 Fargate를 선택하면 호스트를 직접 관리할 일이 줄어듭니다. 같은 컨테이너를 EC2에서 실행하면 호스트 설정을 더 세밀하게 다룰 수 있습니다."><title>AWS 03 · 컴퓨팅 선택: EC2·Auto Scaling·Lambda·컨테이너의 동작과 책임 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 03 / 22 · CORE · 2026-10-20</p><h1>컴퓨팅 선택: EC2·Auto Scaling·Lambda·컨테이너의 동작과 책임</h1><p class="subtitle"><strong>Spring Boot 앱을 컨테이너로 만들었다면 EC2도 직접 관리해야 할까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="주문 API는 하루 종일 떠 있어야 합니다. 반면 사진을 줄이는 코드는 새 사진이 들어올 때만 몇 초 돌아갑니다. 두 프로그램에 필요한 준비가 어떻게 다를까요?"><title>AWS 03 · 스프링 서버를 띄울 때 컴퓨터까지 직접 관리해야 할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 03 / 22 · 기초부터 읽기</p><h1>스프링 서버를 띄울 때 컴퓨터까지 직접 관리해야 할까?</h1><p class="lead">주문 API는 하루 종일 떠 있어야 합니다. 반면 사진을 줄이는 코드는 새 사진이 들어올 때만 몇 초 돌아갑니다. 두 프로그램에 필요한 준비가 어떻게 다를까요?</p></header><article><section class="walk beginner"><pre><code>주문 API    요청이 올 때까지 계속 실행
+사진 축소   업로드 한 건마다 실행</code></pre><h3><span class="seq">1</span> 컴퓨터 한 대를 빌리는 경우</h3><p>EC2를 고르면 가상 컴퓨터를 한 대 빌립니다. 운영체제를 고르고 자바와 앱을 설치합니다.</p>
+<p>필요한 프로그램을 자유롭게 설치할 수 있고 운영체제 업데이트와 서버 교체도 챙겨야 합니다.</p>
+<h3><span class="seq">2</span> 실행할 앱을 묶어서 넘기는 경우</h3><p>앱과 자바 실행 환경을 함께 포장한 것이 컨테이너 이미지입니다. ECS에는 이 이미지로 앱을 몇 개 유지할지 지정할 수 있습니다.</p>
+<p>Fargate에서 실행하면 그 아래 컴퓨터를 준비하고 관리하는 일은 AWS가 맡습니다. 앱 버전과 메모리 설정은 여전히 우리가 고릅니다.</p>
+<h3><span class="seq">3</span> 사진이 올 때만 실행하는 경우</h3><p>S3에 파일이 올라오면 Lambda가 사진 축소 함수를 실행하도록 연결할 수 있습니다. 축소한 사진은 다른 경로에 저장하고 원본 경로만 실행 조건으로 지정합니다.</p>
+<p>그래야 결과 사진이 또 작업을 부르지 않습니다.</p><section class="try-it"><h3>컨테이너 이미지를 만들면 자동으로 Fargate에서 실행될까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>이미지만 만들면 된다</summary><p><strong>다시 생각해 보세요.</strong> 이미지를 저장한 시점에는 아직 실행 중인 앱이 없습니다. 어디서 몇 개를 띄울지 정해야 합니다.</p></details><details name="choice" class="choice"><summary>실행할 환경을 따로 고른다</summary><p><strong>맞습니다.</strong> 같은 이미지를 EC2에서 실행하는 방법도 있습니다. 이미지는 실행에 필요한 내용을 담습니다.</p></details></section><a class="continue" href="/posts/aws-study-04.html">다음 글 · 사진은 S3에, 서버 디스크는 EBS에 두는 이유 →</a></section><details class="extension"><summary>더 공부하기 · 컴퓨팅 선택: EC2·Auto Scaling·Lambda·컨테이너의 동작과 책임</summary><p class="subtitle"><strong>Spring Boot 앱을 컨테이너로 만들었다면 EC2도 직접 관리해야 할까?</strong></p>
 <p>ECS에서 Fargate를 선택하면 호스트를 직접 관리할 일이 줄어듭니다. 같은 컨테이너를 EC2에서 실행하면 호스트 설정을 더 세밀하게 다룰 수 있습니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">컨테이너가 뜬 시각과 요청을 받은 시각</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">이미지를 올리고 나서 남은 일</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">컨테이너가 뜬 시각과 요청을 받은 시각</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">이미지를 올리고 나서 남은 일</a></li>
 <li><a href="#section-2">EC2의 내부 흐름: 이미지에서 요청 처리까지</a></li>
 <li><a href="#section-3">Auto Scaling은 “CPU가 높으면 복제”보다 넓다</a></li>
 <li><a href="#section-4">Lambda: 함수가 실행되는 단위를 이해하기</a></li>
@@ -12,7 +18,7 @@
 <li><a href="#section-9">컴퓨팅 용량이 생기고 사라지는 전체 과정</a></li>
 <li><a href="#section-10">실행 환경을 선택한 뒤의 설계</a></li>
 <li><a href="#section-11">밀린 작업을 언제 따라잡을까</a></li>
-<li><a href="#section-12">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">이미지를 올리고 나서 남은 일</h2>
+<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">이미지를 올리고 나서 남은 일</h2>
 <p>개발자가 Spring Boot 앱을 이미지로 만들어 ECR에 올렸습니다. 이 시점에 API를 호출할 수 있을까요? 이미지는 저장됐지만 아직 실행 중인 프로그램은 없습니다.</p>
 <p>ECS에 실행할 이미지와 CPU, 메모리를 지정하고 서비스가 유지할 작업 수를 정합니다. 작업을 어디서 실행할지 정할 때 EC2와 Fargate가 등장합니다. 서버를 누가 관리하든 앱의 시작 시간과 메모리 사용량은 직접 확인해야 합니다.</p>
 <h2 id="section-2">EC2의 내부 흐름: 이미지에서 요청 처리까지</h2>
@@ -148,4 +154,4 @@
 <li><p><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html">Lambda reserved concurrency</a></p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-02.html">← 클라우드와 글로벌 인프라: 계정·리전·AZ를 처음부터 구분하기</a><a href="/posts/aws-study-04.html">스토리지: S3·EBS·EFS를 데이터 접근 방식부터 이해하기 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-02.html">← 02 · 서버 두 대를 서울에 두면 한 대가 고장 나도 괜찮을까?</a><a href="/posts/aws-study-04.html">04 · 사진은 S3에, 서버 디스크는 EBS에 두는 이유 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

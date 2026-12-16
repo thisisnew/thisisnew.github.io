@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="복제가 30초 끊기면 처음부터 다시 받아야 할까? 같은 복제 이력을 이어 갈 수 있고 필요한 바이트가 primary의 backlog에 남아 있다면 끊긴 부분부터 받을 수 있다."><title>Redis 07 · 복제 원리와 재동기화 — 같은 이력의 어디까지 따라왔는가 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-07.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 07 / 30 · DEEP STUDY</p><h1>복제 원리와 재동기화 — 같은 이력의 어디까지 따라왔는가</h1><p class="subtitle"><strong>복제가 30초 끊기면 처음부터 다시 받아야 할까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="주문을 기록하는 서버와 그 내용을 따라 쓰는 서버 사이의 연결이 잠시 끊겼습니다. 빠진 부분만 받을 수 있는지 숫자로 확인해 봅시다."><title>Redis 07 · 복제 연결이 끊기면 데이터를 처음부터 다시 받을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-07.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 07 / 30 · 기초부터 읽기</p><h1>복제 연결이 끊기면 데이터를 처음부터 다시 받을까?</h1><p class="lead">주문을 기록하는 서버와 그 내용을 따라 쓰는 서버 사이의 연결이 잠시 끊겼습니다. 빠진 부분만 받을 수 있는지 숫자로 확인해 봅시다.</p></header><article><section class="walk beginner"><pre><code>복사본이 받은 마지막 위치  800
+원본이 보관 중인 기록      701부터 1000
+복사본이 다음에 필요한 곳  801</code></pre><h3><span class="seq">1</span> 복사본은 어디까지 받았는지 기억합니다</h3><p>쓰기를 받는 서버를 primary, 복사해 두는 서버를 replica라고 부릅니다. 복제 데이터에서 어디까지 따라왔는지를 나타내는 숫자가 오프셋입니다.</p>
+<p>주문 개수가 아니라 전송한 데이터의 바이트 위치를 셉니다.</p>
+<h3><span class="seq">2</span> 원본에 최근 기록이 남아 있습니다</h3><p>원본은 방금 보낸 기록 일부를 메모리에 남깁니다. 이 공간이 복제 백로그입니다. 예제에서는 801부터 1000까지 필요한 부분이 모두 남아 있습니다.</p>
+<p>같은 복제 이력이라면 빠진 부분부터 이어받을 수 있습니다.</p>
+<h3><span class="seq">3</span> 오래 끊겼다면 결과가 달라집니다</h3><p>다시 연결했을 때 가장 오래된 기록이 901이라면 801부터 900을 구할 수 없습니다. 이 경우에는 전체 데이터를 다시 맞춰야 합니다.</p>
+<p>연결이 끊긴 시간뿐 아니라 그동안 얼마나 많이 썼는지도 중요합니다.</p><section class="try-it"><h3>두 서버의 오프셋이 같으면 데이터 이력도 같을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>복제 이력을 구분하는 ID도 본다</summary><p><strong>맞습니다.</strong> 다른 이력의 같은 위치 번호끼리는 어디까지 같은지 알 수 없습니다.</p></details><details name="choice" class="choice"><summary>위치 번호만 같으면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 서로 다른 기록도 길이는 같을 수 있습니다. 어느 기록의 위치인지 확인해야 합니다.</p></details></section><a class="continue" href="/posts/redis-study-08.html">다음 글 · 복사본 두 대를 기다렸는데 한 대만 답하면 쓰기는 취소될까? →</a></section><details class="extension"><summary>더 공부하기 · 복제 원리와 재동기화 — 같은 이력의 어디까지 따라왔는가</summary><p class="subtitle"><strong>복제가 30초 끊기면 처음부터 다시 받아야 할까?</strong></p>
 <p>같은 복제 이력을 이어 갈 수 있고 필요한 바이트가 primary의 backlog에 남아 있다면 끊긴 부분부터 받을 수 있다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-12">실습</a> · <a href="#worked-example">연결은 돌아왔는데 왜 지연이 줄지 않을까?</a> · <a href="#section-27">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">복제본이 놓친 양을 계산해 보자</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-12">실습</a> · <a href="#worked-example">연결은 돌아왔는데 왜 지연이 줄지 않을까?</a> · <a href="#section-27">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">복제본이 놓친 양을 계산해 보자</a></li>
 <li><a href="#section-2">복제본이 있다는 말에서 빠진 질문</a></li>
 <li><a href="#section-3">가장 단순한 복제 흐름</a></li>
 <li><a href="#section-4">비동기 복제에서 발생하는 쓰기 유실 창</a></li>
@@ -30,7 +37,7 @@
 <li><a href="#section-27">면접 질문과 답변</a></li>
 <li><a href="#section-28">따라잡으려면 새로 쌓이는 양보다 빨리 읽어야 한다</a></li>
 <li><a href="#section-29">복제 이력과 확인 범위를 설명하기</a></li>
-<li><a href="#section-30">공식 자료와 다음 장</a></li></ol></details></aside><article><h2 id="section-1">복제본이 놓친 양을 계산해 보자</h2>
+<li><a href="#section-30">공식 자료와 다음 장</a></li></ol></details></aside><h2 id="section-1">복제본이 놓친 양을 계산해 보자</h2>
 <p>primary가 최근 복제 내용을 보관하는 버퍼를 backlog라고 한다. 이 공간이 64MiB라면 연결이 끊긴 30초 동안 얼마나 많은 변경이 들어왔는지가 중요하다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>초당 1MiB</td><td>30MiB가 새로 생긴다. 용량만 보면 부분 동기화 여지가 있다.</td></tr>
 <tr><td>초당 4MiB</td><td>120MiB가 생겨 앞부분이 밀려난다.</td></tr>
@@ -571,4 +578,4 @@ public final class ReplicationWindowLesson {
 <li><a href="https://redis.io/docs/latest/commands/replicaof/">REPLICAOF</a>: 복제 관계 변경의 의미.</li>
 </ul>
 <p>이 장의 핵심 문장은 <strong>복제 상태는 서버 개수가 아니라 같은 이력에서의 진행 위치로 이해한다</strong>는 것이다. 다음 장에서는 이 원리를 읽기 정책, 쓰기 제한, 인증과 메모리 운영 규칙으로 바꾼다.</p>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-06.html">← 백업과 재해 복구 — 파일 생성이 아니라 복원 가능한 상태를 증명하기</a><a href="/posts/redis-study-08.html">복제 운영과 쓰기 제한 — 연결됨과 안전함을 구별하기 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-06.html">← 06 · 백업 파일이 정상인데 복구 훈련은 왜 실패했을까?</a><a href="/posts/redis-study-08.html">08 · 복사본 두 대를 기다렸는데 한 대만 답하면 쓰기는 취소될까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

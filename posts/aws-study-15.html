@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="새벽에 파일 다운로드가 급증했다면 무엇부터 확인할까? 먼저 어느 계정의 어떤 역할이 어떤 파일을 읽었는지 좁힙니다. 예정된 배치와 시간이 겹쳐도 실제 대상과 범위까지 일치하는지 확인하세요."><title>AWS 15 · 보안 심화 2: 탐지에서 네트워크·컴퓨팅 보호까지 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-15.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 15 / 22 · DEEP DIVE · 2026-10-20</p><h1>보안 심화 2: 탐지에서 네트워크·컴퓨팅 보호까지</h1><p class="subtitle"><strong>새벽에 파일 다운로드가 급증했다면 무엇부터 확인할까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="주문 서버 한 대가 새벽에 평소와 다른 외부 주소로 많은 데이터를 보냈다는 알림이 왔습니다. 정상적인 백업인지 아직 모릅니다."><title>AWS 15 · 이상한 통신 알림이 오면 어떤 기록부터 볼까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-15.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 15 / 22 · 기초부터 읽기</p><h1>이상한 통신 알림이 오면 어떤 기록부터 볼까?</h1><p class="lead">주문 서버 한 대가 새벽에 평소와 다른 외부 주소로 많은 데이터를 보냈다는 알림이 왔습니다. 정상적인 백업인지 아직 모릅니다.</p></header><article><section class="walk beginner"><pre><code>02시 00분  정기 백업 예정
+02시 03분  외부 전송량 증가
+02시 05분  이상 징후 알림</code></pre><h3><span class="seq">1</span> 어느 서버에서 나온 기록인지 맞춥니다</h3><p>GuardDuty는 여러 기록을 분석해 의심스러운 활동을 알려 줍니다. 알림에 나온 계정, 리전, 서버와 시간을 확인합니다.</p>
+<p>백업 시간과 겹쳤다는 사실만으로 정상이라고 결론 내릴 수는 없습니다.</p>
+<h3><span class="seq">2</span> 통신 기록으로 확인할 수 있는 것</h3><p>VPC Flow Logs에서 해당 서버의 네트워크 주소와 목적지, 포트, 전송량을 확인합니다.</p>
+<p>평소 백업 대상과 같은지 비교합니다. 여기에는 전송한 파일의 본문이 없으니 파일 이름이나 내용은 작업 로그에서 찾아야 합니다.</p>
+<h3><span class="seq">3</span> 확인 결과에 따라 조치합니다</h3><p>백업 프로그램이 예정대로 실행됐고 대상과 크기도 맞는지 확인합니다. 설명되지 않는 통신이 계속되면 담당자와 기록을 보존하고 대응 절차에 따라 해당 서버를 격리합니다.</p>
+<p>주문을 계속 받을 다른 서버가 있는지도 확인합니다.</p><section class="try-it"><h3>전송량이 1GB였다는 기록만으로 고객 정보가 전송됐다고 판단할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>파일과 작업 기록을 함께 확인한다</summary><p><strong>맞습니다.</strong> 전송량은 크기를 알려 줄 뿐입니다. 어떤 데이터였는지는 별도 근거가 필요합니다.</p></details><details name="choice" class="choice"><summary>용량이 크므로 고객 정보라고 판단한다</summary><p><strong>다시 생각해 보세요.</strong> 정상 백업 파일도 클 수 있습니다. 용량으로 내용을 알 수 없습니다.</p></details></section><a class="continue" href="/posts/aws-study-16.html">다음 글 · 사진을 암호화했는데도 다른 고객이 볼 수 있었던 이유 →</a></section><details class="extension"><summary>더 공부하기 · 보안 심화 2: 탐지에서 네트워크·컴퓨팅 보호까지</summary><p class="subtitle"><strong>새벽에 파일 다운로드가 급증했다면 무엇부터 확인할까?</strong></p>
 <p>먼저 어느 계정의 어떤 역할이 어떤 파일을 읽었는지 좁힙니다. 예정된 배치와 시간이 겹쳐도 실제 대상과 범위까지 일치하는지 확인하세요.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">경보를 받은 사람이 판단할 수 있도록</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">새벽 2시의 두 작업</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">경보를 받은 사람이 판단할 수 있도록</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">새벽 2시의 두 작업</a></li>
 <li><a href="#section-2">SEC 4: 생성→중앙화→상관분석→조치</a></li>
 <li><a href="#section-3">SEC 5: 네트워크 계층과 트래픽 흐름</a></li>
 <li><a href="#section-4">SEC 6: 이미지·패치·접근·무결성</a></li>
@@ -11,7 +18,7 @@
 <li><a href="#section-8">탐지 신호를 사건으로, 사건을 제한된 조치로 바꾸기</a></li>
 <li><a href="#section-9">탐지 도구를 켠 뒤 해야 할 일</a></li>
 <li><a href="#section-10">야간 대량 다운로드 경보</a></li>
-<li><a href="#section-11">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">새벽 2시의 두 작업</h2>
+<li><a href="#section-11">공식 문서</a></li></ol></details></aside><h2 id="section-1">새벽 2시의 두 작업</h2>
 <p>매일 새벽 2시에 전날 통계 파일을 읽는 배치가 있습니다. 오늘도 같은 시각에 경보가 울렸습니다. 평소에는 집계 파일을 읽었는데 오늘은 고객 정보가 담긴 원본까지 포함했다면 조사 범위가 달라집니다.</p>
 <p>실행한 역할과 작업 ID, 배포 시각, 대상 경로를 대조하세요. 이때 조사에 쓰는 기록이 어느 계정과 리전에서 수집됐는지도 확인합니다. 기록이 없는 구간을 정상으로 표시하면 실제로 확인한 범위를 과장하게 됩니다.</p>
 <h2 id="section-2">SEC 4: 생성→중앙화→상관분석→조치</h2>
@@ -157,4 +164,4 @@
 <li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/what-is-guardduty.html">GuardDuty</a></li>
 <li><a href="https://docs.aws.amazon.com/inspector/latest/user/what-is-inspector.html">Inspector</a></li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-14.html">← 보안 심화 1: 계정 경계·임시 자격 증명·최소 권한의 실제 설계</a><a href="/posts/aws-study-16.html">보안 심화 3: 데이터 보호·사고 대응·개발 파이프라인 보안 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-14.html">← 14 · 개발팀이 운영 로그만 잠깐 읽게 하려면?</a><a href="/posts/aws-study-16.html">16 · 사진을 암호화했는데도 다른 고객이 볼 수 있었던 이유 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버를 두 대 띄우면 한 곳이 멈춰도 괜찮을까? 두 대가 어디에 있고, 한 대만 남았을 때 몇 건을 처리할 수 있는지에 달려 있습니다. 서버 목록에서 가용 영역과 처리량을 같이 확인하세요."><title>AWS 02 · 클라우드와 글로벌 인프라: 계정·리전·AZ를 처음부터 구분하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 02 / 22 · CORE · 2026-10-20</p><h1>클라우드와 글로벌 인프라: 계정·리전·AZ를 처음부터 구분하기</h1><p class="subtitle"><strong>서버를 두 대 띄우면 한 곳이 멈춰도 괜찮을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버가 두 대여도 같은 곳에서 전원을 공급받으면 한 번의 사고로 둘 다 멈출 수 있습니다. AWS에서 위치를 고를 때 확인할 이름이 두 개 있습니다."><title>AWS 02 · 서버 두 대를 서울에 두면 한 대가 고장 나도 괜찮을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 02 / 22 · 기초부터 읽기</p><h1>서버 두 대를 서울에 두면 한 대가 고장 나도 괜찮을까?</h1><p class="lead">서버가 두 대여도 같은 곳에서 전원을 공급받으면 한 번의 사고로 둘 다 멈출 수 있습니다. AWS에서 위치를 고를 때 확인할 이름이 두 개 있습니다.</p></header><article><section class="walk beginner"><pre><code>주문 서버 A  서울 리전의 가용 영역 1
+주문 서버 B  서울 리전의 가용 영역 2</code></pre><h3><span class="seq">1</span> 먼저 어느 지역에 둘지 정합니다</h3><p>한국 고객이 주로 쓰는 서비스라면 서울을 후보로 놓고 응답 시간과 데이터 보관 조건을 확인합니다.</p>
+<p>이렇게 AWS가 자원을 제공하는 지리적 지역을 리전이라고 합니다.</p>
+<h3><span class="seq">2</span> 지역 안에서도 자리를 나눕니다</h3><p>서울 리전 안에는 여러 가용 영역이 있습니다. 영어로 Availability Zone, 줄여서 AZ라고 부릅니다.</p>
+<p>각 영역은 전원이나 네트워크 장애가 다른 영역까지 번질 가능성을 줄이도록 나뉘어 있습니다.</p>
+<h3><span class="seq">3</span> 한쪽이 멈췄다고 가정합니다</h3><p>요청을 나눠 주는 장치가 A의 이상을 감지하고 B로 요청을 보냅니다. 그런데 B가 처리할 수 있는 양이 평소 주문의 절반뿐이라면 대기가 쌓입니다.</p>
+<p>두 서버가 쓰는 DB도 계속 살아 있어야 합니다.</p><section class="try-it"><h3>같은 가용 영역에 계정만 다르게 만들어 서버를 두면 영역 장애를 피할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>서로 다른 영역에도 배치해야 한다</summary><p><strong>맞습니다.</strong> 계정은 자원과 권한을 관리하는 단위입니다. 실제 서버의 위치는 배치할 때 따로 정합니다.</p></details><details name="choice" class="choice"><summary>계정이 다르면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 계정이 달라도 같은 영역을 쓸 수 있습니다. 그 영역의 장애는 두 계정의 서버에 모두 영향을 줄 수 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-03.html">다음 글 · 스프링 서버를 띄울 때 컴퓨터까지 직접 관리해야 할까? →</a></section><details class="extension"><summary>더 공부하기 · 클라우드와 글로벌 인프라: 계정·리전·AZ를 처음부터 구분하기</summary><p class="subtitle"><strong>서버를 두 대 띄우면 한 곳이 멈춰도 괜찮을까?</strong></p>
 <p>두 대가 어디에 있고, 한 대만 남았을 때 몇 건을 처리할 수 있는지에 달려 있습니다. 서버 목록에서 가용 영역과 처리량을 같이 확인하세요.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">남은 한 대가 감당할 수 있는 양</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">서버 두 대가 함께 멈추는 경우</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">남은 한 대가 감당할 수 있는 양</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">서버 두 대가 함께 멈추는 경우</a></li>
 <li><a href="#section-2">계정, 리전, AZ, 엣지는 서로 다른 경계</a></li>
 <li><a href="#section-3">요청의 경로로 범위를 이해하기</a></li>
 <li><a href="#section-4">확장성·탄력성·고가용성을 분리하기</a></li>
@@ -11,7 +17,7 @@
 <li><a href="#section-8">클라우드의 경계를 실제 주소와 장애로 이해하기</a></li>
 <li><a href="#section-9">경계를 바꾸면 무엇이 달라지나</a></li>
 <li><a href="#section-10">한 AZ를 잃은 뒤의 용량</a></li>
-<li><a href="#section-11">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">서버 두 대가 함께 멈추는 경우</h2>
+<li><a href="#section-11">공식 문서</a></li></ol></details></aside><h2 id="section-1">서버 두 대가 함께 멈추는 경우</h2>
 <p>서울 리전에 서버 두 대를 만들었습니다. 두 서버가 같은 가용 영역(AZ)에 있다면 그 영역 전체에 장애가 났을 때 둘 다 쓸 수 없습니다. 영역을 나눠 배치하면 이 장애에서 한 대가 남습니다.</p>
 <p>계정은 자원과 권한을 관리하는 단위이고, 리전은 자원을 배치할 지리적 범위입니다. 한 리전 안에는 여러 AZ가 있습니다. 계정을 둘로 나눴다는 사실만으로 서버가 서로 다른 AZ에 배치되지는 않습니다.</p>
 <h2 id="section-2">계정, 리전, AZ, 엣지는 서로 다른 경계</h2>
@@ -154,4 +160,4 @@
 <li><a href="https://aws.amazon.com/compliance/shared-responsibility-model/">공동 책임 모델</a></li>
 <li><a href="https://docs.aws.amazon.com/whitepapers/latest/aws-overview/introduction.html">AWS 개요 백서</a></li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-01.html">← SAA-C03 시험 가이드: 긴 문제에서 설계 조건을 추출하는 법</a><a href="/posts/aws-study-03.html">컴퓨팅 선택: EC2·Auto Scaling·Lambda·컨테이너의 동작과 책임 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-01.html">← 01 · AWS 시험 문제가 길 때 어디부터 읽을까?</a><a href="/posts/aws-study-03.html">03 · 스프링 서버를 띄울 때 컴퓨터까지 직접 관리해야 할까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

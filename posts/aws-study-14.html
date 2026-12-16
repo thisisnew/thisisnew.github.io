@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="ECS에서 이미지 다운로드는 됐는데 앱이 S3를 읽지 못하는 이유는 뭘까? 이미지를 가져올 때 ECS가 쓰는 실행 역할과 컨테이너 안의 앱이 AWS API를 호출할 때 쓰는 작업 역할을 구분하세요."><title>AWS 14 · 보안 심화 1: 계정 경계·임시 자격 증명·최소 권한의 실제 설계 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-14.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 14 / 22 · DEEP DIVE · 2026-10-20</p><h1>보안 심화 1: 계정 경계·임시 자격 증명·최소 권한의 실제 설계</h1><p class="subtitle"><strong>ECS에서 이미지 다운로드는 됐는데 앱이 S3를 읽지 못하는 이유는 뭘까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="개발 계정에 있는 직원이 운영 계정의 어제 오류를 확인해야 합니다. 필요한 작업은 해당 서비스의 로그 조회뿐입니다."><title>AWS 14 · 개발팀이 운영 로그만 잠깐 읽게 하려면? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-14.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 14 / 22 · 기초부터 읽기</p><h1>개발팀이 운영 로그만 잠깐 읽게 하려면?</h1><p class="lead">개발 계정에 있는 직원이 운영 계정의 어제 오류를 확인해야 합니다. 필요한 작업은 해당 서비스의 로그 조회뿐입니다.</p></header><article><section class="walk beginner"><pre><code>대상  운영 계정의 주문 로그
+허용  조회
+기간  장애 조사 시간</code></pre><h3><span class="seq">1</span> 운영 계정에 조사용 역할을 만듭니다</h3><p>역할은 정해진 권한을 잠시 사용할 수 있게 해 주는 수단입니다. 운영 쪽에서는 누가 이 역할을 맡을 수 있는지 정합니다.</p>
+<p>개발 쪽에서도 해당 직원이 그 역할을 요청할 수 있도록 허용해야 합니다.</p>
+<h3><span class="seq">2</span> 역할을 맡은 뒤 할 일을 제한합니다</h3><p>조사할 로그와 읽는 데 필요한 작업을 허용합니다. 서버 재시작이나 로그 삭제까지 줄 이유는 없습니다.</p>
+<p>누가 역할을 맡을 수 있는지와 맡은 뒤 무엇을 할 수 있는지는 따로 검사합니다.</p>
+<h3><span class="seq">3</span> 조사가 끝난 뒤를 생각합니다</h3><p>직원은 만료 시각이 있는 임시 자격 증명으로 접속합니다. 다음 날에도 계속 새로 발급받을 수 있다면 일회성 접근이 아닙니다.</p>
+<p>다시 요청할 권한도 조사 기간에 맞게 관리하고 사용 기록을 남깁니다.</p><section class="try-it"><h3>역할을 맡는 데 성공했는데 로그 읽기가 거부된다면?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>역할을 맡을 사람만 더 추가한다</summary><p><strong>다시 생각해 보세요.</strong> 사용자가 더 많아져도 현재 역할이 읽을 수 있는 로그는 그대로입니다.</p></details><details name="choice" class="choice"><summary>그 역할의 읽기 권한과 대상 범위를 본다</summary><p><strong>맞습니다.</strong> 접속 단계는 지났습니다. 요청한 로그와 작업이 허용 범위에 들어가는지 확인합니다.</p></details></section><a class="continue" href="/posts/aws-study-15.html">다음 글 · 이상한 통신 알림이 오면 어떤 기록부터 볼까? →</a></section><details class="extension"><summary>더 공부하기 · 보안 심화 1: 계정 경계·임시 자격 증명·최소 권한의 실제 설계</summary><p class="subtitle"><strong>ECS에서 이미지 다운로드는 됐는데 앱이 S3를 읽지 못하는 이유는 뭘까?</strong></p>
 <p>이미지를 가져올 때 ECS가 쓰는 실행 역할과 컨테이너 안의 앱이 AWS API를 호출할 때 쓰는 작업 역할을 구분하세요.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">권한을 줄 때 객체 이름까지 읽기</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">애플리케이션이 뜨기 전과 후</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">권한을 줄 때 객체 이름까지 읽기</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">애플리케이션이 뜨기 전과 후</a></li>
 <li><a href="#section-2">SEC 1: 계정·루트·통제 목표·위협 모델</a></li>
 <li><a href="#section-3">SEC 2: 사람과 시스템의 인증을 다르게 설계</a></li>
 <li><a href="#section-4">SEC 3: 정책 평가를 실제 요청으로 따라가기</a></li>
@@ -11,7 +18,7 @@
 <li><a href="#section-8">역할을 맡는 권한과 역할로 하는 일을 분리하기</a></li>
 <li><a href="#section-9">정책 평가를 말로 풀어내기</a></li>
 <li><a href="#section-10">역할 인수는 성공했는데 파일 읽기는 실패한다</a></li>
-<li><a href="#section-11">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">애플리케이션이 뜨기 전과 후</h2>
+<li><a href="#section-11">공식 문서</a></li></ol></details></aside><h2 id="section-1">애플리케이션이 뜨기 전과 후</h2>
 <p>ECS가 ECR에서 이미지를 가져와 컨테이너를 시작했습니다. 이 과정에서 실행 역할을 사용합니다. Spring Boot가 뜬 뒤 SDK로 S3의 검수 파일을 읽을 때는 일반적으로 작업 역할의 임시 자격 증명을 사용합니다.</p>
 <p>같은 작업 정의에 역할 두 개가 보여도 호출 시점이 다릅니다. 시작부터 실패했다면 ECS의 중지 사유를 보고, 앱이 실행된 뒤 파일 읽기만 실패했다면 실제 호출 주체와 요청한 객체 경로를 확인합니다.</p>
 <h2 id="section-2">SEC 1: 계정·루트·통제 목표·위협 모델</h2>
@@ -142,4 +149,4 @@
 </li>
 </ul>
 <p><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/security-iam-roles.html">ECS 실행 역할과 작업 역할</a></p>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-13.html">← Well-Architected 여섯 원칙: 좋은 설계를 질문으로 검증하기</a><a href="/posts/aws-study-15.html">보안 심화 2: 탐지에서 네트워크·컴퓨팅 보호까지 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-13.html">← 13 · 서버를 두 배로 늘리면 좋은 설계일까?</a><a href="/posts/aws-study-15.html">15 · 이상한 통신 알림이 오면 어떤 기록부터 볼까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

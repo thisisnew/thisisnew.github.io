@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="백업 복원에 8분 걸렸다면 10분 복구 목표를 지킨 걸까? 장애가 시작된 시점부터 사용자가 다시 업무를 끝낼 수 있을 때까지 재야 합니다. 복원 전에 걸린 시간과 복원 뒤 검증 시간도 포함하세요."><title>AWS 18 · 신뢰성 심화 2: 배포·백업·장애 격리·재해복구를 검증하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-18.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 18 / 22 · DEEP DIVE · 2026-10-20</p><h1>신뢰성 심화 2: 배포·백업·장애 격리·재해복구를 검증하기</h1><p class="subtitle"><strong>백업 복원에 8분 걸렸다면 10분 복구 목표를 지킨 걸까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="오전 10시에 주문 DB가 멈췄습니다. 9시 50분 상태까지 복원했고 10시 40분에 주문을 다시 받았습니다. 두 시간 차이는 각각 무엇을 말할까요?"><title>AWS 18 · 백업이 있어도 주문을 한 시간 동안 못 받을 수 있는 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-18.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 18 / 22 · 기초부터 읽기</p><h1>백업이 있어도 주문을 한 시간 동안 못 받을 수 있는 이유</h1><p class="lead">오전 10시에 주문 DB가 멈췄습니다. 9시 50분 상태까지 복원했고 10시 40분에 주문을 다시 받았습니다. 두 시간 차이는 각각 무엇을 말할까요?</p></header><article><section class="walk beginner"><pre><code>09시 50분  복원 가능한 마지막 시점
+10시 00분  서비스 중단
+10시 40분  주문 재개</code></pre><h3><span class="seq">1</span> 얼마나 많은 기록이 빠질 수 있을까요?</h3><p>9시 50분부터 10시까지 10분입니다. 이 구간의 주문은 다른 기록과 대조해야 합니다. 회사가 최대 5분치만 잃어도 된다고 정했다면 이번 복원 결과는 목표를 넘었습니다.</p>
+<p>허용하는 데이터 손실을 시간으로 나타낸 목표가 RPO입니다.</p>
+<h3><span class="seq">2</span> 고객은 얼마나 기다렸을까요?</h3><p>10시부터 10시 40분까지 40분입니다. DB를 되살린 뒤 앱을 연결하고 실제로 주문이 되는지 확인하는 시간도 포함합니다.</p>
+<p>서비스를 언제까지 되살릴지 정한 목표가 RTO입니다.</p>
+<h3><span class="seq">3</span> 무엇을 고칠지 따로 정합니다</h3><p>빠지는 주문을 줄이려면 더 최근 시점까지 복원할 수 있는지 봅니다. 중단 시간을 줄이려면 새 DB 준비, 데이터 복원, 연결 전환 중 어디에 시간이 많이 들었는지 복구 훈련에서 재 봅니다.</p><section class="try-it"><h3>복원 시점은 그대로 두고 주문 재개를 10시 15분으로 앞당겼다면?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>중단 시간만 15분으로 줄었다</summary><p><strong>맞습니다.</strong> 여전히 9시 50분 상태입니다. 복원되지 않은 구간은 10분으로 같습니다.</p></details><details name="choice" class="choice"><summary>빠질 수 있는 주문도 줄었다</summary><p><strong>다시 생각해 보세요.</strong> 더 빨리 열었어도 더 최근 데이터로 복원한 것은 아닙니다.</p></details></section><a class="continue" href="/posts/aws-study-19.html">다음 글 · 서버를 두 배로 키우면 처리 시간은 절반이 될까? →</a></section><details class="extension"><summary>더 공부하기 · 신뢰성 심화 2: 배포·백업·장애 격리·재해복구를 검증하기</summary><p class="subtitle"><strong>백업 복원에 8분 걸렸다면 10분 복구 목표를 지킨 걸까?</strong></p>
 <p>장애가 시작된 시점부터 사용자가 다시 업무를 끝낼 수 있을 때까지 재야 합니다. 복원 전에 걸린 시간과 복원 뒤 검증 시간도 포함하세요.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">복구한 시각과 복구된 데이터의 시각</a> · <a href="#section-11">면접 질문</a> · <a href="#section-14">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">오전 9시부터 시계를 맞춰 보자</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">복구한 시각과 복구된 데이터의 시각</a> · <a href="#section-11">면접 질문</a> · <a href="#section-14">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">오전 9시부터 시계를 맞춰 보자</a></li>
 <li><a href="#section-2">REL 6: 모니터링은 수집부터 행동까지</a></li>
 <li><a href="#section-3">REL 7: 수요 변화와 장애를 구분해 용량 준비</a></li>
 <li><a href="#section-4">REL 8: 변경은 복구 가능한 작은 단위로</a></li>
@@ -15,7 +21,7 @@
 <li><a href="#section-12">복구 시계를 시작부터 업무 검증까지 재기</a></li>
 <li><a href="#section-13">복구를 선언하는 기준</a></li>
 <li><a href="#section-14">복구 10분이라는 보고의 빈칸</a></li>
-<li><a href="#section-15">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">오전 9시부터 시계를 맞춰 보자</h2>
+<li><a href="#section-15">공식 문서</a></li></ol></details></aside><h2 id="section-1">오전 9시부터 시계를 맞춰 보자</h2>
 <p>9시 정각에 입고 등록이 멈췄습니다. 9시 3분에 담당자가 장애를 확인하고 즉시 복원을 시작합니다. DB는 9시 11분에 준비됐고 앱 연결을 바꾼 뒤 9시 15분에 첫 검수가 정상 완료됐습니다.</p>
 <p>복원 작업은 8분, 업무 중단은 15분입니다. 허용한 복구 시간인 RTO가 10분이라면 5분 초과입니다. DB 복원만 더 빨리 하는 방법과 탐지 및 연결 전환을 줄이는 방법을 따로 비교할 수 있습니다.</p>
 <h2 id="section-2">REL 6: 모니터링은 수집부터 행동까지</h2>
@@ -158,4 +164,4 @@
 </li>
 </ul>
 <p><a href="https://docs.aws.amazon.com/ko_kr/wellarchitected/latest/framework/rel-availability-and-recovery-objectives.html">가용성과 복구 목표</a></p>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-17.html">← 신뢰성 심화 1: 분산 시스템이 연쇄 장애를 막는 방법</a><a href="/posts/aws-study-19.html">성능 심화 1: 아키텍처와 컴퓨팅을 측정으로 선택하기 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-17.html">← 17 · 결제 서버가 느릴 때 재시도가 장애를 키우는 이유</a><a href="/posts/aws-study-19.html">19 · 서버를 두 배로 키우면 처리 시간은 절반이 될까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

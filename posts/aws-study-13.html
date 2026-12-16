@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="검수 API가 두 배 빨라졌는데 설계 리뷰에서 왜 보류됐을까? 응답을 먼저 보내도록 코드를 옮겼다면 그때까지 무엇을 저장했는지 봐야 합니다. 사용자가 완료로 믿은 작업이 재시작 후 사라진다면 응답 시간만으로 개선을 판단하기 어렵습니다."><title>AWS 13 · Well-Architected 여섯 원칙: 좋은 설계를 질문으로 검증하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 13 / 22 · CORE · 2026-10-20</p><h1>Well-Architected 여섯 원칙: 좋은 설계를 질문으로 검증하기</h1><p class="subtitle"><strong>검수 API가 두 배 빨라졌는데 설계 리뷰에서 왜 보류됐을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="행사 날 결제가 느렸습니다. 다음 행사에는 서버를 4대에서 8대로 늘리자는 제안이 나왔습니다. AWS의 설계 검토 기준 여섯 가지를 이 결정에 써 봅시다."><title>AWS 13 · 서버를 두 배로 늘리면 좋은 설계일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 13 / 22 · 기초부터 읽기</p><h1>서버를 두 배로 늘리면 좋은 설계일까?</h1><p class="lead">행사 날 결제가 느렸습니다. 다음 행사에는 서버를 4대에서 8대로 늘리자는 제안이 나왔습니다. AWS의 설계 검토 기준 여섯 가지를 이 결정에 써 봅시다.</p></header><article><section class="walk beginner"><pre><code>평소  서버 4대
+행사  주문량 2배
+제안  서버 8대를 한 달 내내 유지</code></pre><h3><span class="seq">1</span> 실제로 빨라지고 장애도 견딜까요?</h3><p>성능을 보려면 같은 주문량으로 4대와 8대를 비교합니다. DB 연결을 기다리는 게 문제라면 서버만 늘려도 비슷할 수 있습니다.</p>
+<p>신뢰성을 보려면 행사 중 일부 서버가 꺼졌을 때 나머지가 주문을 받는지도 봅니다.</p>
+<h3><span class="seq">2</span> 운영 중에 누가 어떻게 다룰까요?</h3><p>운영 측면에서는 새 서버가 잘못됐을 때 이전 버전으로 되돌리는 과정을 시험합니다. 보안 측면에서는 추가된 서버도 필요한 주문 정보에만 접근하는지 봅니다.</p>
+<p>서버가 늘 때마다 사람이 권한을 따로 넣는다면 누락이 생기기 쉽습니다.</p>
+<h3><span class="seq">3</span> 평소에 얼마만큼 남을까요?</h3><p>비용은 행사 시간에만 4대를 추가한 경우와 한 달 내내 둔 경우를 비교합니다. 지속 가능성 관점에서는 같은 수의 주문을 처리하는 데 얼마나 많은 컴퓨팅 자원이 놀고 있는지도 봅니다.</p>
+<p>이 여섯 관점이 Well-Architected 검토의 출발점입니다.</p><section class="try-it"><h3>서버를 늘려도 응답 시간이 그대로라면 다음에 무엇을 볼까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>한 요청이 어디서 기다리는지 본다</summary><p><strong>맞습니다.</strong> DB나 외부 결제가 대부분을 차지하는지 확인해야 다음 실험을 고를 수 있습니다.</p></details><details name="choice" class="choice"><summary>주문량에 맞춰 무조건 더 늘린다</summary><p><strong>다시 생각해 보세요.</strong> 추가 서버가 실제로 대기 시간을 줄이는지 아직 확인되지 않았습니다.</p></details></section><a class="continue" href="/posts/aws-study-14.html">다음 글 · 개발팀이 운영 로그만 잠깐 읽게 하려면? →</a></section><details class="extension"><summary>더 공부하기 · Well-Architected 여섯 원칙: 좋은 설계를 질문으로 검증하기</summary><p class="subtitle"><strong>검수 API가 두 배 빨라졌는데 설계 리뷰에서 왜 보류됐을까?</strong></p>
 <p>응답을 먼저 보내도록 코드를 옮겼다면 그때까지 무엇을 저장했는지 봐야 합니다. 사용자가 완료로 믿은 작업이 재시작 후 사라진다면 응답 시간만으로 개선을 판단하기 어렵습니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">회의에서 바로 시험할 질문</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">800ms를 400ms로 줄인 변경</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">회의에서 바로 시험할 질문</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">800ms를 400ms로 줄인 변경</a></li>
 <li><a href="#section-2">여섯 원칙을 증거와 연결하기</a></li>
 <li><a href="#section-3">운영 우수성: 조직·준비·운영·개선</a></li>
 <li><a href="#section-4">보안과 신뢰성: 서로 도와주기도 충돌하기도 한다</a></li>
@@ -13,7 +20,7 @@
 <li><a href="#section-10">여섯 원칙을 하나의 설계 회의에 적용하기</a></li>
 <li><a href="#section-11">좋은 설계에 정답 하나가 없는 이유</a></li>
 <li><a href="#section-12">리뷰 결과를 실행 가능한 작업으로 만들기</a></li>
-<li><a href="#section-13">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">800ms를 400ms로 줄인 변경</h2>
+<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">800ms를 400ms로 줄인 변경</h2>
 <p>기존 API는 DB에 검수 결과를 저장하고 문자까지 보낸 뒤 응답했습니다. 새 버전은 문자를 나중에 보내기로 했습니다. 담당자가 기다리는 시간은 짧아졌는데, 발송할 목록은 서버 메모리에만 있습니다.</p>
 <p>응답 직후 배포로 서버가 교체되면 어떤 문자를 보내야 했는지 알 수 없습니다. 이때 리뷰 대상에는 API와 DB, 발송 작업자, 누락 여부를 확인하는 운영 절차까지 들어갑니다. AWS 문서에서는 이렇게 업무를 함께 수행하는 구성 요소를 워크로드라고 부릅니다.</p>
 <h2 id="section-2">여섯 원칙을 증거와 연결하기</h2>
@@ -165,4 +172,4 @@
 <li><a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/definitions.html">프레임워크 정의와 구조</a></li>
 <li><a href="https://docs.aws.amazon.com/wellarchitected/latest/sustainability-pillar/cloud-sustainability.html">지속 가능성 원칙</a></li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-12.html">← 데이터 분석 흐름: Kinesis·Firehose·Flink·Athena·Glue·Redshift·MSK</a><a href="/posts/aws-study-14.html">보안 심화 1: 계정 경계·임시 자격 증명·최소 권한의 실제 설계 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-12.html">← 12 · 오늘 많이 본 상품과 지난달 많이 본 상품은 어떻게 집계할까?</a><a href="/posts/aws-study-14.html">14 · 개발팀이 운영 로그만 잠깐 읽게 하려면? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

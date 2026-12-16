@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Sentinel은 전환을 마쳤는데 앱의 쓰기는 왜 계속 실패할까? 복제본 승격과 앱의 재연결은 서로 다른 시점에 끝난다. 앱이 새로 발견한 주소와 실제 요청이 나간 연결을 대조한다."><title>Redis 10 · Sentinel 장애 전환과 운영 API | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-10.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 10 / 30 · DEEP STUDY</p><h1>Sentinel 장애 전환과 운영 API</h1><p class="subtitle"><strong>Sentinel은 전환을 마쳤는데 앱의 쓰기는 왜 계속 실패할까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="새 서버 B는 쓰기를 받을 준비가 됐습니다. 그런데 앱은 여전히 예전 서버 A에 주문을 보내고 있습니다. 서버가 바뀌면 기존 연결은 어떻게 될까요?"><title>Redis 10 · Redis 전환은 끝났는데 앱은 왜 계속 쓰지 못할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-10.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 10 / 30 · 기초부터 읽기</p><h1>Redis 전환은 끝났는데 앱은 왜 계속 쓰지 못할까?</h1><p class="lead">새 서버 B는 쓰기를 받을 준비가 됐습니다. 그런데 앱은 여전히 예전 서버 A에 주문을 보내고 있습니다. 서버가 바뀌면 기존 연결은 어떻게 될까요?</p></header><article><section class="walk beginner"><pre><code>10시 00분  A에 연결해서 쓰는 중
+10시 01분  B가 새 쓰기 서버가 됨
+10시 02분  앱은 A로 전송 중</code></pre><h3><span class="seq">1</span> 서버 쪽에서 달라진 일</h3><p>장애를 감시하는 Sentinel이 전환 절차를 진행해 B가 쓰기를 받게 했습니다. 복귀한 A가 복사본으로 바뀌면 읽기는 되더라도 일반 쓰기는 거절할 수 있습니다.</p>
+<h3><span class="seq">2</span> 앱 쪽에 남은 연결</h3><p>앱은 매번 연결을 새로 만들지 않고 미리 만든 연결을 돌려 쓰기도 합니다. A와 연결된 통신이 자동으로 B 쪽으로 이동하지는 않습니다.</p>
+<p>먼저 앱이 실제로 어느 주소에 붙어 있는지 확인합니다.</p>
+<h3><span class="seq">3</span> 새 연결로 주문 한 건을 확인합니다</h3><p>Sentinel을 지원하는 클라이언트가 현재 쓰기 서버를 다시 찾아 B에 연결하는지 살펴봅니다.</p>
+<p>전환 완료 시각과 앱에서 첫 쓰기가 성공한 시각을 따로 기록하면 고객이 겪은 중단 시간을 알 수 있습니다.</p><section class="try-it"><h3>B에 직접 쓸 수 있으면 모든 앱의 복구도 끝났을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>앱별 연결과 성공 기록도 확인한다</summary><p><strong>맞습니다.</strong> 앱마다 오래된 연결을 정리하는 시점이 다를 수 있습니다.</p></details><details name="choice" class="choice"><summary>전환 완료 로그 한 줄이면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> B가 준비됐다는 사실만으로 앱이 B를 사용하고 있는지 알 수 없습니다.</p></details></section><a class="continue" href="/posts/redis-study-11.html">다음 글 · 앱은 접속되는데 Sentinel만 인증에 실패하는 이유 →</a></section><details class="extension"><summary>더 공부하기 · Sentinel 장애 전환과 운영 API</summary><p class="subtitle"><strong>Sentinel은 전환을 마쳤는데 앱의 쓰기는 왜 계속 실패할까?</strong></p>
 <p>복제본 승격과 앱의 재연결은 서로 다른 시점에 끝난다. 앱이 새로 발견한 주소와 실제 요청이 나간 연결을 대조한다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">사용자가 겪은 중단을 5초로 보고해도 될까?</a> · <a href="#section-17">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">장애가 끝난 시각을 세 군데에 물었다</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">사용자가 겪은 중단을 5초로 보고해도 될까?</a> · <a href="#section-17">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">장애가 끝난 시각을 세 군데에 물었다</a></li>
 <li><a href="#section-2">장애 전환은 한 번의 명령이 아니라 상태 변화다</a></li>
 <li><a href="#section-3">먼저 읽기 전용 운영 API로 현황을 파악한다</a></li>
 <li><a href="#section-4">장애 전환 실습: 사라진 포트보다 바뀐 역할을 관찰한다</a></li>
@@ -20,7 +26,7 @@
 <li><a href="#section-17">면접 질문과 답변</a></li>
 <li><a href="#section-18">완료를 기다릴 때는 성공 조건과 마감 조건을 함께 둔다</a></li>
 <li><a href="#section-19">전환의 단계와 완료 기준을 말하기</a></li>
-<li><a href="#section-20">공식 문서와 참고 자료</a></li></ol></details></aside><article><h2 id="section-1">장애가 끝난 시각을 세 군데에 물었다</h2>
+<li><a href="#section-20">공식 문서와 참고 자료</a></li></ol></details></aside><h2 id="section-1">장애가 끝난 시각을 세 군데에 물었다</h2>
 <p>10시 정각에 기존 primary가 멈췄다. 감시 기록에는 전환이 성공했다고 나오는데 앱에서는 몇 초 더 오류가 났다. 다음은 같은 시계로 맞춘 기록이다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>10시 00분 05초</td><td>승격된 노드가 자신을 primary로 보고한다.</td></tr>
 <tr><td>10시 00분 07초</td><td>앱이 Sentinel에서 새 주소를 얻는다.</td></tr>
@@ -546,4 +552,4 @@ public final class SentinelDiscoveryValidationLesson {
 <li><a href="https://redis.io/docs/latest/develop/reference/sentinel-clients/">Sentinel 클라이언트 구현 지침</a>: 발견과 재연결을 검토할 때 참고.</li>
 <li><a href="https://redis.io/docs/latest/commands/wait/">WAIT 명령의 보장 범위</a>: 복제 확인과 강한 일관성을 구분할 때 참고.</li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-09.html">← Sentinel 역할과 배치 설계</a><a href="/posts/redis-study-11.html">Sentinel 인증과 장애 판단 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-09.html">← 09 · Sentinel 세 대가 있으면 데이터도 세 벌일까?</a><a href="/posts/redis-study-11.html">11 · 앱은 접속되는데 Sentinel만 인증에 실패하는 이유 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

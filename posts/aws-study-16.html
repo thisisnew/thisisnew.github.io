@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="원본 DB를 암호화했는데 고객 주소가 어디에 또 남을까? 다운로드한 CSV, 오류 로그, 테스트 데이터와 백업도 확인하세요. 원본에서 읽어 내보낸 값은 복사한 위치마다 접근 권한과 보관 기간이 달라집니다."><title>AWS 16 · 보안 심화 3: 데이터 보호·사고 대응·개발 파이프라인 보안 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-16.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 16 / 22 · DEEP DIVE · 2026-10-20</p><h1>보안 심화 3: 데이터 보호·사고 대응·개발 파이프라인 보안</h1><p class="subtitle"><strong>원본 DB를 암호화했는데 고객 주소가 어디에 또 남을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="사진은 암호화해서 저장했습니다. 그런데 고객 A의 화면에서 고객 B의 영수증이 열렸습니다. 사진을 읽는 과정을 한 단계씩 보겠습니다."><title>AWS 16 · 사진을 암호화했는데도 다른 고객이 볼 수 있었던 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-16.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 16 / 22 · 기초부터 읽기</p><h1>사진을 암호화했는데도 다른 고객이 볼 수 있었던 이유</h1><p class="lead">사진은 암호화해서 저장했습니다. 그런데 고객 A의 화면에서 고객 B의 영수증이 열렸습니다. 사진을 읽는 과정을 한 단계씩 보겠습니다.</p></header><article><section class="walk beginner"><pre><code>로그인한 고객  A
+요청한 영수증  731번
+실제 소유자    B</code></pre><h3><span class="seq">1</span> 서버가 사진을 읽을 수 있습니다</h3><p>저장할 때 암호화한 사진도 권한 있는 서버가 정상적인 절차로 요청하면 원래 내용으로 읽을 수 있습니다.</p>
+<p>이 서버는 여러 고객의 영수증을 제공하기 때문에 B의 사진도 읽을 수 있습니다.</p>
+<h3><span class="seq">2</span> 고객이 그 사진을 볼 수 있는지 검사합니다</h3><p>서버가 영수증 번호만으로 사진을 찾아 전달하면 다른 고객의 사진까지 보여 줄 수 있습니다.</p>
+<p>로그인한 고객과 해당 영수증의 소유자를 대조하고 일치할 때만 사진을 전달해야 합니다.</p>
+<h3><span class="seq">3</span> 이미 노출됐다면 범위를 확인합니다</h3><p>문제가 있는 조회 경로를 제한하고 요청 기록을 보존합니다. 고객과 영수증 번호를 대조해 영향 범위를 조사합니다.</p>
+<p>수정한 뒤에는 A가 자기 영수증을 열 수 있는 경우와 B의 영수증을 열 수 없는 경우를 모두 자동 테스트에 넣습니다.</p><section class="try-it"><h3>암호화 키만 교체하면 같은 문제가 사라질까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>소유자 확인도 고쳐야 한다</summary><p><strong>맞습니다.</strong> 서버가 여전히 사진을 읽어 잘못된 고객에게 보낼 수 있습니다. 누가 받을 수 있는지가 핵심입니다.</p></details><details name="choice" class="choice"><summary>키를 교체하면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 키를 바꿔도 정상적인 서버가 요청하는 과정은 그대로입니다.</p></details></section><a class="continue" href="/posts/aws-study-17.html">다음 글 · 결제 서버가 느릴 때 재시도가 장애를 키우는 이유 →</a></section><details class="extension"><summary>더 공부하기 · 보안 심화 3: 데이터 보호·사고 대응·개발 파이프라인 보안</summary><p class="subtitle"><strong>원본 DB를 암호화했는데 고객 주소가 어디에 또 남을까?</strong></p>
 <p>다운로드한 CSV, 오류 로그, 테스트 데이터와 백업도 확인하세요. 원본에서 읽어 내보낸 값은 복사한 위치마다 접근 권한과 보관 기간이 달라집니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">수정한 코드가 다음 배포에서도 지켜지는지 보기</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">주소 하나가 복사되는 과정</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">수정한 코드가 다음 배포에서도 지켜지는지 보기</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">주소 하나가 복사되는 과정</a></li>
 <li><a href="#section-2">SEC 7: 분류와 수명주기</a></li>
 <li><a href="#section-3">SEC 8: 저장 암호화와 접근 제어</a></li>
 <li><a href="#section-4">SEC 9: TLS는 어디에서 끝나는가</a></li>
@@ -12,7 +19,7 @@
 <li><a href="#section-9">데이터의 복사본과 평문이 생기는 모든 위치</a></li>
 <li><a href="#section-10">암호화 다음에 물어야 할 것</a></li>
 <li><a href="#section-11">백업은 있는데 복호화할 수 없다</a></li>
-<li><a href="#section-12">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">주소 하나가 복사되는 과정</h2>
+<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">주소 하나가 복사되는 과정</h2>
 <p>배송지 오류를 확인하려고 담당자가 주문 50건을 CSV로 받았습니다. 그중 문제는 한 건뿐입니다. 조사에 주문번호와 우편번호만 필요했다면 나머지 주소까지 파일에 넣을 이유가 없습니다.</p>
 <p>애플리케이션은 권한을 받아 DB에서 복호화된 값을 읽습니다. 이 값을 로그에 쓰면 그 순간부터 로그를 읽을 수 있는 사람도 주소를 볼 수 있습니다. DB의 암호화 설정이 이 복사본의 열람 범위까지 정해 주지는 않습니다.</p>
 <h2 id="section-2">SEC 7: 분류와 수명주기</h2>
@@ -105,4 +112,4 @@
 <li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html">KMS 키 회전</a></li>
 <li><a href="https://docs.aws.amazon.com/whitepapers/latest/aws-security-incident-response-guide/aws-security-incident-response-guide.pdf">AWS 보안 사고 대응 가이드</a></li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-15.html">← 보안 심화 2: 탐지에서 네트워크·컴퓨팅 보호까지</a><a href="/posts/aws-study-17.html">신뢰성 심화 1: 분산 시스템이 연쇄 장애를 막는 방법 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-15.html">← 15 · 이상한 통신 알림이 오면 어떤 기록부터 볼까?</a><a href="/posts/aws-study-17.html">17 · 결제 서버가 느릴 때 재시도가 장애를 키우는 이유 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
