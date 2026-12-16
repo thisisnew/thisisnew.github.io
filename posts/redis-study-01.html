@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="CONFIG SET으로 바꾼 값이 재시작하면 왜 돌아올까? 현재 값은 CONFIG GET으로, 다음 기동에 쓸 값은 실제 시작 명령과 설정 파일에서 확인한다."><title>Redis 01 · 설정 파일과 실행 구성 — Redis가 실제로 읽는 설정을 추적하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 01 / 30 · DEEP STUDY</p><h1>설정 파일과 실행 구성 — Redis가 실제로 읽는 설정을 추적하기</h1><p class="subtitle"><strong>CONFIG SET으로 바꾼 값이 재시작하면 왜 돌아올까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="파일에는 512MB라고 적었습니다. 그런데 실행 중인 Redis는 256MB라고 답합니다. 어느 숫자를 기준으로 작동할까요?"><title>Redis 01 · 설정 파일을 고쳤는데 Redis 값이 그대로인 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 01 / 30 · 기초부터 읽기</p><h1>설정 파일을 고쳤는데 Redis 값이 그대로인 이유</h1><p class="lead">파일에는 512MB라고 적었습니다. 그런데 실행 중인 Redis는 256MB라고 답합니다. 어느 숫자를 기준으로 작동할까요?</p></header><article><section class="walk beginner"><pre><code>파일에 적은 값  512mb
+CONFIG GET maxmemory
+현재 값         268435456</code></pre><h3><span class="seq">1</span> 우선 단위를 맞춥니다</h3><p>CONFIG GET은 실행 중인 Redis에 현재 설정을 물어봅니다. 답이 바이트 단위라면 268435456을 1024로 두 번 나눕니다.</p>
+<p>결과는 256입니다. 지금 적용된 값은 256MiB입니다.</p>
+<h3><span class="seq">2</span> 어떤 파일로 시작했는지 확인합니다</h3><p>개발용 파일과 서버용 파일 이름이 같을 수 있습니다. 접속한 서버와 포트를 확인하고 실제 시작 명령에서 설정 파일 경로를 찾습니다.</p>
+<p>시작할 때 별도 옵션을 넘겼거나 실행 중에 값이 바뀌었을 수도 있습니다.</p>
+<h3><span class="seq">3</span> 재시작 뒤에 쓸 값도 따로 봅니다</h3><p>실행 중에 CONFIG SET으로 바꾼 값이 원래 파일에 자동으로 적히지는 않습니다. 반대로 파일만 고쳐도 실행 중인 값은 그대로일 수 있습니다.</p>
+<p>배포할 때 설정을 어디서 가져오는지 확인하고 테스트 환경에서 다시 시작한 뒤 같은 값을 조회합니다.</p><section class="try-it"><h3>파일을 안 바꾸고 실행 중인 값만 바꿨습니다. 재시작 뒤에도 유지될까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>시작할 때 읽는 설정을 확인해야 한다</summary><p><strong>맞습니다.</strong> 다음 프로세스가 이전 프로세스의 메모리를 그대로 받아 쓰지는 않습니다.</p></details><details name="choice" class="choice"><summary>항상 유지된다</summary><p><strong>다시 생각해 보세요.</strong> 배포 설정이나 파일에 옛값이 남아 있으면 다시 옛값으로 시작합니다.</p></details></section><a class="continue" href="/posts/redis-study-02.html">다음 글 · Redis 한도를 6GiB로 뒀는데 8GiB 서버가 멈춘 이유 →</a></section><details class="extension"><summary>더 공부하기 · 설정 파일과 실행 구성 — Redis가 실제로 읽는 설정을 추적하기</summary><p class="subtitle"><strong>CONFIG SET으로 바꾼 값이 재시작하면 왜 돌아올까?</strong></p>
 <p>현재 값은 <code>CONFIG GET</code>으로, 다음 기동에 쓸 값은 실제 시작 명령과 설정 파일에서 확인한다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-10">실습</a> · <a href="#worked-example">CONFIG REWRITE도 성공했다면 다음 배포에 남을까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">배포 뒤 maxmemory가 절반이 됐다</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-10">실습</a> · <a href="#worked-example">CONFIG REWRITE도 성공했다면 다음 배포에 남을까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">배포 뒤 maxmemory가 절반이 됐다</a></li>
 <li><a href="#section-2">설정을 읽기 전에 네트워크 주소부터 이해하기</a></li>
 <li><a href="#section-3">프로세스, 설정 파일, 데이터 파일은 서로 다르다</a></li>
 <li><a href="#section-4">파일의 숫자가 메모리의 설정이 되기까지</a></li>
@@ -21,7 +28,7 @@
 <li><a href="#worked-example">CONFIG REWRITE도 성공했다면 다음 배포에 남을까?</a></li>
 <li><a href="#section-19">면접 질문과 답변</a></li>
 <li><a href="#section-20">정답 뒤의 이유까지 설명하기</a></li>
-<li><a href="#section-21">정리와 공식 자료</a></li></ol></details></aside><article><h2 id="section-1">배포 뒤 maxmemory가 절반이 됐다</h2>
+<li><a href="#section-21">정리와 공식 자료</a></li></ol></details></aside><h2 id="section-1">배포 뒤 maxmemory가 절반이 됐다</h2>
 <p>캐시 한도를 512MiB에서 1GiB로 올렸다. 당일에는 괜찮았는데 다음 배포부터 키가 다시 밀려났다. 설정이 어디에 남았는지 세 시점으로 나눠 보자.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>처음 기동</td><td>파일의 512mb를 읽는다. 바이트로는 536870912다.</td></tr>
 <tr><td>실행 중 변경</td><td><code>CONFIG SET</code>으로 1gb를 적용했다. 조회하면 1073741824가 나온다.</td></tr>
@@ -523,4 +530,4 @@ public final class GoodsNameCache {
 <li><p><a href="https://docs.spring.io/spring-boot/docs/3.2.0/reference/html/application-properties.html">Spring Boot 3.2 연결 설정 속성</a>: 예제의 spring.data.redis 속성 의미.</p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-00.html">← Redis 학습 지도와 기초 다지기: 명령어에서 장애 설계까지</a><a href="/posts/redis-study-02.html">운영 환경과 메모리 여유 — maxmemory 밖에서 벌어지는 일 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-00.html">← 00 · 재고를 한 번 줄였는데 왜 두 개가 빠졌을까?</a><a href="/posts/redis-study-02.html">02 · Redis 한도를 6GiB로 뒀는데 8GiB 서버가 멈춘 이유 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

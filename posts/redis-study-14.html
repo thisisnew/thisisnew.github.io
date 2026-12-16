@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Cluster에 노드를 추가했는데 새 서버가 왜 비어 있을까? 구성원으로 등록한 다음 어떤 슬롯을 맡길지 정해야 한다. 기존 키를 함께 옮기는 과정이 리샤딩이다."><title>Redis 14 · Cluster 구축과 리샤딩 실습 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-14.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 14 / 30 · DEEP STUDY</p><h1>Cluster 구축과 리샤딩 실습</h1><p class="subtitle"><strong>Cluster에 노드를 추가했는데 새 서버가 왜 비어 있을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버 세 대가 상품을 나눠 저장합니다. 네 번째 서버 D를 연결했는데 메모리가 거의 늘지 않습니다. 언제부터 상품이 D에 저장될까요?"><title>Redis 14 · Cluster에 새 서버를 추가했는데 왜 비어 있을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-14.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 14 / 30 · 기초부터 읽기</p><h1>Cluster에 새 서버를 추가했는데 왜 비어 있을까?</h1><p class="lead">서버 세 대가 상품을 나눠 저장합니다. 네 번째 서버 D를 연결했는데 메모리가 거의 늘지 않습니다. 언제부터 상품이 D에 저장될까요?</p></header><article><section class="walk beginner"><pre><code>D가 구성원 목록에 보임  예
+D가 담당하는 슬롯 수   0
+D에 들어간 상품 수     0</code></pre><h3><span class="seq">1</span> 키마다 담당 번호가 있습니다</h3><p>Redis Cluster는 키 이름으로 0부터 16383 사이의 번호를 계산합니다. 이 번호를 슬롯이라고 합니다.</p>
+<p>기존 서버 세 대가 이미 모든 번호를 나눠 맡았다면 D를 연결해도 D가 담당할 번호는 없습니다.</p>
+<h3><span class="seq">2</span> 일부 번호를 D로 옮깁니다</h3><p>예를 들어 A가 맡던 슬롯 일부를 D가 맡도록 바꿉니다. 해당 슬롯에 이미 있는 키도 함께 옮깁니다.</p>
+<p>이 과정을 리샤딩이라고 합니다. 옮기는 동안에는 같은 슬롯에 속해도 일부 키가 아직 A에 있을 수 있습니다.</p>
+<h3><span class="seq">3</span> 옮긴 뒤에는 무엇을 볼까요?</h3><p>D가 맡은 슬롯, 실제 키 개수, 메모리 사용량과 요청 수를 함께 봅니다. 어떤 슬롯은 비어 있고 다른 슬롯에는 큰 사진 데이터가 있을 수 있어서 슬롯 개수만 똑같이 맞춰도 부하는 다를 수 있습니다.</p><section class="try-it"><h3>D가 맡은 슬롯이 0인데 기다리기만 하면 균형이 맞을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>연결된 시간만 지나면 된다</summary><p><strong>다시 생각해 보세요.</strong> 구성원으로 등록한 것만으로 기존 슬롯의 담당자가 달라지지는 않습니다.</p></details><details name="choice" class="choice"><summary>슬롯을 옮기는 작업이 필요하다</summary><p><strong>맞습니다.</strong> 자동 관리 도구가 대신할 수도 있지만 실제로 담당 슬롯이 바뀌어야 합니다.</p></details></section><a class="continue" href="/posts/redis-study-15.html">다음 글 · 고장 난 Redis 서버를 목록에서 바로 지워도 될까? →</a></section><details class="extension"><summary>더 공부하기 · Cluster 구축과 리샤딩 실습</summary><p class="subtitle"><strong>Cluster에 노드를 추가했는데 새 서버가 왜 비어 있을까?</strong></p>
 <p>구성원으로 등록한 다음 어떤 슬롯을 맡길지 정해야 한다. 기존 키를 함께 옮기는 과정이 리샤딩이다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">이전 전후 TTL이 다르면 실패한 걸까?</a> · <a href="#section-16">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">슬롯 하나가 A에서 B로 이동하는 동안</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">이전 전후 TTL이 다르면 실패한 걸까?</a> · <a href="#section-16">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">슬롯 하나가 A에서 B로 이동하는 동안</a></li>
 <li><a href="#section-2">실습 목표는 성공 메시지가 아니라 불변식 확인이다</a></li>
 <li><a href="#section-3">CLI의 일반 모드와 Cluster 모드를 비교한다</a></li>
 <li><a href="#section-4">리샤딩은 슬롯 소유권과 그 안의 키를 함께 옮긴다</a></li>
@@ -18,7 +24,7 @@
 <li><a href="#worked-example">이전 전후 TTL이 다르면 실패한 걸까?</a></li>
 <li><a href="#section-16">이동 중의 예외를 설명하기</a></li>
 <li><a href="#section-17">면접 질문과 답변</a></li>
-<li><a href="#section-18">공식 문서와 참고 자료</a></li></ol></details></aside><article><h2 id="section-1">슬롯 하나가 A에서 B로 이동하는 동안</h2>
+<li><a href="#section-18">공식 문서와 참고 자료</a></li></ol></details></aside><h2 id="section-1">슬롯 하나가 A에서 B로 이동하는 동안</h2>
 <p>슬롯 731에 키 두 개가 있다. 먼저 한 키가 B로 넘어가고 나머지는 잠시 A에 남아 있을 수 있다. 기존 슬롯 이동 방식에서 요청이 어디로 가는지 따라가 보자.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>이동 전</td><td>A가 슬롯을 소유하고 키도 모두 A에 있다.</td></tr>
 <tr><td>이동 중</td><td>A에 남은 키는 A가 처리한다. 옮긴 키는 <code>ASK</code>로 B에 안내할 수 있다.</td></tr>
@@ -520,4 +526,4 @@ record OperationTrace(
 <li><p><a href="https://redis.io/docs/latest/commands/asking/">ASKING 공식 명령</a>: 임시 리다이렉션 연결 처리.</p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-13.html">← Cluster 샤딩과 보장 범위</a><a href="/posts/redis-study-15.html">Cluster 장애 전환과 노드 변경 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-13.html">← 13 · Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까?</a><a href="/posts/redis-study-15.html">15 · 고장 난 Redis 서버를 목록에서 바로 지워도 될까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

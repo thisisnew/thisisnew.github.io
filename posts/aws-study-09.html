@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="배포 직후 오류가 늘었다면 CloudWatch와 CloudTrail 중 어디부터 볼까? 오류가 시작된 시각은 CloudWatch에서 좁히고, 그 무렵 어떤 AWS API 호출이 있었는지는 CloudTrail에서 확인하세요. 변경 전후의 자원 구성은 AWS Config 기록이 도움이 됩니다."><title>AWS 09 · 운영과 관찰성: CloudWatch·CloudTrail·Config에서 조직 관리까지 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-09.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 09 / 22 · CORE · 2026-10-20</p><h1>운영과 관찰성: CloudWatch·CloudTrail·Config에서 조직 관리까지</h1><p class="subtitle"><strong>배포 직후 오류가 늘었다면 CloudWatch와 CloudTrail 중 어디부터 볼까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="오후 두 시부터 오류가 늘었습니다. 그 직전에 서버 설정이 바뀌었다는 이야기가 나옵니다. 세 가지 기록에서 서로 다른 질문의 답을 찾아봅시다."><title>AWS 09 · 어제부터 주문이 느려졌다. 누가 무엇을 바꿨을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-09.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 09 / 22 · 기초부터 읽기</p><h1>어제부터 주문이 느려졌다. 누가 무엇을 바꿨을까?</h1><p class="lead">오후 두 시부터 오류가 늘었습니다. 그 직전에 서버 설정이 바뀌었다는 이야기가 나옵니다. 세 가지 기록에서 서로 다른 질문의 답을 찾아봅시다.</p></header><article><section class="walk beginner"><pre><code>13시 57분  설정 변경 요청
+13시 58분  변경된 설정 기록
+14시 00분  주문 오류 증가</code></pre><h3><span class="seq">1</span> 언제부터 얼마나 느려졌을까요?</h3><p>CloudWatch에서 주문 처리 시간과 오류 수를 시간순으로 봅니다. 앱이 요청별 로그를 보내고 있다면 한 주문 번호를 찾아 어떤 작업에서 늦어졌는지도 확인합니다.</p>
+<h3><span class="seq">2</span> 누가 변경을 요청했을까요?</h3><p>CloudTrail은 AWS에 보낸 관리 작업 등의 기록을 남깁니다. 해당 시간에 어떤 역할이 어떤 자원의 설정 변경을 요청했는지 확인합니다.</p>
+<p>자동 배포 역할이 보이면 배포 기록까지 따라갑니다.</p>
+<h3><span class="seq">3</span> 무엇이 달라졌을까요?</h3><p>AWS Config가 해당 자원을 기록하고 있었다면 변경 전후 설정을 비교할 수 있습니다.</p>
+<p>예를 들어 DB 연결을 허용하던 규칙이 사라졌다면 앱의 연결 오류와 시각이 맞는지 확인합니다.</p>
+<p>시간만 비슷한 다른 변경도 있을 수 있습니다.</p><section class="try-it"><h3>오류 그래프 하나로 설정을 바꾼 사람까지 알 수 있을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>그래프가 올라간 시각에 접속한 사람으로 본다</summary><p><strong>다시 생각해 보세요.</strong> 접속 중인 사람이 여럿일 수 있고 배포 프로그램이 변경했을 수도 있습니다.</p></details><details name="choice" class="choice"><summary>변경 기록을 더 본다</summary><p><strong>맞습니다.</strong> 그래프는 조사할 시간을 알려 줍니다. 실제 작업 주체는 그 시간의 작업 기록에서 찾습니다.</p></details></section><a class="continue" href="/posts/aws-study-10.html">다음 글 · 이번 달 AWS 요금이 갑자기 늘었다면 어디부터 볼까? →</a></section><details class="extension"><summary>더 공부하기 · 운영과 관찰성: CloudWatch·CloudTrail·Config에서 조직 관리까지</summary><p class="subtitle"><strong>배포 직후 오류가 늘었다면 CloudWatch와 CloudTrail 중 어디부터 볼까?</strong></p>
 <p>오류가 시작된 시각은 CloudWatch에서 좁히고, 그 무렵 어떤 AWS API 호출이 있었는지는 CloudTrail에서 확인하세요. 변경 전후의 자원 구성은 AWS Config 기록이 도움이 됩니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">변경한 사람과 바뀐 항목을 구분하기</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">10시 3분에 시작된 오류</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">변경한 사람과 바뀐 항목을 구분하기</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">10시 3분에 시작된 오류</a></li>
 <li><a href="#section-2">지표·로그·추적을 한 요청으로 묶기</a></li>
 <li><a href="#section-3">CloudWatch 알람은 평가 규칙이다</a></li>
 <li><a href="#section-4">CloudTrail과 Config로 변경을 추적하기</a></li>
@@ -13,7 +20,7 @@
 <li><a href="#section-10">알람이 울린 뒤 사람이 실제로 움직일 수 있게 만들기</a></li>
 <li><a href="#section-11">관측과 자동화의 한계</a></li>
 <li><a href="#section-12">알람은 조용한데 주문이 들어오지 않는다</a></li>
-<li><a href="#section-13">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">10시 3분에 시작된 오류</h2>
+<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">10시 3분에 시작된 오류</h2>
 <p>10시 3분부터 5xx 응답이 늘었습니다. 같은 시각에 들어온 요청 수와 실패 건수를 봅니다. 100건 중 5건과 10만 건 중 5건은 같은 실패 건수라도 영향이 다릅니다.</p>
 <p>이제 오류가 몰린 대상과 배포 버전을 찾습니다. 특정 서비스에서만 늘었다면 그 서비스의 변경 기록을 확인합니다. CloudTrail에 10시 2분의 설정 변경이 있어도 시간만 가깝다는 이유로 원인을 확정할 수는 없습니다.</p>
 <h2 id="section-2">지표·로그·추적을 한 요청으로 묶기</h2>
@@ -139,4 +146,4 @@
 </li>
 </ul>
 <p><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-cloudtrail-logging-for-s3.html">S3 객체 접근을 CloudTrail에 기록하는 방법</a></p>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-08.html">← AWS 보안 서비스 지도: IAM·KMS·Secrets·WAF의 서로 다른 역할</a><a href="/posts/aws-study-10.html">비용 관리: Cost Explorer·Budgets·Savings Plans를 제대로 읽기 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-08.html">← 08 · 사진을 올리는 앱에 어떤 권한이 필요할까?</a><a href="/posts/aws-study-10.html">10 · 이번 달 AWS 요금이 갑자기 늘었다면 어디부터 볼까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

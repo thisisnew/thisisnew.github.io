@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="보안 그룹을 열었는데 API가 DB에 연결되지 않는 이유는 뭘까? 먼저 오류가 난 단계를 찾으세요. 이름을 못 찾은 경우, 연결을 기다리다 끝난 경우, DB가 로그인을 거절한 경우는 확인할 곳이 다릅니다."><title>AWS 05 · VPC와 네트워크: 요청 한 건이 DNS에서 DB까지 가는 길 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 05 / 22 · CORE · 2026-10-20</p><h1>VPC와 네트워크: 요청 한 건이 DNS에서 DB까지 가는 길</h1><p class="subtitle"><strong>보안 그룹을 열었는데 API가 DB에 연결되지 않는 이유는 뭘까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="브라우저에서 주문 버튼을 눌렀습니다. 앱에는 요청이 들어왔는데 DB 연결에 실패했습니다. 오류 문구 하나로 어디까지 갔는지 짐작할 수 있습니다."><title>AWS 05 · 주문 서버가 DB에 연결할 때 어디서 막혔을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 05 / 22 · 기초부터 읽기</p><h1>주문 서버가 DB에 연결할 때 어디서 막혔을까?</h1><p class="lead">브라우저에서 주문 버튼을 눌렀습니다. 앱에는 요청이 들어왔는데 DB 연결에 실패했습니다. 오류 문구 하나로 어디까지 갔는지 짐작할 수 있습니다.</p></header><article><section class="walk beginner"><pre><code>접속할 이름  orders.internal
+찾은 주소    10.0.2.15
+접속할 포트  3306</code></pre><h3><span class="seq">1</span> 이름을 주소로 바꿉니다</h3><p>AWS에서 내 서버들이 통신할 네트워크를 VPC라고 합니다. 그 안에서 앱과 DB를 서로 다른 주소 구역에 놓을 수 있습니다.</p>
+<p>각 구역이 서브넷입니다. 앱은 먼저 DNS에 DB 이름에 해당하는 주소를 물어봅니다. 이름을 찾지 못했다면 아직 DB에 비밀번호를 보낼 단계도 오지 않았습니다.</p>
+<h3><span class="seq">2</span> 해당 주소의 3306번 포트에 연결합니다</h3><p>포트는 한 컴퓨터 안에서 통신할 프로그램을 구분하는 번호입니다. 앱에서 DB까지 가는 경로가 있는지, 앱이 나가는 통신과 DB가 받는 통신이 허용되는지 봅니다.</p>
+<p>AWS에서는 보안 그룹으로 이 통신을 제한할 수 있습니다.</p>
+<h3><span class="seq">3</span> DB가 사용자 정보를 검사합니다</h3><p>목표 MySQL 서버가 Access denied라고 답했다면 그 서버까지 통신은 됐습니다.</p>
+<p>이때는 앱이 어떤 사용자 이름과 접속 정보를 쓰는지 확인합니다. 연결 시간이 초과되는 경우와 조사 순서가 다릅니다.</p><section class="try-it"><h3>앱에서 UnknownHostException이 발생했다면 어디부터 볼까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>DB 이름과 DNS 응답</summary><p><strong>맞습니다.</strong> 이름으로 주소를 찾는 과정에서 막혔습니다. 오타와 해당 환경의 이름 조회 결과부터 확인합니다.</p></details><details name="choice" class="choice"><summary>DB 비밀번호</summary><p><strong>다시 생각해 보세요.</strong> 비밀번호를 검사하려면 먼저 DB 주소를 찾고 연결해야 합니다. 아직 그 전 단계입니다.</p></details></section><a class="continue" href="/posts/aws-study-06.html">다음 글 · 결제 직후에 주문을 조회했는데 왜 결제 전으로 보일까? →</a></section><details class="extension"><summary>더 공부하기 · VPC와 네트워크: 요청 한 건이 DNS에서 DB까지 가는 길</summary><p class="subtitle"><strong>보안 그룹을 열었는데 API가 DB에 연결되지 않는 이유는 뭘까?</strong></p>
 <p>먼저 오류가 난 단계를 찾으세요. 이름을 못 찾은 경우, 연결을 기다리다 끝난 경우, DB가 로그인을 거절한 경우는 확인할 곳이 다릅니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">DB가 직접 돌려준 오류가 알려 주는 것</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">같은 접속 실패라도 로그는 다르다</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">DB가 직접 돌려준 오류가 알려 주는 것</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">같은 접속 실패라도 로그는 다르다</a></li>
 <li><a href="#section-2">VPC·서브넷·라우트 테이블의 처리 순서</a></li>
 <li><a href="#section-3">보안 그룹과 NACL: 상태를 기억하는가</a></li>
 <li><a href="#section-4">ALB·NLB·API Gateway의 책임</a></li>
@@ -13,7 +20,7 @@
 <li><a href="#section-10">패킷 한 개를 목적지까지 보내 보기</a></li>
 <li><a href="#section-11">경로와 권한을 혼동하지 않기</a></li>
 <li><a href="#section-12">S3 읽기 실패를 어느 계층부터 볼까</a></li>
-<li><a href="#section-13">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">같은 접속 실패라도 로그는 다르다</h2>
+<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">같은 접속 실패라도 로그는 다르다</h2>
 <p>Spring 앱이 DB에 연결할 때는 DB 이름으로 주소를 찾고, 그 주소의 포트로 연결한 다음, 사용자 정보를 보냅니다. 앞 단계에서 막혔다면 뒤 단계의 설정을 바꿔도 증상은 그대로입니다.</p>
 <p><code>UnknownHostException</code>이라면 앱이 실제로 사용한 호스트명과 DNS 응답을 봅니다. 연결 시간이 초과됐다면 목적지 주소와 포트, 경로, 양쪽 통신 규칙을 대조합니다. 시간 초과만으로 특정 보안 그룹이 원인이라고 단정할 수는 없습니다.</p>
 <h2 id="section-2">VPC·서브넷·라우트 테이블의 처리 순서</h2>
@@ -173,4 +180,4 @@
 <li><p><a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html">NACL의 상태 없는 규칙 평가</a></p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-04.html">← 스토리지: S3·EBS·EFS를 데이터 접근 방식부터 이해하기</a><a href="/posts/aws-study-06.html">데이터베이스 선택: RDS·Aurora·DynamoDB·캐시와 정합성 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-04.html">← 04 · 사진은 S3에, 서버 디스크는 EBS에 두는 이유</a><a href="/posts/aws-study-06.html">06 · 결제 직후에 주문을 조회했는데 왜 결제 전으로 보일까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

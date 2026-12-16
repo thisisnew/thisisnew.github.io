@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="SET이 OK를 돌려주면 정전 뒤에도 값이 남을까? AOF를 켰는지, 디스크 동기화를 언제 기다리는지에 따라 달라진다. appendonly와 appendfsync를 함께 본다."><title>Redis 05 · AOF 기록·재작성·복구 — 성공 응답과 디스크 내구성 사이 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 05 / 30 · DEEP STUDY</p><h1>AOF 기록·재작성·복구 — 성공 응답과 디스크 내구성 사이</h1><p class="subtitle"><strong>SET이 OK를 돌려주면 정전 뒤에도 값이 남을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="재고가 10개에서 9개가 됐다는 답을 받자마자 전원이 꺼졌습니다. 다시 켜도 꼭 9개일까요?"><title>Redis 05 · Redis가 성공이라고 답하면 디스크에도 기록됐을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 05 / 30 · 기초부터 읽기</p><h1>Redis가 성공이라고 답하면 디스크에도 기록됐을까?</h1><p class="lead">재고가 10개에서 9개가 됐다는 답을 받자마자 전원이 꺼졌습니다. 다시 켜도 꼭 9개일까요?</p></header><article><section class="walk beginner"><pre><code>SET stock 10
+DECR stock
+복구할 때 두 명령을 다시 적용하면 9</code></pre><h3><span class="seq">1</span> 바뀐 과정을 남깁니다</h3><p>RDB가 한 시점의 값을 저장한다면 AOF는 값을 바꾼 작업을 기록해 둡니다. 위 예제는 처음에 10을 넣고 1을 빼는 순서를 다시 실행해 9를 만드는 방식입니다.</p>
+<h3><span class="seq">2</span> 기록을 넘긴 뒤에도 단계가 남습니다</h3><p>운영체제가 쓰기 요청을 받았어도 아직 메모리에 내용이 남아 있을 수 있습니다. 저장 장치에 기록하도록 동기화를 요청하는 작업이 fsync입니다.</p>
+<p>매초 동기화하는 설정에서는 다음 동기화 전에 전원이 꺼지면 최근 변경을 잃을 수 있습니다.</p>
+<h3><span class="seq">3</span> 기록이 계속 길어지면 줄입니다</h3><p>10을 넣고 1을 뺀 결과를 다시 만드는 데는 9를 한 번 넣어도 충분합니다. 이처럼 현재 상태를 복원할 수 있게 기록을 새로 만드는 일이 AOF 재작성입니다.</p>
+<p>실제 파일 형식은 설정에 따라 달라집니다.</p><section class="try-it"><h3>재작성한 AOF에서 예전 주문을 한 건씩 감사할 수 있을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>별도의 주문 이력이 필요하다</summary><p><strong>맞습니다.</strong> 같은 최종 상태를 만드는 여러 작업이 짧은 기록으로 합쳐질 수 있습니다.</p></details><details name="choice" class="choice"><summary>모든 명령이 영구히 남는다</summary><p><strong>다시 생각해 보세요.</strong> 현재 값을 복원하는 데 필요 없는 과거 단계는 재작성 뒤에 사라질 수 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-06.html">다음 글 · 백업 파일이 정상인데 복구 훈련은 왜 실패했을까? →</a></section><details class="extension"><summary>더 공부하기 · AOF 기록·재작성·복구 — 성공 응답과 디스크 내구성 사이</summary><p class="subtitle"><strong>SET이 OK를 돌려주면 정전 뒤에도 값이 남을까?</strong></p>
 <p>AOF를 켰는지, 디스크 동기화를 언제 기다리는지에 따라 달라진다. appendonly와 appendfsync를 함께 본다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">AOF를 재작성하면 과거 주문 변경 이력도 전부 남을까?</a> · <a href="#section-24">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">주문 하나가 디스크에 남기까지</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">AOF를 재작성하면 과거 주문 변경 이력도 전부 남을까?</a> · <a href="#section-24">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">주문 하나가 디스크에 남기까지</a></li>
 <li><a href="#section-2">메모리에서 바뀐 값은 어떻게 파일이 되는가</a></li>
 <li><a href="#section-3">AOF는 무엇을 기록하는가</a></li>
 <li><a href="#section-4">쓰기 경로를 네 개의 층으로 나누기</a></li>
@@ -27,7 +33,7 @@
 <li><a href="#section-24">면접 질문과 답변</a></li>
 <li><a href="#section-25">응답 시각과 파일 시각을 바로 빼지 않기</a></li>
 <li><a href="#section-26">내구성의 범위를 조건으로 말하기</a></li>
-<li><a href="#section-27">정리와 공식 자료</a></li></ol></details></aside><article><h2 id="section-1">주문 하나가 디스크에 남기까지</h2>
+<li><a href="#section-27">정리와 공식 자료</a></li></ol></details></aside><h2 id="section-1">주문 하나가 디스크에 남기까지</h2>
 <p>쓰기 요청을 운영체제에 넘기는 일과 저장 장치에 반영되도록 동기화하는 일 사이에는 간격이 생길 수 있다. 무엇이 언제 멈췄는지에 따라 복구 결과가 달라진다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>Redis 메모리에만 반영</td><td>프로세스가 사라지면 그 메모리에서 값을 되찾을 수 없다.</td></tr>
 <tr><td>운영체제가 쓰기를 받음</td><td>프로세스만 종료되면 남아 있을 수 있지만 전원 장애까지 견딘다는 보장은 없다.</td></tr>
@@ -592,4 +598,4 @@ public final class AofRewriteLesson {
 <li><a href="https://redis.io/docs/latest/commands/info/">INFO</a>: 실행 버전의 persistence 필드 확인.</li>
 <li><a href="https://redis.io/docs/latest/commands/waitaof/">WAITAOF</a>, <a href="https://redis.io/docs/latest/commands/wait/">WAIT</a>: 내구성 확인과 복제 확인의 범위.</li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-04.html">← 영속성 선택과 RDB — 스냅샷이 지키는 시점과 잃을 수 있는 시간</a><a href="/posts/redis-study-06.html">백업과 재해 복구 — 파일 생성이 아니라 복원 가능한 상태를 증명하기 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-04.html">← 04 · 10시 5분에 저장이 끝났는데 10시 3분 주문이 없는 이유</a><a href="/posts/redis-study-06.html">06 · 백업 파일이 정상인데 복구 훈련은 왜 실패했을까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

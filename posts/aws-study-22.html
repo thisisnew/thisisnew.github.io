@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="매일 한 시간만 바쁜 서버도 최대 사용량만큼 약정해야 할까? 피크가 지나도 계속 쓰는 양부터 계산하세요. 사용량을 줄일 계획까지 반영한 뒤 매시간 감당할 수 있는 약정액을 비교해야 합니다."><title>AWS 22 · 비용 심화 2: 자원·약정·데이터 전송·수요를 함께 최적화하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-22.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 22 / 22 · DEEP DIVE · 2026-10-20</p><h1>비용 심화 2: 자원·약정·데이터 전송·수요를 함께 최적화하기</h1><p class="subtitle"><strong>매일 한 시간만 바쁜 서버도 최대 사용량만큼 약정해야 할까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="보통 서버 네 대를 쓰고 하루 두 시간만 열두 대가 필요합니다. 열두 대를 계속 쓰는 것으로 계산하면 얼마만큼 차이가 날까요?"><title>AWS 22 · 행사에만 쓰는 서버까지 장기 약정을 해야 할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-22.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 22 / 22 · 기초부터 읽기</p><h1>행사에만 쓰는 서버까지 장기 약정을 해야 할까?</h1><p class="lead">보통 서버 네 대를 쓰고 하루 두 시간만 열두 대가 필요합니다. 열두 대를 계속 쓰는 것으로 계산하면 얼마만큼 차이가 날까요?</p></header><article><section class="walk beginner"><pre><code>평소 22시간  4대
+행사  2시간  12대
+모두 같은 종류의 서버로 가정</code></pre><h3><span class="seq">1</span> 하루 사용량을 구합니다</h3><p>서버 한 대를 한 시간 쓰면 1대·시간입니다. 평소에는 4 곱하기 22로 88대·시간, 행사에는 12 곱하기 2로 24대·시간입니다.</p>
+<p>합치면 112대·시간입니다.</p>
+<h3><span class="seq">2</span> 항상 켜 두는 경우와 비교합니다</h3><p>12대를 24시간 켜 두면 288대·시간입니다. 차이는 176대·시간입니다. 행사 전 미리 켜야 하는 시간과 끝난 뒤 남은 작업을 처리하는 시간은 실제 측정값으로 더해야 합니다.</p>
+<h3><span class="seq">3</span> 꾸준히 쓰는 만큼만 약정을 검토합니다</h3><p>Savings Plans는 일정 기간 시간당 사용 금액을 약정해 대상 사용량에 할인을 받는 방식입니다.</p>
+<p>서버 대수를 예약하는 상품으로 계산하면 안 됩니다. 먼저 불필요한 자원을 줄이고, 남은 시간대별 사용 금액과 앞으로의 변화를 봅니다.</p>
+<p>데이터 전송료는 별도로 확인합니다.</p><section class="try-it"><h3>행사 두 시간 동안 평소보다 추가로 쓴 양은?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>24대·시간</summary><p><strong>다시 생각해 보세요.</strong> 24는 행사 시간 전체 사용량입니다. 평소에도 쓸 네 대의 두 시간분을 빼야 합니다.</p></details><details name="choice" class="choice"><summary>16대·시간</summary><p><strong>맞습니다.</strong> 늘어난 여덟 대를 두 시간 사용했습니다. 평소 네 대의 사용량은 이미 기본분에 들어 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-00.html">학습 지도로 돌아가기 →</a></section><details class="extension"><summary>더 공부하기 · 비용 심화 2: 자원·약정·데이터 전송·수요를 함께 최적화하기</summary><p class="subtitle"><strong>매일 한 시간만 바쁜 서버도 최대 사용량만큼 약정해야 할까?</strong></p>
 <p>피크가 지나도 계속 쓰는 양부터 계산하세요. 사용량을 줄일 계획까지 반영한 뒤 매시간 감당할 수 있는 약정액을 비교해야 합니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">실제 Savings Plans 견적에서 바꿔 넣을 값</a> · <a href="#section-10">면접 질문</a> · <a href="#section-13">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">하루 평균을 약정 기준으로 잡을 때 생기는 일</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">실제 Savings Plans 견적에서 바꿔 넣을 값</a> · <a href="#section-10">면접 질문</a> · <a href="#section-13">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">하루 평균을 약정 기준으로 잡을 때 생기는 일</a></li>
 <li><a href="#section-2">COST 5: 모든 구성 요소의 총비용</a></li>
 <li><a href="#section-3">COST 6: 유형·크기·수량의 조합</a></li>
 <li><a href="#section-4">COST 7: 가격 모델을 구성 요소마다</a></li>
@@ -14,7 +21,7 @@
 <li><a href="#section-11">비용 구조를 바꾸는 설계와 할인 구매를 구분하기</a></li>
 <li><a href="#section-12">전체 비용으로 답하기</a></li>
 <li><a href="#section-13">저장 비용을 줄였더니 검색 비용이 늘었다</a></li>
-<li><a href="#section-14">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">하루 평균을 약정 기준으로 잡을 때 생기는 일</h2>
+<li><a href="#section-14">공식 문서</a></li></ol></details></aside><h2 id="section-1">하루 평균을 약정 기준으로 잡을 때 생기는 일</h2>
 <p>하루 23시간은 시간당 4단위, 나머지 한 시간은 28단위를 쓴다고 합시다. 하루 총량은 23 × 4 + 28로 120단위이고 평균은 시간당 5단위입니다. 여기서는 시간대별 차이를 보려고 같은 종류의 사용량만 놓고 계산합니다.</p>
 <p>시간당 5단위를 미리 확보했다고 가정하면 한산한 23시간 동안 매시간 1단위씩 남습니다. 가장 바쁜 한 시간에는 23단위가 더 필요합니다. 하루 합계가 딱 맞아도 남긴 양을 피크 시간으로 옮겨 쓸 수 없다면 두 비용이 함께 생깁니다.</p>
 <h2 id="section-2">COST 5: 모든 구성 요소의 총비용</h2>
@@ -181,4 +188,4 @@
 <li><a href="https://aws.amazon.com/privatelink/pricing/">PrivateLink 요금</a></li>
 </ul>
 <p><a href="https://docs.aws.amazon.com/savingsplans/latest/userguide/purchase-sp-direct.html">Savings Plans 시간당 약정 금액</a></p>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-21.html">← 비용 심화 1: 팀이 비용을 소유하고 설명하는 체계 만들기</a><a href="/posts/aws-study-00.html">학습 지도 ↗</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-21.html">← 21 · 주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까?</a><a href="/posts/aws-study-00.html">← 00 · AWS로 사진 한 장을 저장하려면 무엇이 필요할까?</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

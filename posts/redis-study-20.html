@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="앱에서 Redis 조회에 80ms가 걸렸는데 SLOWLOG는 왜 비어 있을까? SLOWLOG는 서버에서 명령 자체를 실행한 시간을 기록한다. 앱이 연결을 기다리거나 응답을 전송받는 시간은 여기에 잡히지 않는다."><title>Redis 20 · 지연 측정과 느린 명령: SLOWLOG 밖의 시간을 찾기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-20.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 20 / 30 · DEEP STUDY</p><h1>지연 측정과 느린 명령: SLOWLOG 밖의 시간을 찾기</h1><p class="subtitle"><strong>앱에서 Redis 조회에 80ms가 걸렸는데 SLOWLOG는 왜 비어 있을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 가격 하나를 읽었습니다. 앱에서는 80ms가 찍혔지만 Redis의 SLOWLOG에는 해당 GET이 없습니다. 두 곳에서 시간을 어디부터 쟀는지 봅시다."><title>Redis 20 · 앱은 80ms를 기다렸는데 Redis에는 느린 명령이 없을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-20.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 20 / 30 · 기초부터 읽기</p><h1>앱은 80ms를 기다렸는데 Redis에는 느린 명령이 없을까?</h1><p class="lead">상품 가격 하나를 읽었습니다. 앱에서는 80ms가 찍혔지만 Redis의 SLOWLOG에는 해당 GET이 없습니다. 두 곳에서 시간을 어디부터 쟀는지 봅시다.</p></header><article><section class="walk beginner"><pre><code>연결 빌리기       55ms
+전송과 응답 대기   24ms
+Redis 명령 실행    1ms</code></pre><h3><span class="seq">1</span> 앱은 연결을 기다릴 때부터 쟀습니다</h3><p>앱은 Redis 연결 몇 개를 미리 만들어 돌려 씁니다. 이 예제는 타이머를 켜고 연결을 요청했습니다.</p>
+<p>다른 요청이 쓰던 연결을 돌려줄 때까지 이미 55ms가 지났습니다. 그동안 Redis에는 이번 GET이 도착하지 않았습니다.</p>
+<h3><span class="seq">2</span> Redis가 잰 시간은 더 짧습니다</h3><p>SLOWLOG는 명령 자체를 실행하는 데 걸린 시간을 기록합니다. 클라이언트와 데이터를 주고받는 시간은 빠집니다.</p>
+<p>기준이 10ms라면 실행에 1ms가 걸린 GET은 기록되지 않습니다.</p>
+<h3><span class="seq">3</span> 어디를 바꾸면 얼마나 줄까요?</h3><p>세 구간을 겹치지 않게 쟀다면 55 더하기 24 더하기 1로 80ms입니다. GET 실행 시간을 절반으로 줄여도 0.5ms만 아낍니다.</p>
+<p>연결을 오래 쥔 요청과 동시에 기다린 요청 수를 먼저 확인할 이유입니다.</p><section class="try-it"><h3>SLOWLOG가 비어 있으면 앱의 80ms 기록이 틀린 걸까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>명령 실행만 80ms였을 것이다</summary><p><strong>다시 생각해 보세요.</strong> 앱의 전체 시간에서 연결 대기와 통신을 분리해야 실행 시간을 알 수 있습니다.</p></details><details name="choice" class="choice"><summary>두 기록이 모두 맞을 수 있다</summary><p><strong>맞습니다.</strong> 앱이 측정한 구간에 Redis가 명령을 실행하기 전과 후의 시간이 포함됩니다.</p></details></section><a class="continue" href="/posts/redis-study-21.html">다음 글 · 백그라운드 저장인데 시작하자마자 왜 잠깐 멈출까? →</a></section><details class="extension"><summary>더 공부하기 · 지연 측정과 느린 명령: SLOWLOG 밖의 시간을 찾기</summary><p class="subtitle"><strong>앱에서 Redis 조회에 80ms가 걸렸는데 SLOWLOG는 왜 비어 있을까?</strong></p>
 <p><code>SLOWLOG</code>는 서버에서 명령 자체를 실행한 시간을 기록한다. 앱이 연결을 기다리거나 응답을 전송받는 시간은 여기에 잡히지 않는다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-12">실습</a> · <a href="#worked-example">앱 p99에서 서버 p99를 빼면 네트워크 p99가 나올까?</a> · <a href="#section-15">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">80ms 중 GET은 1ms였다</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-12">실습</a> · <a href="#worked-example">앱 p99에서 서버 p99를 빼면 네트워크 p99가 나올까?</a> · <a href="#section-15">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">80ms 중 GET은 1ms였다</a></li>
 <li><a href="#section-2">앱 타이머는 언제 시작하고 끝날까?</a></li>
 <li><a href="#section-3">SLOWLOG가 실제로 재는 것</a></li>
 <li><a href="#section-4">아주 빠른 GET이 느리게 보이는 대기열</a></li>
@@ -16,7 +23,7 @@
 <li><a href="#section-14">실제 장애처럼 읽는 가상 사건</a></li>
 <li><a href="#worked-example">앱 p99에서 서버 p99를 빼면 네트워크 p99가 나올까?</a></li>
 <li><a href="#section-15">면접과 설계 리뷰 Q&amp;A</a></li>
-<li><a href="#section-16">정리</a></li></ol></details></aside><article><h2 id="section-1">80ms 중 GET은 1ms였다</h2>
+<li><a href="#section-16">정리</a></li></ol></details></aside><h2 id="section-1">80ms 중 GET은 1ms였다</h2>
 <p>상품 조회 한 건에 추적 ID를 붙였다. 앱이 결과를 사용할 때까지 걸린 80ms를 겹치지 않게 측정했다고 가정하자.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>연결 확보 55ms</td><td>아직 명령을 보내지 않았다.</td></tr>
 <tr><td><code>GET</code> 실행 1ms</td><td>기록 기준이 10ms라면 이 명령은 남지 않는다.</td></tr>
@@ -249,4 +256,4 @@ redis-cli -p 6389 SLOWLOG GET 10
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/">공식 지연 진단 문서</a>: 측정 도구와 환경 지연의 교차 확인.</li>
 <li><a href="https://redis.io/docs/latest/commands/slowlog/">SLOWLOG</a>: 서버 실행과 통신 I/O의 경계.</li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-19.html">← Cluster 구성 전파와 복귀: 오래된 노드는 어떻게 현재를 배우는가</a><a href="/posts/redis-study-21.html">fork·메모리·디스크 지연: 백그라운드 작업이 요청을 멈추는 이유 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-19.html">← 19 · 고장 났던 서버가 돌아오면 어느 쪽 데이터를 쓸까?</a><a href="/posts/redis-study-21.html">21 · 백그라운드 저장인데 시작하자마자 왜 잠깐 멈출까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

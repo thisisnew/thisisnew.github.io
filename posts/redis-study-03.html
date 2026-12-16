@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 속성을 한 Hash에 담으면 얼마나 아낄까? 실제 키와 값 길이로 두 구조를 만들고 MEMORY USAGE로 비교한다. 함께 읽는 범위와 만료 시점도 살펴야 한다."><title>Redis 03 · 메모리 인코딩과 자료 모델링 — 같은 데이터도 담는 방법에 따라 다르다 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 03 / 30 · DEEP STUDY</p><h1>메모리 인코딩과 자료 모델링 — 같은 데이터도 담는 방법에 따라 다르다</h1><p class="subtitle"><strong>상품 속성을 한 Hash에 담으면 얼마나 아낄까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 이름과 가격, 재고를 저장합니다. 같은 내용인데도 저장하는 모양에 따라 메모리와 조회 방법이 달라집니다."><title>Redis 03 · 상품 하나를 키 세 개에 담을까, 하나에 모을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 03 / 30 · 기초부터 읽기</p><h1>상품 하나를 키 세 개에 담을까, 하나에 모을까?</h1><p class="lead">상품 이름과 가격, 재고를 저장합니다. 같은 내용인데도 저장하는 모양에 따라 메모리와 조회 방법이 달라집니다.</p></header><article><section class="walk beginner"><pre><code>HSET product:7 name apple price 3000 stock 8
+HGET product:7 stock</code></pre><h3><span class="seq">1</span> 따로 저장하면 이름이 반복됩니다</h3><p>product:7:name, product:7:price, product:7:stock이라는 키 세 개를 만들 수 있습니다.</p>
+<p>재고만 따로 만료시키기 쉽습니다. 대신 상품마다 긴 키 이름과 키를 관리하는 정보가 세 번씩 생깁니다.</p>
+<h3><span class="seq">2</span> 한 상품 안에 항목을 둡니다</h3><p>위의 HSET은 product:7 하나에 이름과 가격, 재고를 넣습니다. 이런 묶음을 Hash라고 부릅니다.</p>
+<p>HGET으로 stock만 읽으면 답은 8입니다. 가격을 바꾸려고 상품 전체를 다시 쓸 필요도 없습니다.</p>
+<h3><span class="seq">3</span> 왜 실제로 재 봐야 할까요?</h3><p>Redis는 작은 Hash를 촘촘하게 담을 수 있습니다. 항목이 많아지거나 값이 길어지면 내부 저장 방식이 달라질 수 있습니다.</p>
+<p>실제와 비슷한 길이로 만들어 MEMORY USAGE로 키 세 개의 합과 Hash 하나를 비교합니다.</p><section class="try-it"><h3>한 Hash에 묶었다면 재고만 읽을 때도 전체 상품을 받아야 할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>무조건 전부 읽는다</summary><p><strong>다시 생각해 보세요.</strong> HGETALL은 전체를 읽지만 HGET은 지정한 항목만 읽습니다.</p></details><details name="choice" class="choice"><summary>HGET으로 재고만 읽는다</summary><p><strong>맞습니다.</strong> 키 이름과 그 안의 항목 이름을 함께 지정할 수 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-04.html">다음 글 · 10시 5분에 저장이 끝났는데 10시 3분 주문이 없는 이유 →</a></section><details class="extension"><summary>더 공부하기 · 메모리 인코딩과 자료 모델링 — 같은 데이터도 담는 방법에 따라 다르다</summary><p class="subtitle"><strong>상품 속성을 한 Hash에 담으면 얼마나 아낄까?</strong></p>
 <p>실제 키와 값 길이로 두 구조를 만들고 <code>MEMORY USAGE</code>로 비교한다. 함께 읽는 범위와 만료 시점도 살펴야 한다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-18">실습</a> · <a href="#worked-example">재고만 30초 뒤에 만료돼야 한다면?</a> · <a href="#section-23">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">이름과 가격, 재고를 묶을 때</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-18">실습</a> · <a href="#worked-example">재고만 30초 뒤에 만료돼야 한다면?</a> · <a href="#section-23">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">이름과 가격, 재고를 묶을 때</a></li>
 <li><a href="#section-2">자료형과 인코딩은 메뉴와 조리법처럼 다르다</a></li>
 <li><a href="#section-3">논리 자료형과 물리 인코딩</a></li>
 <li><a href="#section-4">바이트, 글자 수, Java String.length()는 왜 다른가</a></li>
@@ -25,7 +31,7 @@
 <li><a href="#worked-example">재고만 30초 뒤에 만료돼야 한다면?</a></li>
 <li><a href="#section-23">면접 질문과 답변</a></li>
 <li><a href="#section-24">자료구조 선택의 이유 설명하기</a></li>
-<li><a href="#section-25">공식 자료와 한 문장 정리</a></li></ol></details></aside><article><h2 id="section-1">이름과 가격, 재고를 묶을 때</h2>
+<li><a href="#section-25">공식 자료와 한 문장 정리</a></li></ol></details></aside><h2 id="section-1">이름과 가격, 재고를 묶을 때</h2>
 <p>String 세 개에 저장하면 상품번호가 들어간 키 이름도 세 번 저장한다. Hash는 공통 키를 한 번 쓰지만 필드와 값의 크기에 따라 내부 표현이 달라진다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>일반 상품</td><td>각 String 키의 메모리 합계와 Hash 한 개의 사용량을 비교한다.</td></tr>
 <tr><td>설명이 긴 상품</td><td>긴 값을 추가하고 <code>OBJECT ENCODING</code>과 메모리 사용량을 다시 읽는다.</td></tr>
@@ -613,4 +619,4 @@ STRLEN lab:attendance
 <ul>
 <li><a href="https://docs.spring.io/spring-data/redis/reference/redis/template.html">Spring Data RedisTemplate과 직렬화</a>: 템플릿과 자료형별 접근 경계.</li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-02.html">← 운영 환경과 메모리 여유 — maxmemory 밖에서 벌어지는 일</a><a href="/posts/redis-study-04.html">영속성 선택과 RDB — 스냅샷이 지키는 시점과 잃을 수 있는 시간 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-02.html">← 02 · Redis 한도를 6GiB로 뒀는데 8GiB 서버가 멈춘 이유</a><a href="/posts/redis-study-04.html">04 · 10시 5분에 저장이 끝났는데 10시 3분 주문이 없는 이유 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

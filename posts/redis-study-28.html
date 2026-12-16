@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="정상 종료했는데 재시작 뒤 왜 주문이 한 번 더 처리됐을까? 서버가 저장을 마쳐도 마지막 쓰기의 응답이 앱에 도착했는지는 별개다. 연결이 끊길 때 결과를 모르는 요청이 남을 수 있다."><title>Redis 28 · 종료 시그널과 안전한 재시작: 프로세스가 끝나는 것과 데이터가 안전한 것은 다르다 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-28.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 28 / 30 · DEEP STUDY</p><h1>종료 시그널과 안전한 재시작: 프로세스가 끝나는 것과 데이터가 안전한 것은 다르다</h1><p class="subtitle"><strong>정상 종료했는데 재시작 뒤 왜 주문이 한 번 더 처리됐을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="작업자가 주문을 받아 배송 요청까지 보냈습니다. 그 직후 서버를 재시작했고 같은 주문의 배송 요청이 한 번 더 나갔습니다. Redis는 정상적으로 종료됐습니다."><title>Redis 28 · Redis를 정상 종료했는데 왜 주문이 또 처리됐을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-28.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 28 / 30 · 기초부터 읽기</p><h1>Redis를 정상 종료했는데 왜 주문이 또 처리됐을까?</h1><p class="lead">작업자가 주문을 받아 배송 요청까지 보냈습니다. 그 직후 서버를 재시작했고 같은 주문의 배송 요청이 한 번 더 나갔습니다. Redis는 정상적으로 종료됐습니다.</p></header><article><section class="walk beginner"><pre><code>10시 00분  작업자가 주문 731을 읽음
+10시 01분  배송 접수 성공
+10시 02분  완료 표시 전에 작업자 중단</code></pre><h3><span class="seq">1</span> 배송 접수와 완료 표시는 따로 일어납니다</h3><p>이 예제에서는 Redis Streams로 작업을 나눕니다. 작업자가 읽었지만 처리를 마쳤다는 답을 보내지 않은 메시지가 남습니다.</p>
+<p>완료를 알리는 명령이 XACK입니다. 배송 시스템이 성공을 돌려준다고 Redis가 그 사실까지 저절로 알지는 못합니다.</p>
+<h3><span class="seq">2</span> 재시작 뒤 남은 작업을 다시 가져옵니다</h3><p>저장된 상태가 복구됐고 다른 작업자가 미완료 항목을 다시 맡는다고 합시다. 배송은 이미 접수됐지만 기록에는 완료 표시가 없습니다.</p>
+<p>그대로 다시 보내면 배송이 두 번 접수될 수 있습니다.</p>
+<h3><span class="seq">3</span> 어떤 순서로 멈출까요?</h3><p>계획된 종료라면 새 작업을 받지 않고 진행 중인 결과와 완료 표시를 확인한 뒤 연결을 정리합니다.</p>
+<p>예고 없는 종료도 있으므로 같은 주문의 같은 배송 요청이 다시 오면 기존 접수 결과를 돌려주도록 배송 쪽에도 요청 번호를 남깁니다.</p><section class="try-it"><h3>먼저 완료 표시를 한 뒤 배송을 요청하면 더 안전할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>먼저 완료하면 모든 문제가 사라진다</summary><p><strong>다시 생각해 보세요.</strong> 재처리는 줄어도 처리하지 않은 일을 완료한 것으로 남길 위험이 생깁니다.</p></details><details name="choice" class="choice"><summary>그사이에 멈추면 배송이 빠질 수 있다</summary><p><strong>맞습니다.</strong> 기록은 끝났다고 되어 있는데 실제 요청은 아직 보내지 못한 상태가 생깁니다.</p></details></section><a class="continue" href="/posts/redis-study-29.html">다음 글 · 한 요청이 30초 기다려도 다른 요청은 바로 끝나는 이유 →</a></section><details class="extension"><summary>더 공부하기 · 종료 시그널과 안전한 재시작: 프로세스가 끝나는 것과 데이터가 안전한 것은 다르다</summary><p class="subtitle"><strong>정상 종료했는데 재시작 뒤 왜 주문이 한 번 더 처리됐을까?</strong></p>
 <p>서버가 저장을 마쳐도 마지막 쓰기의 응답이 앱에 도착했는지는 별개다. 연결이 끊길 때 결과를 모르는 요청이 남을 수 있다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">PONG을 받으면 쓰기를 재개해도 될까?</a> · <a href="#section-11">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">재시작 직전 마지막 요청 하나</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">PONG을 받으면 쓰기를 재개해도 될까?</a> · <a href="#section-11">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">재시작 직전 마지막 요청 하나</a></li>
 <li><a href="#section-2">시그널은 OS가 프로세스에 보내는 알림이다</a></li>
 <li><a href="#section-3">SHUTDOWN의 성공은 무엇을 뜻하는가?</a></li>
 <li><a href="#section-4">옵션은 편리한 단축키가 아니라 보증을 바꾸는 선택이다</a></li>
@@ -11,7 +18,7 @@
 <li><a href="#section-9">안전한 로컬 실습: 저장 종료와 복구를 연결하기</a></li>
 <li><a href="#section-10">Java/Spring: 연결 종료와 업무 실패를 구분하기</a></li>
 <li><a href="#worked-example">PONG을 받으면 쓰기를 재개해도 될까?</a></li>
-<li><a href="#section-11">면접 질문과 답변</a></li></ol></details></aside><article><h2 id="section-1">재시작 직전 마지막 요청 하나</h2>
+<li><a href="#section-11">면접 질문과 답변</a></li></ol></details></aside><h2 id="section-1">재시작 직전 마지막 요청 하나</h2>
 <p>서버가 수량 증가를 처리한 뒤 응답이 앱에 닿기 전에 연결이 끊겼다. 값이 제대로 복원돼도 앱이 같은 명령을 반복하면 수량이 한 번 더 늘어난다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>종료 전</td><td>진행 중인 작업, 새 요청이 갈 곳과 복제 상태를 확인한다.</td></tr>
 <tr><td>종료 중</td><td>저장 오류가 있는지 보고 종료 유예 시간과 비교한다.</td></tr>
@@ -269,4 +276,4 @@ String requestId = request.idempotencyKey();
 </ul>
 <p>원문의 “동기 저장은 추가 메모리를 쓰지 않는다”는 문장은 fork의 copy-on-write 추가 비용이 없다는 맥락으로 읽는 편이 안전하다. 실제 프로세스의 모든 버퍼·파일 시스템 메모리 사용이 정확히 0이라는 뜻으로 일반화하지 않는다.</p>
 <p>다음 장에서는 이런 종료 요청과 네트워크 작업이 돌아가는 이벤트 루프를 내부 관점에서 살펴본다.</p>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-27.html">← CPU 프로파일링: Redis가 느린 이유를 함수까지 추적하기</a><a href="/posts/redis-study-29.html">이벤트 루프 내부 구조: 한 명의 지휘자가 수많은 연결을 다루는 법 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-27.html">← 27 · CPU 분석 화면의 40%를 응답 시간으로 읽어도 될까?</a><a href="/posts/redis-study-29.html">29 · 한 요청이 30초 기다려도 다른 요청은 바로 끝나는 이유 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

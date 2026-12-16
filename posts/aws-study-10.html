@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="월 예산을 설정했는데 왜 청구액이 그보다 커졌을까? AWS Budgets가 비용을 집계해 알려 주기까지 시간이 걸립니다. 알림을 받은 뒤에도 실행 중인 자원에서 비용이 계속 발생할 수 있습니다."><title>AWS 10 · 비용 관리: Cost Explorer·Budgets·Savings Plans를 제대로 읽기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-10.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 10 / 22 · CORE · 2026-10-20</p><h1>비용 관리: Cost Explorer·Budgets·Savings Plans를 제대로 읽기</h1><p class="subtitle"><strong>월 예산을 설정했는데 왜 청구액이 그보다 커졌을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="지난달 같은 기간보다 30만 원이 더 나왔습니다. 서버 할인을 먼저 알아보기 전에 어떤 항목에서 늘었는지 계산해 봅니다. 금액은 예시입니다."><title>AWS 10 · 이번 달 AWS 요금이 갑자기 늘었다면 어디부터 볼까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-10.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 10 / 22 · 기초부터 읽기</p><h1>이번 달 AWS 요금이 갑자기 늘었다면 어디부터 볼까?</h1><p class="lead">지난달 같은 기간보다 30만 원이 더 나왔습니다. 서버 할인을 먼저 알아보기 전에 어떤 항목에서 늘었는지 계산해 봅니다. 금액은 예시입니다.</p></header><article><section class="walk beginner"><pre><code>서버 비용   50만 원에서 52만 원
+전송 비용    5만 원에서 33만 원
+합계 증가   30만 원</code></pre><h3><span class="seq">1</span> 차액을 항목별로 구합니다</h3><p>Cost Explorer에서 기간을 맞추고 서비스와 사용 유형별로 나눠 봅니다. 서버는 2만 원, 데이터 전송은 28만 원 늘었습니다.</p>
+<p>서버가 원래 가장 비쌌어도 이번 증가의 대부분은 전송에서 나왔습니다.</p>
+<h3><span class="seq">2</span> 언제부터 늘었는지 좁힙니다</h3><p>날짜별 전송량을 보니 사진 원본을 목록에 표시한 날부터 늘었다고 합시다. 같은 상품 목록을 열어 내려받는 파일 크기를 비교합니다.</p>
+<p>작은 미리보기만 받아도 된다면 전송량을 줄일 수 있습니다.</p>
+<h3><span class="seq">3</span> 다음번에는 더 일찍 알아봅니다</h3><p>AWS Budgets에서 정한 예산에 가까워지면 알림을 받도록 설정합니다. 알림을 받을 팀과 확인할 항목도 정합니다.</p>
+<p>서버 사용량이 꾸준한지는 별도로 살펴본 뒤 Savings Plans 같은 약정을 검토합니다.</p><section class="try-it"><h3>예산 알림을 100만 원으로 설정하면 그 이상 비용은 안 나올까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>추가 비용이 나올 수 있다</summary><p><strong>맞습니다.</strong> 알림을 받는 동안에도 자원은 계속 사용됩니다. 비용 집계에도 시간이 걸립니다.</p></details><details name="choice" class="choice"><summary>자동으로 사용이 멈춘다</summary><p><strong>다시 생각해 보세요.</strong> 통지만 설정하면 자원은 그대로 동작합니다. 중단을 자동화하려면 별도의 조치와 영향 검토가 필요합니다.</p></details></section><a class="continue" href="/posts/aws-study-11.html">다음 글 · 운영 중인 쇼핑몰을 AWS로 옮기는 동안 새 주문은 어떻게 할까? →</a></section><details class="extension"><summary>더 공부하기 · 비용 관리: Cost Explorer·Budgets·Savings Plans를 제대로 읽기</summary><p class="subtitle"><strong>월 예산을 설정했는데 왜 청구액이 그보다 커졌을까?</strong></p>
 <p>AWS Budgets가 비용을 집계해 알려 주기까지 시간이 걸립니다. 알림을 받은 뒤에도 실행 중인 자원에서 비용이 계속 발생할 수 있습니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">청구액을 보고 다음에 할 일</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">예산 알림이 도착할 때까지</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">청구액을 보고 다음에 할 일</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">예산 알림이 도착할 때까지</a></li>
 <li><a href="#section-2">총비용을 항목으로 나누기</a></li>
 <li><a href="#section-3">Cost Explorer와 상세 데이터</a></li>
 <li><a href="#section-4">Budgets는 알림 이후 행동까지 설계해야 한다</a></li>
@@ -12,7 +19,7 @@
 <li><a href="#section-9">청구서를 사용량과 설계 선택으로 되돌려 읽기</a></li>
 <li><a href="#section-10">싼 구성과 좋은 구성 구분하기</a></li>
 <li><a href="#section-11">총비용은 줄었는데 효율은 나빠졌다</a></li>
-<li><a href="#section-12">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">예산 알림이 도착할 때까지</h2>
+<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">예산 알림이 도착할 때까지</h2>
 <p>월 예산을 100으로 잡고 80에서 알림을 받도록 설정했습니다. 비용이 80을 넘은 시각, 집계에 반영된 시각, 담당자가 메일을 읽은 시각은 서로 다를 수 있습니다. 여기서 숫자는 계산을 위한 가상 비용입니다.</p>
 <p>시간당 4씩 늘고 있다면 80에서 남은 여유는 20입니다. 같은 속도라면 5시간 뒤 예산에 닿습니다. 집계와 대응에 6시간이 걸렸다면 이미 104입니다. 실제 집계 주기를 6시간으로 가정하라는 뜻은 아닙니다.</p>
 <h2 id="section-2">총비용을 항목으로 나누기</h2>
@@ -104,4 +111,4 @@
 <li><p><a href="https://docs.aws.amazon.com/cost-management/latest/userguide/create-savingsplans-budget.html">Savings Plans 예산·활용률·적용률</a></p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-09.html">← 운영과 관찰성: CloudWatch·CloudTrail·Config에서 조직 관리까지</a><a href="/posts/aws-study-11.html">마이그레이션과 하이브리드: 서버·DB·파일은 다르게 옮긴다 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-09.html">← 09 · 어제부터 주문이 느려졌다. 누가 무엇을 바꿨을까?</a><a href="/posts/aws-study-11.html">11 · 운영 중인 쇼핑몰을 AWS로 옮기는 동안 새 주문은 어떻게 할까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

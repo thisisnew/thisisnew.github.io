@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="목록 화면 한 번에 DB를 101번 호출하는 이유는 뭘까? 목록을 한 번 조회한 다음 각 행의 상세 정보를 따로 읽으면 100행에 101번이 됩니다. 같은 형태의 쿼리가 ID만 바꿔 반복되는지 확인해 보세요."><title>AWS 20 · 성능 심화 2: 데이터 접근과 네트워크 왕복을 줄이는 설계 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-20.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 20 / 22 · DEEP DIVE · 2026-10-20</p><h1>성능 심화 2: 데이터 접근과 네트워크 왕복을 줄이는 설계</h1><p class="subtitle"><strong>목록 화면 한 번에 DB를 101번 호출하는 이유는 뭘까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 100개를 보여 주려고 상품마다 가격을 한 번씩 물어봅니다. DB가 한 번에 답하는 데 10ms라면 전체 시간은 얼마일까요?"><title>AWS 20 · 쿼리는 빠른데 상품 목록은 왜 1초나 걸릴까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-20.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 20 / 22 · 기초부터 읽기</p><h1>쿼리는 빠른데 상품 목록은 왜 1초나 걸릴까?</h1><p class="lead">상품 100개를 보여 주려고 상품마다 가격을 한 번씩 물어봅니다. DB가 한 번에 답하는 데 10ms라면 전체 시간은 얼마일까요?</p></header><article><section class="walk beginner"><pre><code>상품 1 가격 조회   10ms
+상품 2 가격 조회   10ms
+계속해서 100번 요청</code></pre><h3><span class="seq">1</span> 한 번씩 기다리면 시간이 더해집니다</h3><p>가격 하나를 받고 나서 다음 가격을 요청합니다. 한 번 오가는 데 10ms이므로 100번이면 1,000ms, 약 1초입니다.</p>
+<p>DB가 실제 계산하는 시간 외에도 요청을 보내고 응답을 받는 시간이 들어 있습니다.</p>
+<h3><span class="seq">2</span> 상품 번호를 모아서 보냅니다</h3><p>화면에 필요한 상품 번호 100개를 먼저 모읍니다. 가격 테이블에서 이 번호들에 해당하는 행을 묶어서 조회합니다.</p>
+<p>결과를 상품 번호별로 정리하면 원래 화면 순서대로 가격을 채울 수 있습니다.</p>
+<h3><span class="seq">3</span> 한 번에 가져올 양도 정합니다</h3><p>사진 원본과 설명 전체까지 가져오면 전송량이 커집니다. 필요한 번호와 가격만 읽어 비교합니다.</p>
+<p>요청 한 번이 너무 커지면 20개씩 다섯 번 가져오는 방법도 있습니다. 실제 시간은 묶음 크기별로 다시 재야 합니다.</p><section class="try-it"><h3>20개씩 5번 조회하면 무조건 50ms일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>기존 10ms에 5만 곱하면 된다</summary><p><strong>다시 생각해 보세요.</strong> 10ms는 한 상품만 조회했을 때 측정한 값입니다. 요청 횟수만 알면 총시간을 확정할 수 없습니다.</p></details><details name="choice" class="choice"><summary>묶음 하나가 걸리는 시간부터 재야 한다</summary><p><strong>맞습니다.</strong> 가격 20개를 읽고 보내는 비용이 한 개 때와 다를 수 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-21.html">다음 글 · 주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까? →</a></section><details class="extension"><summary>더 공부하기 · 성능 심화 2: 데이터 접근과 네트워크 왕복을 줄이는 설계</summary><p class="subtitle"><strong>목록 화면 한 번에 DB를 101번 호출하는 이유는 뭘까?</strong></p>
 <p>목록을 한 번 조회한 다음 각 행의 상세 정보를 따로 읽으면 100행에 101번이 됩니다. 같은 형태의 쿼리가 ID만 바꿔 반복되는지 확인해 보세요.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">한 번에 가져오는 쪽이 더 느려지는 경우</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">화면에는 한 번, 서버에서는 101번</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">한 번에 가져오는 쪽이 더 느려지는 경우</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">화면에는 한 번, 서버에서는 101번</a></li>
 <li><a href="#section-2">PERF 3: 접근 패턴이 저장소를 결정한다</a></li>
 <li><a href="#section-3">인덱스·쿼리·파일 형식</a></li>
 <li><a href="#section-4">캐시는 일관성과 실패를 추가한다</a></li>
@@ -13,7 +20,7 @@
 <li><a href="#section-10">데이터를 덜 읽고 덜 옮기는 것이 빠른 이유</a></li>
 <li><a href="#section-11">빠름과 정확성을 함께 유지하기</a></li>
 <li><a href="#section-12">순차 호출 백 번과 큰 호출 한 번</a></li>
-<li><a href="#section-13">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">화면에는 한 번, 서버에서는 101번</h2>
+<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">화면에는 한 번, 서버에서는 101번</h2>
 <p>발주 100개를 한 번 조회하고 각 발주의 공급사 이름을 하나씩 읽는다고 해 봅시다. 캐시가 없고 매번 DB를 호출하면 1 + 100번입니다. 순차 호출 한 번에 왕복만 3ms라면 쿼리 실행 시간을 빼고도 약 303ms가 걸립니다.</p>
 <p>100개 발주에 등장하는 공급사가 12곳이라면 중복을 뺀 ID 12개를 모아 한 번에 조회할 수 있습니다. 앱에서 ID로 이름을 연결하면 총 두 번의 왕복으로 줄어듭니다. 이때 왕복에 드는 시간은 6ms입니다.</p>
 <h2 id="section-2">PERF 3: 접근 패턴이 저장소를 결정한다</h2>
@@ -161,4 +168,4 @@
 <li><a href="https://docs.aws.amazon.com/athena/latest/ug/performance-tuning.html">Athena 성능 최적화</a></li>
 <li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html">CloudFront 캐시 정책</a></li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-19.html">← 성능 심화 1: 아키텍처와 컴퓨팅을 측정으로 선택하기</a><a href="/posts/aws-study-21.html">비용 심화 1: 팀이 비용을 소유하고 설명하는 체계 만들기 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-19.html">← 19 · 서버를 두 배로 키우면 처리 시간은 절반이 될까?</a><a href="/posts/aws-study-21.html">21 · 주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

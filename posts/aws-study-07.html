@@ -1,6 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="재고와 알림이 같은 SQS 큐를 읽으면 둘 다 메시지를 받을까? 각 작업이 모두 받아야 한다면 큐를 따로 두세요. 한 큐를 같이 읽는 소비자들은 그 안의 일을 나눠 처리합니다."><title>AWS 07 · 메시징과 통합: SQS·SNS·EventBridge·Step Functions를 구분하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-07.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 07 / 22 · CORE · 2026-10-20</p><h1>메시징과 통합: SQS·SNS·EventBridge·Step Functions를 구분하기</h1><p class="subtitle"><strong>재고와 알림이 같은 SQS 큐를 읽으면 둘 다 메시지를 받을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="배송 프로그램과 문자 프로그램이 같은 대기열을 읽었습니다. 어떤 주문은 배송만 되고 문자가 오지 않았습니다. 왜 한쪽만 일했을까요?"><title>AWS 07 · 주문 한 건을 배송팀과 알림팀에 모두 보내려면? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-07.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 07 / 22 · 기초부터 읽기</p><h1>주문 한 건을 배송팀과 알림팀에 모두 보내려면?</h1><p class="lead">배송 프로그램과 문자 프로그램이 같은 대기열을 읽었습니다. 어떤 주문은 배송만 되고 문자가 오지 않았습니다. 왜 한쪽만 일했을까요?</p></header><article><section class="walk beginner"><pre><code>주문 731번
+배송 작업  한 번 필요
+문자 작업  한 번 필요</code></pre><h3><span class="seq">1</span> 대기열이 하나면 일을 나눠 갖습니다</h3><p>SQS는 처리할 메시지를 보관하는 서비스입니다. 한 프로그램이 메시지를 가져가면 일정 시간 다른 프로그램에는 보이지 않습니다.</p>
+<p>배송 프로그램이 작업을 끝내고 메시지를 지우면 문자 프로그램이 가져갈 몫은 남지 않습니다.</p>
+<h3><span class="seq">2</span> 팀마다 받을 곳을 따로 만듭니다</h3><p>SNS는 한 소식을 구독한 여러 곳으로 보낼 수 있습니다. 배송용 SQS와 문자용 SQS를 각각 연결합니다.</p>
+<p>이제 배송이 먼저 끝나도 문자 대기열의 메시지는 남습니다. 같은 메시지가 다시 올 때를 대비해 주문 번호와 작업 종류로 처리 여부를 확인합니다.</p>
+<h3><span class="seq">3</span> 순서까지 정해야 한다면</h3><p>해외 주문만 통관 프로그램에 보낼 때는 EventBridge에 조건을 적을 수 있습니다. 반면 결제 승인 후 재고를 잡고 실패하면 승인을 취소하는 절차라면 Step Functions로 단계와 실패 시 갈 곳을 정할 수 있습니다.</p><section class="try-it"><h3>배송 프로그램만 세 개로 늘리면 배송 대기열도 세 개여야 할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>하나를 함께 읽는다</summary><p><strong>맞습니다.</strong> 세 프로그램이 같은 종류의 일을 나눠 처리하면 됩니다. 중복 전달에 대비한 확인은 여전히 필요합니다.</p></details><details name="choice" class="choice"><summary>세 곳 모두에 같은 주문을 보낸다</summary><p><strong>다시 생각해 보세요.</strong> 세 곳이 독립적으로 같은 배송을 시작할 수 있습니다. 이번에는 배송 작업 하나만 필요합니다.</p></details></section><a class="continue" href="/posts/aws-study-08.html">다음 글 · 사진을 올리는 앱에 어떤 권한이 필요할까? →</a></section><details class="extension"><summary>더 공부하기 · 메시징과 통합: SQS·SNS·EventBridge·Step Functions를 구분하기</summary><p class="subtitle"><strong>재고와 알림이 같은 SQS 큐를 읽으면 둘 다 메시지를 받을까?</strong></p>
 <p>각 작업이 모두 받아야 한다면 큐를 따로 두세요. 한 큐를 같이 읽는 소비자들은 그 안의 일을 나눠 처리합니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">재고가 두 번 올라간 시점 찾기</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">검수 완료 한 건에 필요한 작업 두 가지</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">재고가 두 번 올라간 시점 찾기</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">검수 완료 한 건에 필요한 작업 두 가지</a></li>
 <li><a href="#section-2">SQS에서 메시지는 받는 순간 사라지지 않는다</a></li>
 <li><a href="#section-3">가장 중요한 실패 구간: DB 커밋과 메시지 삭제 사이</a></li>
 <li><a href="#section-4">FIFO: 순서를 어느 범위에서 지킬 것인가</a></li>
@@ -12,7 +18,7 @@
 <li><a href="#section-9">메시지 한 건의 수명과 중복이 만들어지는 순간</a></li>
 <li><a href="#section-10">재시도할수록 안전해지는가</a></li>
 <li><a href="#section-11">열 건 중 한 건만 실패했다</a></li>
-<li><a href="#section-12">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">검수 완료 한 건에 필요한 작업 두 가지</h2>
+<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">검수 완료 한 건에 필요한 작업 두 가지</h2>
 <p>검수 731번이 끝났습니다. 재고 서비스는 수량을 늘리고 알림 서비스는 담당자에게 문자를 보내야 합니다. 한 큐에서 재고 서비스가 메시지를 받아 처리하고 삭제하면 알림 서비스가 읽을 메시지는 남지 않을 수 있습니다.</p>
 <p>두 작업에 같은 소식을 전하려면 SNS 주제에 재고용 SQS 큐와 알림용 SQS 큐를 각각 구독시킬 수 있습니다. 이제 문자 발송이 밀려도 재고 쪽은 자기 큐의 일을 계속 처리합니다. 각 소비자는 같은 이벤트가 다시 도착해도 문제가 없도록 만들어야 합니다.</p>
 <h2 id="section-2">SQS에서 메시지는 받는 순간 사라지지 않는다</h2>
@@ -163,4 +169,4 @@
 <li><p><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html">Lambda SQS 부분 배치 실패 응답</a></p>
 </li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-06.html">← 데이터베이스 선택: RDS·Aurora·DynamoDB·캐시와 정합성</a><a href="/posts/aws-study-08.html">AWS 보안 서비스 지도: IAM·KMS·Secrets·WAF의 서로 다른 역할 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-06.html">← 06 · 결제 직후에 주문을 조회했는데 왜 결제 전으로 보일까?</a><a href="/posts/aws-study-08.html">08 · 사진을 올리는 앱에 어떤 권한이 필요할까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

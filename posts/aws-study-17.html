@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="타임아웃이 났는데 재시도하면 왜 재고가 두 번 늘어날까? 클라이언트가 답을 받기 전에 서버가 이미 커밋했을 수 있습니다. 같은 요청인지 서버가 알아볼 수 있어야 재시도해도 수량이 한 번만 바뀝니다."><title>AWS 17 · 신뢰성 심화 1: 분산 시스템이 연쇄 장애를 막는 방법 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-17.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS QUEST · 17 / 22 · DEEP DIVE · 2026-10-20</p><h1>신뢰성 심화 1: 분산 시스템이 연쇄 장애를 막는 방법</h1><p class="subtitle"><strong>타임아웃이 났는데 재시도하면 왜 재고가 두 번 늘어날까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="고객은 주문 버튼을 100번 눌렀습니다. 그런데 결제 서버에는 최대 900번의 호출이 도착할 수 있습니다. 어디에서 늘어났을까요?"><title>AWS 17 · 결제 서버가 느릴 때 재시도가 장애를 키우는 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-17.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 17 / 22 · 기초부터 읽기</p><h1>결제 서버가 느릴 때 재시도가 장애를 키우는 이유</h1><p class="lead">고객은 주문 버튼을 100번 눌렀습니다. 그런데 결제 서버에는 최대 900번의 호출이 도착할 수 있습니다. 어디에서 늘어났을까요?</p></header><article><section class="walk beginner"><pre><code>주문 100건
+주문 서버  처음 1번과 재시도 2번
+중간 서버  요청마다 처음 1번과 재시도 2번</code></pre><h3><span class="seq">1</span> 한 건만 세어 봅니다</h3><p>주문 서버가 중간 서버를 최대 세 번 부릅니다. 중간 서버도 호출을 받을 때마다 결제 서버를 최대 세 번 부릅니다.</p>
+<p>모든 시도가 응답을 제때 못 받는다면 한 건에 3 곱하기 3, 최대 9번입니다.</p>
+<h3><span class="seq">2</span> 늦어진 서버에 일이 더 쌓입니다</h3><p>100건이면 최대 900번입니다. 응답이 늦어서 기다리기를 그만뒀어도 앞선 결제 작업은 아직 실행 중일 수 있습니다.</p>
+<p>새 시도가 그 위에 쌓이면 원래 요청까지 더 느려집니다.</p>
+<h3><span class="seq">3</span> 다시 시도할 곳을 정합니다</h3><p>재시도를 한 곳에서 맡기고 전체 대기 시간을 정합니다. 일시적인 실패에는 조금씩 더 기다리되 요청마다 대기 시간에 차이를 둡니다.</p>
+<p>같은 결제 번호로 다시 요청했을 때 이미 처리한 결과를 돌려주도록 만들면 중복 청구도 막을 수 있습니다.</p><section class="try-it"><h3>중간 서버만 총 세 번 시도하고 주문 서버는 한 번만 부르면 100건에 최대 몇 번일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>900번</summary><p><strong>다시 생각해 보세요.</strong> 900은 양쪽에서 각각 세 번까지 시도했을 때의 값입니다.</p></details><details name="choice" class="choice"><summary>300번</summary><p><strong>맞습니다.</strong> 한 건당 1 곱하기 3입니다. 두 단계가 모두 재시도할 때보다 줄어듭니다.</p></details></section><a class="continue" href="/posts/aws-study-18.html">다음 글 · 백업이 있어도 주문을 한 시간 동안 못 받을 수 있는 이유 →</a></section><details class="extension"><summary>더 공부하기 · 신뢰성 심화 1: 분산 시스템이 연쇄 장애를 막는 방법</summary><p class="subtitle"><strong>타임아웃이 났는데 재시도하면 왜 재고가 두 번 늘어날까?</strong></p>
 <p>클라이언트가 답을 받기 전에 서버가 이미 커밋했을 수 있습니다. 같은 요청인지 서버가 알아볼 수 있어야 재시도해도 수량이 한 번만 바뀝니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">재시도할 시간이 실제로 남았을까?</a> · <a href="#section-10">면접 질문</a> · <a href="#section-13">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">응답을 기다린 1초 사이에 일어난 일</a></li>
+<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">재시도할 시간이 실제로 남았을까?</a> · <a href="#section-10">면접 질문</a> · <a href="#section-13">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">응답을 기다린 1초 사이에 일어난 일</a></li>
 <li><a href="#section-2">REL 1: 할당량과 실제 용량을 분리</a></li>
 <li><a href="#section-3">REL 2: 네트워크를 처음부터 연결 가능한 모양으로</a></li>
 <li><a href="#section-4">REL 3: 서비스 경계는 비즈니스 의미로</a></li>
@@ -14,7 +21,7 @@
 <li><a href="#section-11">실패가 옆 서비스로 번지는 과정을 끊기</a></li>
 <li><a href="#section-12">실패해도 업무를 잃지 않기</a></li>
 <li><a href="#section-13">재시도 세 겹의 총호출 수</a></li>
-<li><a href="#section-14">공식 문서</a></li></ol></details></aside><article><h2 id="section-1">응답을 기다린 1초 사이에 일어난 일</h2>
+<li><a href="#section-14">공식 문서</a></li></ol></details></aside><h2 id="section-1">응답을 기다린 1초 사이에 일어난 일</h2>
 <p>0ms에 단말기가 검수 요청을 보냈습니다. 900ms에 서버가 재고 10개를 반영했습니다. 1,000ms에 단말기가 기다리기를 멈췄고 응답은 그 뒤에 도착했습니다. 단말기에는 실패로 보이지만 DB에는 결과가 남았습니다.</p>
 <p>두 번째 요청에서 새 ID를 만들면 서버는 또 다른 검수로 볼 수 있습니다. 첫 전송 전에 요청 ID를 정하고 재시도에서도 그대로 보내세요. 서버에서는 처리 기록과 수량 변경을 한 트랜잭션에 저장하고, 같은 ID가 다시 오면 기존 결과를 확인합니다.</p>
 <h2 id="section-2">REL 1: 할당량과 실제 용량을 분리</h2>
@@ -141,4 +148,4 @@
 <li><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeout·retry·backoff·jitter</a></li>
 <li><a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">멱등 API와 안전한 재시도</a></li>
 </ul>
-</article><nav aria-label="연재 이동"><a href="/posts/aws-study-16.html">← 보안 심화 3: 데이터 보호·사고 대응·개발 파이프라인 보안</a><a href="/posts/aws-study-18.html">신뢰성 심화 2: 배포·백업·장애 격리·재해복구를 검증하기 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-16.html">← 16 · 사진을 암호화했는데도 다른 고객이 볼 수 있었던 이유</a><a href="/posts/aws-study-18.html">18 · 백업이 있어도 주문을 한 시간 동안 못 받을 수 있는 이유 →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

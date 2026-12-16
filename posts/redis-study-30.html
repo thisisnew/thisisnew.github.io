@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Java에서 길이 2인 ‘입고’가 Redis에서는 왜 6일까? String.length()는 UTF-16 코드 단위를 세고 STRLEN은 저장한 바이트를 센다. ‘입고’를 UTF-8로 인코딩하면 두 글자가 각각 3바이트다."><title>Redis 30 · SDS 문자열 내부 구조: 길이를 기억하는 바이트 배열 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-30.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 30 / 30 · DEEP STUDY</p><h1>SDS 문자열 내부 구조: 길이를 기억하는 바이트 배열</h1><p class="subtitle"><strong>Java에서 길이 2인 ‘입고’가 Redis에서는 왜 6일까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="자바에서는 문자열 길이가 2입니다. 같은 단어를 UTF-8로 저장하고 Redis에 길이를 물으니 6입니다. 글자가 더 붙었는지 확인해 봅시다."><title>Redis 30 · 자바에서 두 글자인 ‘입고’가 Redis에서는 왜 길이 6일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-30.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 30 / 30 · 기초부터 읽기</p><h1>자바에서 두 글자인 ‘입고’가 Redis에서는 왜 길이 6일까?</h1><p class="lead">자바에서는 문자열 길이가 2입니다. 같은 단어를 UTF-8로 저장하고 Redis에 길이를 물으니 6입니다. 글자가 더 붙었는지 확인해 봅시다.</p></header><article><section class="walk beginner"><pre><code>SET word 입고
+STRLEN word
+결과  6</code></pre><h3><span class="seq">1</span> 자바가 센 것을 봅니다</h3><p>자바 String의 length()는 UTF-16 코드 단위 수를 셉니다. 이 단어에서는 입과 고가 각각 한 단위라서 2입니다.</p>
+<p>모든 문자가 항상 한 단위인 것은 아닙니다. 예를 들어 일부 이모지는 두 단위를 씁니다.</p>
+<h3><span class="seq">2</span> 실제로 보낸 데이터를 셉니다</h3><p>문자를 네트워크로 보낼 때는 숫자로 된 바이트로 바꿉니다. UTF-8 방식으로 인코딩하면 입이 3바이트, 고가 3바이트입니다.</p>
+<p>Redis에 도착한 값은 총 6바이트입니다. STRLEN은 이 바이트 수를 알려 줍니다.</p>
+<h3><span class="seq">3</span> Redis는 어디까지 읽을지 어떻게 알까요?</h3><p>Redis 내부에서 문자열을 다루는 SDS는 데이터와 함께 길이도 저장합니다. 그래서 데이터 중간에 값이 0인 바이트가 있어도 거기서 끝났다고 판단할 필요가 없습니다.</p>
+<p>저장 길이와 앞으로 더 담을 수 있는 여유 공간도 구분합니다.</p><section class="try-it"><h3>UTF-8로 A입을 저장하면 STRLEN의 결과는?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>2</summary><p><strong>다시 생각해 보세요.</strong> 화면에 보이는 글자는 둘이지만 Redis는 전달받은 바이트를 셉니다.</p></details><details name="choice" class="choice"><summary>4</summary><p><strong>맞습니다.</strong> 영문 A가 1바이트, 입이 3바이트입니다. 두 값을 더하면 4입니다.</p></details></section><a class="continue" href="/posts/redis-study-00.html">학습 지도로 돌아가기 →</a></section><details class="extension"><summary>더 공부하기 · SDS 문자열 내부 구조: 길이를 기억하는 바이트 배열</summary><p class="subtitle"><strong>Java에서 길이 2인 ‘입고’가 Redis에서는 왜 6일까?</strong></p>
 <p>String.length()는 UTF-16 코드 단위를 세고 <code>STRLEN</code>은 저장한 바이트를 센다. ‘입고’를 UTF-8로 인코딩하면 두 글자가 각각 3바이트다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-10">실습</a> · <a href="#worked-example">중간에 0 바이트가 있으면 거기서 끝날까?</a> · <a href="#section-13">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">문자 수와 저장 크기를 비교해 보자</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-10">실습</a> · <a href="#worked-example">중간에 0 바이트가 있으면 거기서 끝날까?</a> · <a href="#section-13">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">문자 수와 저장 크기를 비교해 보자</a></li>
 <li><a href="#section-2">C 문자열의 장점과 한계</a></li>
 <li><a href="#section-3">제공된 원문의 구조체는 개념 그림으로 읽는다</a></li>
 <li><a href="#section-4">SDS 포인터는 헤더가 아니라 문자 버퍼를 가리킨다</a></li>
@@ -13,7 +20,7 @@
 <li><a href="#section-11">Java/Spring에서 문자 수와 바이트 수를 구분하기</a></li>
 <li><a href="#section-12">큰 문자열 장애를 SDS 관점으로 해석하기</a></li>
 <li><a href="#worked-example">중간에 0 바이트가 있으면 거기서 끝날까?</a></li>
-<li><a href="#section-13">면접 질문과 답변</a></li></ol></details></aside><article><h2 id="section-1">문자 수와 저장 크기를 비교해 보자</h2>
+<li><a href="#section-13">면접 질문과 답변</a></li></ol></details></aside><h2 id="section-1">문자 수와 저장 크기를 비교해 보자</h2>
 <p>상품명을 10자로 제한했어도 저장할 때는 10바이트를 넘을 수 있다. 아래는 별도의 직렬화 정보 없이 UTF-8로 저장한 경우다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>AB</td><td>Java 길이 2, Redis 길이 2다.</td></tr>
 <tr><td>입고</td><td>Java 길이 2, Redis 길이 6이다.</td></tr>
@@ -215,4 +222,4 @@ if (payload.length &gt; MAX_CACHE_VALUE_BYTES) {
 </ul>
 <p>소스 링크의 7.2는 학습 기준 브랜치이며 최신 모든 버전의 구현을 뜻하지 않는다. 정밀한 분석은 실행 중인 패치 버전이나 커밋을 고정한다. 시리즈를 마치면 “Redis가 빠르다”는 말을 더 구체적으로 설명해 보자. 자료구조와 명령 실행 방식이 속도에 어떤 영향을 주는지 살펴본다.</p>
 <p>네트워크와 영속성의 영향, 운영에서 따로 확인할 조건까지 설명할 수 있어야 한다.</p>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-29.html">← 이벤트 루프 내부 구조: 한 명의 지휘자가 수많은 연결을 다루는 법</a><a href="/posts/redis-study-00.html">학습 지도 ↗</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-29.html">← 29 · 한 요청이 30초 기다려도 다른 요청은 바로 끝나는 이유</a><a href="/posts/redis-study-00.html">← 00 · 재고를 한 번 줄였는데 왜 두 개가 빠졌을까?</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

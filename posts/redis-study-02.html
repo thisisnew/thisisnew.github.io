@@ -1,6 +1,13 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="maxmemory가 6GiB인데 8GiB 컨테이너가 왜 종료됐을까? 키를 내보낼 때 Redis가 쓰는 기준과 운영체제가 컨테이너에 부과하는 메모리 한도는 계산 범위가 다르다."><title>Redis 02 · 운영 환경과 메모리 여유 — maxmemory 밖에서 벌어지는 일 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">REDIS QUEST · 02 / 30 · DEEP STUDY</p><h1>운영 환경과 메모리 여유 — maxmemory 밖에서 벌어지는 일</h1><p class="subtitle"><strong>maxmemory가 6GiB인데 8GiB 컨테이너가 왜 종료됐을까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="8GiB에서 6GiB를 빼면 2GiB가 남습니다. 그런데 백업을 시작했더니 메모리 부족으로 컨테이너가 종료됐습니다. 무엇을 더 세어야 할까요?"><title>Redis 02 · Redis 한도를 6GiB로 뒀는데 8GiB 서버가 멈춘 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 02 / 30 · 기초부터 읽기</p><h1>Redis 한도를 6GiB로 뒀는데 8GiB 서버가 멈춘 이유</h1><p class="lead">8GiB에서 6GiB를 빼면 2GiB가 남습니다. 그런데 백업을 시작했더니 메모리 부족으로 컨테이너가 종료됐습니다. 무엇을 더 세어야 할까요?</p></header><article><section class="walk beginner"><pre><code>한도 판단에 쓰인 양  5.8GiB
+그 밖의 메모리       1.0GiB
+저장 중 늘어난 양    1.5GiB</code></pre><h3><span class="seq">1</span> 두 숫자가 세는 범위를 봅니다</h3><p>maxmemory는 Redis가 메모리를 줄이거나 새 쓰기를 제한할 때 쓰는 기준입니다. 컨테이너의 한도는 그 안에서 사용한 메모리를 더 넓게 셉니다.</p>
+<p>예를 들어 복제용 데이터가 전송을 기다리는 공간 중 일부는 Redis의 한도 계산에서 빠집니다.</p>
+<h3><span class="seq">2</span> 저장 중에 데이터가 바뀝니다</h3><p>저장 작업은 시작 시점의 내용을 읽어야 합니다. 그사이에 주문이 들어와 같은 부분을 고치면 이전 내용과 바뀐 내용을 한동안 함께 보관할 수 있습니다.</p>
+<p>바뀌는 곳이 많으면 추가 메모리도 늘어납니다.</p>
+<h3><span class="seq">3</span> 겹치지 않는 항목만 더합니다</h3><p>위 숫자들이 서로 겹치지 않는다고 가정하면 평소 6.8GiB에 1.5GiB가 더해져 8.3GiB입니다.</p>
+<p>운영에서는 저장 전후 컨테이너 사용량과 Redis 메모리 통계를 같은 시각에 비교합니다. 이미 포함된 값을 또 더하지 않도록 주의합니다.</p><section class="try-it"><h3>키를 더 담으려고 maxmemory만 올리면 여유가 커질까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>오히려 줄 수 있다</summary><p><strong>맞습니다.</strong> 컨테이너의 전체 한도는 그대로인데 Redis가 평소 더 많이 쓸 수 있게 됩니다.</p></details><details name="choice" class="choice"><summary>설정한 만큼 서버 메모리도 늘어난다</summary><p><strong>다시 생각해 보세요.</strong> Redis 내부 설정을 바꿔도 컨테이너가 사용할 수 있는 총량은 늘지 않습니다.</p></details></section><a class="continue" href="/posts/redis-study-03.html">다음 글 · 상품 하나를 키 세 개에 담을까, 하나에 모을까? →</a></section><details class="extension"><summary>더 공부하기 · 운영 환경과 메모리 여유 — maxmemory 밖에서 벌어지는 일</summary><p class="subtitle"><strong>maxmemory가 6GiB인데 8GiB 컨테이너가 왜 종료됐을까?</strong></p>
 <p>키를 내보낼 때 Redis가 쓰는 기준과 운영체제가 컨테이너에 부과하는 메모리 한도는 계산 범위가 다르다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-14">실습</a> · <a href="#worked-example">세 값을 더하면 전체 사용량이 될까?</a> · <a href="#section-20">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">남은 메모리를 다시 계산해 보자</a></li>
+<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-14">실습</a> · <a href="#worked-example">세 값을 더하면 전체 사용량이 될까?</a> · <a href="#section-20">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">남은 메모리를 다시 계산해 보자</a></li>
 <li><a href="#section-2">RAM, 가상 메모리, 디스크를 먼저 구별하기</a></li>
 <li><a href="#section-3">메모리라는 단어를 다섯 칸으로 나누기</a></li>
 <li><a href="#section-4">데이터를 넣기 전부터 메모리가 쓰이는 이유</a></li>
@@ -22,7 +29,7 @@
 <li><a href="#worked-example">세 값을 더하면 전체 사용량이 될까?</a></li>
 <li><a href="#section-20">면접 질문과 답변</a></li>
 <li><a href="#section-21">메모리 숫자를 근거로 설명하기</a></li>
-<li><a href="#section-22">공식 자료와 다음 연결</a></li></ol></details></aside><article><h2 id="section-1">남은 메모리를 다시 계산해 보자</h2>
+<li><a href="#section-22">공식 자료와 다음 연결</a></li></ol></details></aside><h2 id="section-1">남은 메모리를 다시 계산해 보자</h2>
 <p>문자열 값의 합이 5GiB여도 키와 자료구조, 할당기가 확보한 공간이 더 필요하다. 다음은 같은 서버에서 같은 시각에 읽었다고 가정한 값이다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td><code>used_memory</code> 5.6GiB</td><td>Redis가 할당한 메모리다.</td></tr>
 <tr><td><code>used_memory_rss</code> 6.7GiB</td><td>운영체제가 보는 Redis 프로세스의 상주 메모리다.</td></tr>
@@ -507,4 +514,4 @@ public final class GoodsLookupPolicy {
 <li><a href="https://redis.io/docs/latest/develop/reference/eviction/">Key eviction</a>: maxmemory 계산과 축출 정책.</li>
 </ul>
 <p>다음 장은 같은 정보를 어떻게 표현하면 덜 쓰는지를 다룬다. 이 장이 건물 전체의 공간 예산이라면 다음 장은 상자와 선반의 배치다. 둘을 함께 알아야 작은 데이터 구조 최적화가 실제 운영 비용 감소로 이어지는지 판단할 수 있다.</p>
-</article><nav aria-label="연재 이동"><a href="/posts/redis-study-01.html">← 설정 파일과 실행 구성 — Redis가 실제로 읽는 설정을 추적하기</a><a href="/posts/redis-study-03.html">메모리 인코딩과 자료 모델링 — 같은 데이터도 담는 방법에 따라 다르다 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-01.html">← 01 · 설정 파일을 고쳤는데 Redis 값이 그대로인 이유</a><a href="/posts/redis-study-03.html">03 · 상품 하나를 키 세 개에 담을까, 하나에 모을까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
