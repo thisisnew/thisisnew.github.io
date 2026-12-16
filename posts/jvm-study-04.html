@@ -1,4 +1,16 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="add가 42를 돌려주면 기다리던 call이 그 값을 받고, 다시 main이 받아 출력합니다. 각 호출은 앞선 호출이 멈춘 자리부터 이어집니다."><title>JVM 04 · add가 끝나면 계산 결과는 어디로 갈까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-04.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM QUEST · 04 / 16 · JAVA 21 · 2026-10-21</p><h1>add가 끝나면 계산 결과는 어디로 갈까?</h1><p class="lead">add가 42를 돌려주면 기다리던 call이 그 값을 받고, 다시 main이 받아 출력합니다. 각 호출은 앞선 호출이 멈춘 자리부터 이어집니다.</p><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p></header><article><section class="walk"><h2 id="section-2">출력 한 줄에 메서드가 몇 번 끼어들까?</h2><pre><code>// main
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 가격에 배송비를 더하는 중입니다. 배송비를 먼저 구하러 갔다가 돌아와도 상품 가격 10,000원은 그대로 남아 있습니다."><title>JVM 04 · 메서드 안에서 다른 메서드를 부르면 하던 계산은 어떻게 될까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-04.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 04 / 16 · 스택과 프레임 · Java 21</p><h1>메서드 안에서 다른 메서드를 부르면 하던 계산은 어떻게 될까?</h1><p class="lead">상품 가격에 배송비를 더하는 중입니다. 배송비를 먼저 구하러 갔다가 돌아와도 상품 가격 10,000원은 그대로 남아 있습니다.</p></header><article><section class="walk beginner"><pre><code>int total(int price) {
+    int fee = deliveryFee();
+    return price + fee;
+}
+
+int deliveryFee() {
+    return 3000;
+}</code></pre><p>여기서 <code>return</code>은 나를 부른 쪽에 결과를 돌려주고 이 메서드의 일을 끝내라는 뜻입니다.</p><h3><span class="seq">1</span> total(10000)을 호출합니다</h3>
+<p><code>price</code>에 10000이 들어갑니다. 다음 줄에서 배송비를 구해야 하는데 아직 <code>fee</code>에 넣을 값이 없습니다.</p>
+<h3><span class="seq">2</span> deliveryFee()로 넘어갑니다</h3>
+<p><code>total</code>은 계산을 잠시 멈춥니다. 이 호출에서 쓰던 10000과 이어서 할 일은 남아 있습니다. <code>deliveryFee</code>는 자기가 쓸 공간에서 일을 시작합니다.</p>
+<h3><span class="seq">3</span> 3000을 받아 계산을 마칩니다</h3>
+<p>이제 <code>int fee = deliveryFee();</code>에서 오른쪽의 결과가 3000으로 정해졌습니다. <code>fee</code>에 3000을 넣고, 마지막 줄에서 10000과 3000을 더해 13000을 돌려줍니다.</p><p class="lesson-end">호출 한 번에 필요한 값을 보관하는 공간을 <strong>프레임</strong>이라고 합니다. 프레임을 차례로 쌓고 마지막에 부른 메서드부터 끝내는 구조가 <strong>JVM 스택</strong>입니다.</p><section class="try-it"><h3>deliveryFee가 끝난 직후, 3000은 어디에 들어갈까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>total의 fee</summary><p><strong>맞습니다. </strong>호출한 자리에 결과가 돌아오므로 int fee = 3000과 같은 효과가 납니다.</p></details><details name="choice" class="choice"><summary>total의 price</summary><p><strong>다시 생각해 보세요. </strong>price에는 처음 받은 10000이 남아 있습니다. 배송비를 받을 변수는 등호 왼쪽의 fee입니다.</p></details></section><a class="continue" href="jvm-study-05.html">다음 글 · 자바는 20과 22를 어떻게 더할까? →</a></section><details class="extension"><summary>스택과 프레임 더 공부하기 · 예제와 면접 문답</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">출력 한 줄에 메서드가 몇 번 끼어들까?</h2><pre><code>// main
 System.out.println(call(service));
 
 // call 안에서
@@ -280,4 +292,4 @@ javap -c -v -p Walkthrough04
 <li><a href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/java.html">java -Xss</a>.</li>
 </ul>
 <p>add의 인자를 <code>long</code>으로 바꾸고 locals와 반환 명령이 어떻게 바뀌는지 보세요. 05편에서는 프레임 안의 피연산자 스택을 명령 단위로 움직여 봅니다.</p>
-</section></details><p class="scope">Java SE 21 · HotSpot JDK 21 기준입니다. 장애 상황과 수치는 설명을 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/jvm-study-03.html">← 03 · 변수는 두 개인데 왜 수량은 같이 바뀔까?</a><a href="/posts/jvm-study-05.html">05 · iadd는 변수 이름 없이 무엇을 더할까? →</a></nav><footer>thisisnew · JVM 학습 연재 · 공식 사양과 구현을 구분해 읽기</footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</section></details></details><p class="scope">Java 21 기준입니다. 예제 속 장애와 수치는 설명을 위해 구성했습니다.</p></article><nav aria-label="연재 이동"><a href="/posts/jvm-study-03.html">← 03 · 수량을 한 곳에서 바꿨는데 다른 곳에서도 바뀌는 이유</a><a href="/posts/jvm-study-05.html">05 · 자바는 20과 22를 어떻게 더할까? →</a></nav><footer>thisisnew · JVM 학습 연재 · 공식 사양과 구현을 구분해 읽기</footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

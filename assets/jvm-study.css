@@ -23,3 +23,21 @@ body:not(:has(.layout)) article p.scope{margin-top:38px;font-size:14px!important
  body:not(:has(.layout)) article .walk p,body:not(:has(.layout)) header p.lead{font-size:16px!important}
  article .steps{font-size:14px}
 }
+
+/* First reading and optional practice */
+body:not(:has(.layout)) article .beginner h3{display:flex;align-items:baseline;gap:.58em;margin-top:1.75em!important;font-size:clamp(18px,3vw,21px)!important}
+.seq{flex:none;display:inline-grid;place-items:center;background:var(--series-ink,#483d53);color:white;font:700 15px/1.8 system-ui;width:1.8em;border-radius:5px}
+body:not(:has(.layout)) .beginner p{margin:.85em 0;line-height:1.85!important}
+body:not(:has(.layout)) article .beginner pre{margin:16px 0!important;white-space:pre-wrap!important;overflow-wrap:anywhere}
+body:not(:has(.layout)) article .beginner pre code{white-space:inherit!important}
+.lesson-end{border-left:4px solid var(--series-edge,#428c69);padding-left:1em}
+.try-it{border-top:2px dashed #b6a07e;margin-top:28px}
+body:not(:has(.layout)) article .try-it>p{font-size:14px!important}
+body:not(:has(.layout)) article details.choice{background:#fffbea!important;border-width:2px!important;box-shadow:none!important}
+body:not(:has(.layout)) article details.choice>p{margin:0;padding:0 16px 16px}
+body:not(:has(.layout)) article details.extension{padding:0 12px;background:#fff8de!important}
+body:not(:has(.layout)) article details.extension>summary{margin:0 -12px;background:var(--series-tint,#fff2c8)}
+body:not(:has(.layout)) article details.extension[open]{padding-bottom:16px}
+body:not(:has(.layout)) article details.extension:not([open])>summary:before,body:not(:has(.layout)) article details.extension details:not([open])>summary:before{content:"▶ "}
+a.continue{display:block;padding:16px 0;margin:14px 0;line-height:1.65;word-break:keep-all}
+body:not(:has(.layout)) article details>summary:focus-visible,a.continue:focus-visible{outline:3px solid #255f4e;outline-offset:3px}
