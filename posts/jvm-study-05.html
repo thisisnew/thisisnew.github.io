@@ -1,35 +1,11 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="덧셈 명령 iadd에는 왜 변수 이름이 없을까?"><title>JVM 05 · 피연산자 스택과 바이트코드: 덧셈 한 줄을 해부하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM QUEST · 05 / 16 · JAVA 21 · 2026-10-21</p><h1>피연산자 스택과 바이트코드: 덧셈 한 줄을 해부하기</h1><p class="subtitle"><strong>덧셈 명령 iadd에는 왜 변수 이름이 없을까?</strong></p>
-<p>앞선 두 명령이 계산할 값을 피연산자 스택에 올려 둡니다. <code>iadd</code>는 맨 위의 두 int를 꺼내 더하고 결과 하나를 남깁니다.</p><p class="note">Java SE 21 · HotSpot JDK 21 기준입니다. 장애 사례는 설명을 위해 구성했습니다.</p></header><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-2">예제로 시작</a> · <a href="#section-11">심화 실습</a> · <a href="#case-study">long에 담았는데도 곱셈 결과가 음수인 이유</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">용어 풀이</a></li><li><a href="#section-2">20과 22가 42로 바뀌는 순간</a></li><li><a href="#section-3">실행할 코드와 예상 결과</a></li><li><a href="#section-4">한 명령씩 상태를 바꾸기</a></li><li><a href="#section-5">타입을 명령에 담는 이유</a></li><li><a href="#section-6">분기는 스택 상태도 맞아야 한다</a></li><li><a href="#section-7">정수 연산에서 자주 놓치는 의미</a></li><li><a href="#section-8">실무 연결: 바이트코드 네 줄도 원자적이지 않다</a></li><li><a href="#section-9">상수·형변환·증가 명령의 예외적인 모습</a></li><li><a href="#section-10">스택은 계산 결과를 전달하는 규칙이다</a></li><li><a href="#section-11">계산 순서와 오버플로를 명령 단위로 추적하기</a></li><li><a href="#case-study">long에 담았는데도 곱셈 결과가 음수인 이유</a></li><li><a href="#section-12">면접 질문과 답변</a></li><li><a href="#section-13">공식 근거와 다음 실습</a></li></ol></details></aside><article><details id="section-1"><summary>용어 풀이</summary>
-
-<table>
-<thead>
-<tr>
-<th>용어</th>
-<th>이 글에서의 뜻</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>피연산자</td>
-<td>연산이 사용할 값</td>
-</tr>
-<tr>
-<td>load</td>
-<td>지역변수 값을 피연산자 스택에 적재</td>
-</tr>
-<tr>
-<td>store</td>
-<td>스택에서 꺼낸 값을 지역변수에 기록</td>
-</tr>
-<tr>
-<td>분기</td>
-<td>조건 등에 따라 다음 명령 위치를 바꾸는 일</td>
-</tr>
-</tbody></table>
-</details>
-<h2 id="section-2">20과 22가 42로 바뀌는 순간</h2>
-<p><code>Lesson05</code>의 add에 들어오면 지역변수 0번 칸에는 20, 1번 칸에는 22가 있습니다. <code>iload_0</code>와 <code>iload_1</code>을 실행하면 계산에 쓸 복사본이 순서대로 쌓입니다. 원래 두 칸은 그대로입니다.</p>
-<p><code>iadd</code> 직후 스택에는 42 하나만 남습니다. <code>istore_2</code>가 이 값을 꺼내 2번 칸에 넣으면 스택이 빕니다. 이어 <code>iload_2</code>로 다시 올려 <code>ireturn</code>으로 돌려줍니다. 마지막에 올린 값부터 꺼내므로 뺄셈에서는 꺼낸 순서에 특히 주의해야 합니다.</p><p><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.6.2">근거: JVMS §2.6.1~2</a></p>
-<h2 id="section-3">실행할 코드와 예상 결과</h2>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="앞선 명령 두 개가 더할 숫자를 미리 올려놓습니다. iadd는 맨 위의 정수 두 개를 꺼내 더하고 그 자리에 결과 하나를 남깁니다."><title>JVM 05 · iadd는 변수 이름 없이 무엇을 더할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM QUEST · 05 / 16 · JAVA 21 · 2026-10-21</p><h1>iadd는 변수 이름 없이 무엇을 더할까?</h1><p class="lead">앞선 명령 두 개가 더할 숫자를 미리 올려놓습니다. iadd는 맨 위의 정수 두 개를 꺼내 더하고 그 자리에 결과 하나를 남깁니다.</p><p class="shortcuts"><a href="#section-3">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p></header><article><section class="walk"><h2 id="section-2">20과 22가 놓인 자리</h2><pre><code>static int add(int a, int b) {
+    int result = a + b;
+    return result;
+}</code></pre>
+<p><code>add(20, 22)</code>를 호출했습니다. 지역변수 0번 칸에는 20, 1번 칸에는 22가 있습니다. 같은 메서드 안에는 계산에 쓸 값을 잠시 쌓아 두는 곳도 있습니다. 이곳을 <strong>피연산자 스택</strong>이라고 부릅니다.</p>
+<h3>오른쪽 끝이 가장 최근에 올린 값입니다</h3>
+<table class="steps"><thead><tr><th>명령</th><th>실행 직후의 스택</th><th>무슨 일이 있었나</th></tr></thead><tbody><tr><td>iload_0</td><td>20</td><td>0번 칸에서 20을 복사</td></tr><tr><td>iload_1</td><td>20, 22</td><td>1번 칸에서 22를 복사</td></tr><tr><td>iadd</td><td>42</td><td>22와 20을 꺼내 합을 넣음</td></tr><tr><td>istore_2</td><td>비어 있음</td><td>42를 result 칸으로 옮김</td></tr></tbody></table>
+<p>두 번 복사했으므로 a와 b에는 여전히 20과 22가 남아 있습니다. 마지막에 <code>iload_2</code>로 42를 다시 올리고 <code>ireturn</code>으로 호출한 쪽에 넘깁니다.</p><details class="check"><summary>덧셈 대신 뺄셈이라면 2일까, -2일까?</summary><p><code>isub</code>는 맨 위에서 먼저 꺼낸 22를 그 아래에 있던 20에서 뺍니다. 결과는 -2입니다. 두 load 명령의 순서를 바꾸면 이번에는 22에서 20을 빼서 2가 됩니다.</p></details></section><h2 id="practice">코드로 확인하기</h2><details class="topic" id="section-3"><summary>실행할 코드와 예상 결과</summary><section>
 <pre><code class="language-java">// file: Lesson05.java
 public class Lesson05 {
     static int add(int a, int b) {
@@ -63,7 +39,111 @@ javap -c -v -p Lesson05
 4: iload_2
 5: ireturn
 </code></pre>
-<h2 id="section-4">한 명령씩 상태를 바꾸기</h2>
+</section></details><details class="topic" id="section-11"><summary>계산 순서와 오버플로를 명령 단위로 추적하기</summary><section>
+<h3>같은 곱셈인데 왜 long 결과가 다를까</h3>
+<p>입고 박스 수에 박스당 수량을 곱해 전체 수량을 구한다고 합시다. 최종 변수를 long으로 선언했으니 중간 계산도 long일 것이라고 생각하기 쉽습니다. 그러나 <strong>대입받는 타입이 아니라 연산에 참여하는 피연산자의 타입</strong>이 중간 계산을 결정합니다. 작은 계산기에 먼저 숫자를 넣어 넘쳐 버린 다음 큰 종이에 결과를 적어도 원래 값은 복구되지 않습니다.</p>
+<pre><code class="language-java">// file: Deep05.java
+public class Deep05 {
+    static long tooLate(int boxes, int perBox) {
+        return (long) (boxes * perBox);
+    }
+    static long early(int boxes, int perBox) {
+        return (long) boxes * perBox;
+    }
+    public static void main(String[] args) {
+        System.out.println(tooLate(50_000, 50_000));
+        System.out.println(early(50_000, 50_000));
+        try {
+            System.out.println(Math.multiplyExact(50_000, 50_000));
+        } catch (ArithmeticException e) {
+            System.out.println(&quot;overflow detected&quot;);
+        }
+    }
+}
+</code></pre>
+<details class="sample-output"><summary>Deep05 실행 결과 보기 · Java 21</summary><pre><code>-1794967296
+2500000000
+overflow detected</code></pre><p>실행 명령은 <code>java Deep05</code>입니다.</p></details>
+
+<pre><code class="language-sh">javac --release 21 -g Deep05.java
+java Deep05
+javap -c -p Deep05
+</code></pre>
+<p>출력은 <code>-1794967296</code>, <code>2500000000</code>, <code>overflow detected</code>입니다. int 곱셈은 결과가 범위를 넘었다고 자동 예외를 던지지 않습니다. 32비트 결과가 만들어지고 그 음수를 long으로 넓히면 음수 그대로 넓어집니다. multiplyExact는 범위를 넘은 계산을 명시적으로 감지할 때 사용합니다.</p>
+<table>
+<thead>
+<tr>
+<th>tooLate의 핵심 명령</th>
+<th>스택의 의미</th>
+<th>early의 핵심 명령</th>
+<th>스택의 의미</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>iload_0, iload_1</td>
+<td>int 두 값 준비</td>
+<td>iload_0, i2l</td>
+<td>첫 값을 먼저 long으로 변환</td>
+</tr>
+<tr>
+<td>imul</td>
+<td>이미 int 범위에서 곱함</td>
+<td>iload_1, i2l</td>
+<td>두 번째 값도 long 연산에 맞춤</td>
+</tr>
+<tr>
+<td>i2l</td>
+<td>잘린 결과를 long으로 넓힘</td>
+<td>lmul</td>
+<td>long 곱셈</td>
+</tr>
+<tr>
+<td>lreturn</td>
+<td>음수 결과 전달</td>
+<td>lreturn</td>
+<td>의도한 양수 결과 전달</td>
+</tr>
+</tbody></table>
+<h3>스택 깊이와 값 개수를 구분하자</h3>
+<p>long과 double은 피연산자 스택 깊이를 계산할 때 두 단위를 차지합니다. 따라서 long 두 개를 곱하기 전에는 값은 두 개지만 깊이 계산에는 네 단위가 필요합니다. 이것이 “64비트 JVM에서는 모든 값이 슬롯 하나”라는 설명이 틀린 이유입니다. JVMS의 추상적인 슬롯 규칙과 CPU 레지스터 크기는 별개입니다.</p>
+<h3>예외도 계산 순서를 따른다</h3>
+<p><code>a() + b()</code>는 Java 언어가 정한 평가 순서를 따릅니다. a가 먼저 평가되며 a에서 예외가 발생하면 b를 평가하지 않습니다. JIT가 코드를 재배치하더라도 허용된 관측 결과를 보존해야 합니다. 바이트코드를 공부하는 목적은 모든 기계 명령의 실행 순서를 고정해서 상상하는 것이 아니라 <strong>어떤 결과와 부수 효과가 언어적으로 보장되는지</strong>를 읽는 데 있습니다.</p>
+<p>재고 계산에서는 타입을 넓히는 위치를 검토하고 범위 초과가 업무 오류라면 exact 계열이나 별도 범위 검증으로 드러내세요. 예외가 발생하면 요청 전체를 어떻게 처리할지는 트랜잭션과 API 정책 문제이며 JVM이 업무적으로 올바른 수량을 추측해 주지는 않습니다.</p>
+<details class="question"><summary>심화 면접. long total = intValue * intValue가 안전하지 않을 수 있는 이유는?</summary><div class="answer"><p><strong>답변:</strong> 두 피연산자가 int면 int 곱셈을 먼저 하고 그 결과를 long에 대입하기 때문입니다. 중간 오버플로가 발생한 뒤 타입을 넓혀도 손실된 값을 복구하지 못합니다.</p><p><strong>검증:</strong> javap에서 imul 뒤 i2l인지, 먼저 i2l을 실행하고 lmul을 수행하는지 확인할 수 있습니다. long 자체도 유한한 범위를 가지므로 무조건 안전한 수 체계는 아닙니다.</p><p><strong>실무:</strong> 정상 업무 범위를 타입과 검증으로 표현하고 경계값을 확인합니다. 오버플로를 실패로 다룰 경우 Math.multiplyExact를 사용하고 실패를 무시한 채 음수 수량을 저장하지 않도록 합니다.</p></div></details>
+
+<p>추가 근거: <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-6.html#jvms-6.5.imul">JVMS imul</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html#multiplyExact(int,int)">Math.multiplyExact</a>.</p>
+</section></details><h2 id="case-study">long에 담았는데도 곱셈 결과가 음수인 이유</h2><p class="companion"><a href="#section-11">Deep05.java 코드 보기</a></p>
+<p>50,000 × 50,000은 2,500,000,000입니다. int의 최댓값 2,147,483,647을 넘습니다. 두 입력이 int라면 곱셈부터 int로 끝나고, 하위 32비트를 부호 있는 값으로 읽으면 -1,794,967,296이 됩니다.</p>
+<p><code>Deep05</code>에서 (long) (a * b)는 이미 음수가 된 값을 넓힙니다. (long) a * b는 곱하기 전에 한쪽을 long으로 바꿔서 다른 쪽도 long으로 계산합니다. <code>javap -c Deep05</code>에서 <code>imul</code>과 <code>i2l</code>의 순서, <code>lmul</code>이 나오는 위치를 비교해 보세요.</p>
+<details class="question"><summary>결과를 꼭 int로 저장해야 한다면요?</summary><div class="answer"><p>Math.multiplyExact(int, int)를 쓰면 범위를 벗어날 때 ArithmeticException이 발생합니다. 잘못된 음수를 수량으로 저장하기 전에 입력을 거절할 수 있습니다.</p></div></details>
+<h2 id="more">개념별로 더 읽기</h2><details id="section-1"><summary>용어 풀이</summary>
+
+<table>
+<thead>
+<tr>
+<th>용어</th>
+<th>이 글에서의 뜻</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>피연산자</td>
+<td>연산이 사용할 값</td>
+</tr>
+<tr>
+<td>load</td>
+<td>지역변수 값을 피연산자 스택에 적재</td>
+</tr>
+<tr>
+<td>store</td>
+<td>스택에서 꺼낸 값을 지역변수에 기록</td>
+</tr>
+<tr>
+<td>분기</td>
+<td>조건 등에 따라 다음 명령 위치를 바꾸는 일</td>
+</tr>
+</tbody></table>
+</details>
+<details class="topic" id="section-4"><summary>한 명령씩 상태를 바꾸기</summary><section>
 <p>아래 스택 표기는 왼쪽이 바닥, 오른쪽이 꼭대기입니다. JVM은 이 숫자를 문자열로 보관하는 것이 아니라 타입에 맞는 실행값으로 다룹니다.</p>
 <table>
 <thead>
@@ -118,26 +198,26 @@ javap -c -v -p Lesson05
 </tr>
 </tbody></table>
 <p><code>iadd</code>가 두 개를 꺼내 하나를 넣으므로 깊이는 2에서 1로 줄어듭니다. result 지역변수를 없애 <code>return a + b</code>로 바꾸면 store와 다시 load하는 단계가 사라지는지 확인하세요. 바이트코드가 짧아졌다고 실제 최적화된 기계 코드도 반드시 더 빠르다고 결론 내릴 수는 없습니다.</p>
-<h2 id="section-5">타입을 명령에 담는 이유</h2>
+</section></details><details class="topic" id="section-5"><summary>타입을 명령에 담는 이유</summary><section>
 <p>명령 이름의 <code>i</code>는 int 계열 계산을 나타냅니다. <code>l</code>은 long, <code>f</code>는 float, <code>d</code>는 double을 뜻합니다. <code>a</code>는 참조를 다루는 여러 명령에 쓰입니다. <code>iadd</code>와 <code>ladd</code>는 다른 명령입니다. 정수 둘을 올려 놓고 임의로 double 덧셈을 수행하게 해서는 안 됩니다. 바이트코드 검증은 이런 타입·스택 규칙을 확인합니다.</p>
 <p>byte·short·char·boolean의 많은 계산은 JVM에서 int 계산 타입을 사용합니다. 따라서 Java 소스 타입과 JVM 명령 이름이 항상 일대일 대응하지 않습니다. <code>boolean[]</code> 접근 명령 등은 별도 규칙이 있습니다. 또한 long·double은 피연산자 스택 깊이 계산에 2단위로 기여합니다. 값 두 개가 아니라 하나의 값을 쪼개서는 안 되는 category 2 값입니다.</p>
-<h2 id="section-6">분기는 스택 상태도 맞아야 한다</h2>
+</section></details><details class="topic" id="section-6"><summary>분기는 스택 상태도 맞아야 한다</summary><section>
 <p><code>adjust</code>의 조건은 비교와 분기 명령으로 표현됩니다. 실행할 다음 명령의 위치가 조건에 따라 달라집니다. 바이트코드의 <code>0:</code>, <code>1:</code> 숫자는 소스 줄 번호가 아니라 코드 배열 안의 명령 시작 오프셋입니다. 명령 길이가 달라지면 숫자가 1씩만 증가하지 않습니다.</p>
 <p>분기 경로가 다시 합쳐질 때는 유효한 타입과 스택 상태가 필요합니다. 한 경로는 int 하나를 남기고 다른 경로는 객체 참조 둘을 남기는 식으로 만들어진 코드는 그대로 정상 실행할 수 없습니다. <code>StackMapTable</code>은 이런 검증에 쓰이는 타입 상태 정보를 제공합니다. 실제 객체 값을 저장하는 Heap이나 런타임 호출 스택 자체는 아닙니다.</p>
 <p><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.10">근거: JVMS §4.10</a></p>
-<h2 id="section-7">정수 연산에서 자주 놓치는 의미</h2>
+</section></details><details class="topic" id="section-7"><summary>정수 연산에서 자주 놓치는 의미</summary><section>
 <p><code>iadd</code>의 정수 덧셈은 오버플로 시 자동으로 예외를 던지는 연산이 아닙니다. 예를 들어 최대 int에 1을 더한 결과는 int 범위에서 돌아갑니다. 재고 수량이나 금액을 계산할 때 오버플로를 감지해야 한다면 <code>Math.addExact</code> 같은 명시적인 방법을 쓰세요. 계산에 더 적절한 타입을 선택하고 값을 검증하는 방법도 필요합니다.</p>
 <p>정수 나눗셈에서 0으로 나누면 예외가 발생하지만 부동소수점 연산은 Infinity나 NaN 등 규칙이 다릅니다. “JVM의 산술 명령은 전부 똑같이 예외 처리한다”라고 묶지 마세요. 바이트코드 공부는 명령 이름을 외우기보다 타입별 의미와 예외 조건을 읽는 연습입니다.</p>
-<h2 id="section-8">실무 연결: 바이트코드 네 줄도 원자적이지 않다</h2>
+</section></details><details class="topic" id="section-8"><summary>실무 연결: 바이트코드 네 줄도 원자적이지 않다</summary><section>
 <p><code>count++</code>는 읽기·더하기·쓰기의 의미를 갖습니다. 하나의 Java 문장이라는 사실은 여러 스레드 사이에서 원자적이라는 보장이 아닙니다. 지역 int의 증가는 <code>iinc</code>로 표현될 수 있지만 공유 객체 필드 증가와 상황이 다릅니다. “바이트코드 한 명령이면 전부 스레드 안전하다”도 옳지 않습니다.</p>
 <p>공유 재고 수량의 정합성은 JVM 내부 연산만으로 해결되지 않을 수 있습니다. 한 프로세스 안의 경쟁이라면 락이나 Atomic 계열이 필요할 수 있습니다. 여러 서버와 DB가 함께 처리한다면 DB의 원자적 갱신, 트랜잭션, 멱등성 등을 별도로 설계해야 합니다. 명령 단위의 실행 모델과 업무 트랜잭션의 원자성을 구분하세요.</p>
-<h2 id="section-9">상수·형변환·증가 명령의 예외적인 모습</h2>
+</section></details><details class="topic" id="section-9"><summary>상수·형변환·증가 명령의 예외적인 모습</summary><section>
 <p>정수를 올리는 데 항상 상수 풀을 쓰지는 않습니다. 작은 상수를 넣을 때는 iconst 계열이 쓰일 수 있습니다. 한 바이트 즉시값을 넣을 때는 bipush가, 두 바이트 즉시값에는 sipush가 쓰일 수 있습니다. 상수 풀에서 값을 가져올 때는 ldc 계열이 쓰일 수 있습니다. <code>push</code>라는 이름이 없더라도 값을 스택에 올리는 명령이 있다는 점을 기억하세요. 어떤 명령이 선택되는지는 값과 타입, 컴파일 결과를 봅니다.</p>
 <p>지역 int의 <code>i++</code>는 iinc로 표현될 수 있습니다. 이 명령은 일반적인 &#39;피연산자 두 개를 꺼내 계산&#39; 패턴과 다르게 지역변수 슬롯을 직접 증가시킵니다. 따라서 모든 산술이 무조건 load 두 번·연산·store 패턴이라는 단정도 피해야 합니다. 필드의 증가와 같은 코드로 취급하면 안 됩니다.</p>
 <p>형변환에서는 i2l·l2i·i2b 같은 명령을 볼 수 있습니다. long을 int로 줄일 때 상위 비트가 사라질 수 있고 int를 byte로 좁히는 의미도 별도로 정의됩니다. &#39;JVM 검증이 있으니 수치 손실은 자동 방지된다&#39;는 뜻이 아닙니다. 검증은 유효한 연산인지 보며, 업무에서 허용할 수치 범위는 개발자가 정합니다.</p>
 <details class="question"><summary>심화 Q. byte 두 개를 더했는데 왜 iadd가 보이나요?</summary><div class="answer"><p>Java의 수치 승격과 JVM 계산 타입 규칙 때문입니다. 작은 정수형을 다루는 많은 계산은 int 형태로 실행됩니다. 다시 byte에 저장하려면 좁히기 변환이 필요할 수 있습니다.</p><p>따라서 소스 변수의 선언 타입만으로 바이트코드 접두사를 기계적으로 예측하지 말고 표현식의 계산 타입과 저장 타입을 나누어 봅니다.</p></div></details>
 
-<h2 id="section-10">스택은 계산 결과를 전달하는 규칙이다</h2>
+</section></details><details class="topic" id="section-10"><summary>스택은 계산 결과를 전달하는 규칙이다</summary><section>
 <p>스택의 “마지막에 넣은 것을 먼저 꺼낸다”는 성질만 외우면 뺄셈에서 막히기 쉽습니다. 명령이 피연산자 두 개를 꺼낼 때 <strong>먼저 꺼낸 값을 왼쪽 항으로 삼는 것은 아닙니다</strong>. <code>isub</code>는 먼저 올라간 value1에서 나중에 올라간 value2를 뺍니다. 덧셈은 순서를 바꿔도 같은 결과라서 이 오해가 드러나지 않습니다.</p>
 <h3>덧셈을 뺄셈으로 바꾸어 검산하기</h3>
 <p>다음은 메서드 본문을 바꾸는 짧은 연습입니다. 독립 실행 파일이 아니라 기존 Lesson05 클래스 안에 추가할 수 있는 메서드입니다.</p>
@@ -212,84 +292,7 @@ javap -c -v -p Walkthrough05
 </code></pre>
 <details class="question"><summary>확인 문제. int 덧셈이 범위를 넘으면 반드시 예외가 발생하나요?</summary><div class="answer"><p><strong>판단:</strong> 일반적인 int 덧셈은 오버플로를 이유로 자동 예외를 던지지 않습니다. 32비트 정수 연산 결과에 맞게 값이 돌아갑니다. 따라서 재고 합계나 금액 계산에서 범위 검사를 의도했다면 그 의도를 코드로 표현해야 합니다.</p><p><strong>비교:</strong> 정수 나눗셈의 0 나누기는 ArithmeticException을 발생시킵니다. “정수 연산이 잘못되면 전부 같은 방식으로 실패한다”는 규칙은 없습니다. JVM 명령이 보장하는 동작과 Java API가 보장하는 동작을 구분해야 합니다.</p><p><strong>꼬리질문:</strong> long으로 바꾸면 영원히 안전한가요? 표현 범위가 넓어질 뿐 유한하다는 점은 같습니다. 입력 범위와 최대 누적량을 먼저 계산하고 필요한 자료형 및 검증 방법을 선택해야 합니다.</p></div></details>
 
-<h2 id="section-11">계산 순서와 오버플로를 명령 단위로 추적하기</h2>
-<h3>같은 곱셈인데 왜 long 결과가 다를까</h3>
-<p>입고 박스 수에 박스당 수량을 곱해 전체 수량을 구한다고 합시다. 최종 변수를 long으로 선언했으니 중간 계산도 long일 것이라고 생각하기 쉽습니다. 그러나 <strong>대입받는 타입이 아니라 연산에 참여하는 피연산자의 타입</strong>이 중간 계산을 결정합니다. 작은 계산기에 먼저 숫자를 넣어 넘쳐 버린 다음 큰 종이에 결과를 적어도 원래 값은 복구되지 않습니다.</p>
-<pre><code class="language-java">// file: Deep05.java
-public class Deep05 {
-    static long tooLate(int boxes, int perBox) {
-        return (long) (boxes * perBox);
-    }
-    static long early(int boxes, int perBox) {
-        return (long) boxes * perBox;
-    }
-    public static void main(String[] args) {
-        System.out.println(tooLate(50_000, 50_000));
-        System.out.println(early(50_000, 50_000));
-        try {
-            System.out.println(Math.multiplyExact(50_000, 50_000));
-        } catch (ArithmeticException e) {
-            System.out.println(&quot;overflow detected&quot;);
-        }
-    }
-}
-</code></pre>
-<details class="sample-output"><summary>Deep05 실행 결과 보기 · Java 21</summary><pre><code>-1794967296
-2500000000
-overflow detected</code></pre><p>실행 명령은 <code>java Deep05</code>입니다.</p></details>
-
-<pre><code class="language-sh">javac --release 21 -g Deep05.java
-java Deep05
-javap -c -p Deep05
-</code></pre>
-<p>출력은 <code>-1794967296</code>, <code>2500000000</code>, <code>overflow detected</code>입니다. int 곱셈은 결과가 범위를 넘었다고 자동 예외를 던지지 않습니다. 32비트 결과가 만들어지고 그 음수를 long으로 넓히면 음수 그대로 넓어집니다. multiplyExact는 범위를 넘은 계산을 명시적으로 감지할 때 사용합니다.</p>
-<table>
-<thead>
-<tr>
-<th>tooLate의 핵심 명령</th>
-<th>스택의 의미</th>
-<th>early의 핵심 명령</th>
-<th>스택의 의미</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>iload_0, iload_1</td>
-<td>int 두 값 준비</td>
-<td>iload_0, i2l</td>
-<td>첫 값을 먼저 long으로 변환</td>
-</tr>
-<tr>
-<td>imul</td>
-<td>이미 int 범위에서 곱함</td>
-<td>iload_1, i2l</td>
-<td>두 번째 값도 long 연산에 맞춤</td>
-</tr>
-<tr>
-<td>i2l</td>
-<td>잘린 결과를 long으로 넓힘</td>
-<td>lmul</td>
-<td>long 곱셈</td>
-</tr>
-<tr>
-<td>lreturn</td>
-<td>음수 결과 전달</td>
-<td>lreturn</td>
-<td>의도한 양수 결과 전달</td>
-</tr>
-</tbody></table>
-<h3>스택 깊이와 값 개수를 구분하자</h3>
-<p>long과 double은 피연산자 스택 깊이를 계산할 때 두 단위를 차지합니다. 따라서 long 두 개를 곱하기 전에는 값은 두 개지만 깊이 계산에는 네 단위가 필요합니다. 이것이 “64비트 JVM에서는 모든 값이 슬롯 하나”라는 설명이 틀린 이유입니다. JVMS의 추상적인 슬롯 규칙과 CPU 레지스터 크기는 별개입니다.</p>
-<h3>예외도 계산 순서를 따른다</h3>
-<p><code>a() + b()</code>는 Java 언어가 정한 평가 순서를 따릅니다. a가 먼저 평가되며 a에서 예외가 발생하면 b를 평가하지 않습니다. JIT가 코드를 재배치하더라도 허용된 관측 결과를 보존해야 합니다. 바이트코드를 공부하는 목적은 모든 기계 명령의 실행 순서를 고정해서 상상하는 것이 아니라 <strong>어떤 결과와 부수 효과가 언어적으로 보장되는지</strong>를 읽는 데 있습니다.</p>
-<p>재고 계산에서는 타입을 넓히는 위치를 검토하고 범위 초과가 업무 오류라면 exact 계열이나 별도 범위 검증으로 드러내세요. 예외가 발생하면 요청 전체를 어떻게 처리할지는 트랜잭션과 API 정책 문제이며 JVM이 업무적으로 올바른 수량을 추측해 주지는 않습니다.</p>
-<details class="question"><summary>심화 면접. long total = intValue * intValue가 안전하지 않을 수 있는 이유는?</summary><div class="answer"><p><strong>답변:</strong> 두 피연산자가 int면 int 곱셈을 먼저 하고 그 결과를 long에 대입하기 때문입니다. 중간 오버플로가 발생한 뒤 타입을 넓혀도 손실된 값을 복구하지 못합니다.</p><p><strong>검증:</strong> javap에서 imul 뒤 i2l인지, 먼저 i2l을 실행하고 lmul을 수행하는지 확인할 수 있습니다. long 자체도 유한한 범위를 가지므로 무조건 안전한 수 체계는 아닙니다.</p><p><strong>실무:</strong> 정상 업무 범위를 타입과 검증으로 표현하고 경계값을 확인합니다. 오버플로를 실패로 다룰 경우 Math.multiplyExact를 사용하고 실패를 무시한 채 음수 수량을 저장하지 않도록 합니다.</p></div></details>
-
-<p>추가 근거: <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-6.html#jvms-6.5.imul">JVMS imul</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Math.html#multiplyExact(int,int)">Math.multiplyExact</a>.</p>
-<h2 id="case-study">long에 담았는데도 곱셈 결과가 음수인 이유</h2>
-<p>50,000 × 50,000은 2,500,000,000입니다. int의 최댓값 2,147,483,647을 넘습니다. 두 입력이 int라면 곱셈부터 int로 끝나고, 하위 32비트를 부호 있는 값으로 읽으면 -1,794,967,296이 됩니다.</p>
-<p><code>Deep05</code>에서 (long) (a * b)는 이미 음수가 된 값을 넓힙니다. (long) a * b는 곱하기 전에 한쪽을 long으로 바꿔서 다른 쪽도 long으로 계산합니다. <code>javap -c Deep05</code>에서 <code>imul</code>과 <code>i2l</code>의 순서, <code>lmul</code>이 나오는 위치를 비교해 보세요.</p>
-<details class="question"><summary>결과를 꼭 int로 저장해야 한다면요?</summary><div class="answer"><p>Math.multiplyExact(int, int)를 쓰면 범위를 벗어날 때 ArithmeticException이 발생합니다. 잘못된 음수를 수량으로 저장하기 전에 입력을 거절할 수 있습니다.</p></div></details>
-<h2 id="section-12">면접 질문과 답변</h2>
+</section></details><h2 id="section-12">면접 질문과 답변</h2>
 <details class="question"><summary>Q1. load는 지역변수의 값을 스택으로 옮기나요?</summary><div class="answer"><p>값을 복사해 올립니다. load 뒤에도 지역변수의 원래 값은 남습니다. store는 스택에서 값을 꺼내 슬롯에 저장합니다. 이 차이를 놓치면 같은 인자를 여러 번 사용하는 메서드를 추적할 수 없습니다.</p><p>iload_0 뒤에도 지역 0의 값은 남습니다. 스택에 적재된 값을 iadd가 소비해도 원래 지역변수를 다시 읽을 수 있습니다.</p><p>반대로 istore는 스택 값을 꺼내 지역 슬롯을 갱신합니다. 각 명령 전후에 지역변수와 스택을 따로 그려 보세요.</p></div></details>
 <details class="question"><summary>Q2. 피연산자 스택이 CPU 스택과 같은가요?</summary><div class="answer"><p>사양의 논리적인 계산 구조입니다. HotSpot이 JIT로 최적화한 결과에서는 값이 레지스터에 놓이고 중간 계산이 제거될 수 있습니다. 바이트코드의 push/pop이 실제 CPU 메모리 명령에 항상 하나씩 대응한다고 말하지 않습니다.</p><p>피연산자 스택은 JVM 명령의 입력과 출력을 규정하는 모델입니다. JIT는 같은 의미를 레지스터 연산으로 구현할 수 있어 실제 기계 코드에 동일한 push·pop이 남을 필요는 없습니다.</p><p>바이트코드가 스택 기반이라는 말과 CPU가 모든 계산을 메모리 스택으로 한다는 말을 구분해야 합니다.</p></div></details>
 <details class="question"><summary>Q3. ireturn과 return은 무엇이 다른가요?</summary><div class="answer"><p>ireturn은 int 계열 결과를 호출자에게 돌려줍니다. return은 void 메서드를 정상적으로 끝낼 때 사용합니다. 참조를 반환할 때는 areturn, long을 반환할 때는 lreturn처럼 타입별 명령이 있습니다. 이 반환 명령은 결과를 전달하면서 현재 호출을 끝내기도 합니다.</p><p>int 결과를 돌려주는 메서드는 계산 결과를 호출자에게 전달해야 하고 void 메서드는 정상 완료만 알립니다. 객체 참조 반환에는 areturn 등 다른 타입의 명령이 사용됩니다.</p><p>반환 명령이 메서드 descriptor의 반환 타입과 맞아야 한다는 점까지 연결해 설명하세요.</p></div></details>
@@ -297,7 +300,7 @@ javap -c -p Deep05
 <details class="question"><summary>Q5. 지역변수 result를 없애면 반드시 빨라지나요?</summary><div class="answer"><p>javac 결과의 store/load가 줄 수 있지만 JIT가 두 코드를 같은 기계 코드로 최적화할 수 있습니다. 바이트코드 길이만으로 성능을 판단하지 말고 대표 부하에서 측정해야 합니다. 가독성을 희생할 이유로 단순 명령 개수를 사용하지 않습니다.</p><p>명시적 지역변수를 지워 바이트코드가 짧아져도 JIT가 원래의 불필요한 저장과 읽기를 제거했을 수 있습니다. 반대로 디버깅하기 좋은 이름이 유지보수에는 도움이 됩니다.</p><p>가독성 개선과 성능 개선은 별도 목표로 두고, 성능 주장은 실제 측정으로 확인합니다.</p></div></details>
 <details class="question"><summary>Q6. count++가 한 문장인데 왜 동시성 문제가 있나요?</summary><div class="answer"><p>공유 필드를 증가시킬 때는 기존 값을 읽고 새 값을 쓰는 여러 동작이 일어납니다. 두 스레드가 같은 기존 값을 읽으면 한쪽의 갱신이 유실될 수 있습니다. 소스 문장이 짧거나 바이트코드가 적다고 원자적인 것은 아닙니다. 적용한 동기화 규칙과 해당 연산이 보장하는 동작을 확인해야 합니다.</p><p>필드의 값을 읽고 1을 더해 저장하는 사이에 다른 스레드가 같은 값을 읽을 수 있습니다. 두 갱신이 같은 새 값을 저장하면 증가 하나가 사라집니다.</p><p>volatile도 이 복합 동작 전체를 원자적으로 묶지 않습니다. 보호할 연산의 경계를 정해야 합니다.</p></div></details>
 
-<h2 id="section-13">공식 근거와 다음 실습</h2>
+<details class="topic" id="section-13"><summary>참고 문서와 다음 실습</summary><section><p><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.6.2">근거: JVMS §2.6.1~2</a></p>
 <ul>
 <li><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.11">JVMS §2.11 명령 집합</a>.</li>
 <li><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-6.html#jvms-6.5.iadd">JVMS iadd</a>.</li>
@@ -305,4 +308,4 @@ javap -c -p Deep05
 <li><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-3.html#jvms-3.3">JVMS §3.3 산술 예제</a>.</li>
 </ul>
 <p>add를 곱셈과 뺄셈으로 바꾸고 명령 이름만 달라지는지 확인하세요. 뺄셈에서는 위에서 꺼낸 두 값의 순서가 결과에 영향을 주므로 스택 표를 다시 작성해 보세요.</p>
-</article><nav aria-label="연재 이동"><a href="/posts/jvm-study-04.html">← 스택과 스택 프레임: 메서드 호출을 한 칸씩 추적하기</a><a href="/posts/jvm-study-06.html">javap로 바이트코드 읽기: 객체·배열·호출·예외 실습 →</a></nav><footer>thisisnew · JVM 학습 연재 · 공식 사양과 구현을 구분해 읽기</footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</section></details><p class="scope">Java SE 21 · HotSpot JDK 21 기준입니다. 장애 상황과 수치는 설명을 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/jvm-study-04.html">← 04 · add가 끝나면 계산 결과는 어디로 갈까?</a><a href="/posts/jvm-study-06.html">06 · 빈 배열을 읽다 난 예외를 main이 잡는 과정 →</a></nav><footer>thisisnew · JVM 학습 연재 · 공식 사양과 구현을 구분해 읽기</footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
