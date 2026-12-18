@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="샤딩은 데이터를 쪼개지만 트래픽을 자동으로 고르게 만들지는 않는다. 주문 번호와 고객 번호를 키로 삼았을 때의 차이를 재현하고, DynamoDB 쓰기 분산이 어떤 읽기 비용을 만드는지 본다."><title>시스템 디자인 12 · 주문을 네 샤드로 나눴는데 왜 한쪽만 느릴까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 12 / 25</p><h1>주문을 네 샤드로 나눴는데 왜 한쪽만 느릴까?</h1><p class="lead">샤딩은 데이터를 쪼개지만 트래픽을 자동으로 고르게 만들지는 않는다. 주문 번호와 고객 번호를 키로 삼았을 때의 차이를 재현하고, DynamoDB 쓰기 분산이 어떤 읽기 비용을 만드는지 본다.</p></header><article>
+<section><h2>복사해 두는 것과 조각내는 건 다르다</h2><p>샤드는 전체 데이터 중 일부를 담당하는 데이터 저장 단위다. 복제는 같은 데이터를 여러 곳에 보관하는 일이다. 주문 1~100을 네 조각에 나누는 것은 샤딩이고, 각 조각을 두 군데에 보관하는 것은 복제다. 복제본을 더 둔다고 해서 쓰기 키 한 개의 직렬 처리 문제가 자동으로 풀리지 않고, 샤드를 하나 더 만든다고 장애 복사본이 생기지도 않는다.</p>
+<pre><code>주문 요청 → 키에서 목적지를 계산하는 라우터
+                    ├─ 샤드 0
+                    ├─ 샤드 1
+                    ├─ 샤드 2
+                    └─ 샤드 3
+                      (각 샤드는 별도로 복제 가능)</code></pre>
+<p>주문 번호로 나누면 주문 번호를 가진 단건 조회는 한 샤드에서 끝날 수 있다. 그런데 고객이 자신의 최근 주문 다섯 건을 요청하면 주문 번호를 모르므로 여러 샤드에 물어본 뒤 시간 순으로 합쳐야 할 수 있다. 고객 번호를 키로 삼으면 고객별 주문 내역은 편해진다. 그 대신 한 기업 고객이 전체 주문의 절반을 생성하면 그 고객의 샤드가 먼저 찬다. 데이터 건수가 같은 것과 매초 접근 횟수가 같은 것은 다르다.</p></section>
+<section><h2>키 자체가 바쁜지, 우연히 여러 키가 모였는지 먼저 구별한다</h2><p>특정 키 하나가 대부분의 쓰기를 받으면 핫 키다. 해시 방식은 여러 서로 다른 키를 넓게 흩뿌리는 데는 도움이 된다. 하지만 같은 키는 같은 결과를 내야 조회할 수 있으므로, 한 키의 부하를 그 자체로 쪼개지는 못한다. 반대로 서로 다른 키 여러 개가 우연히 한곳에 몰린 경우에는 파티션 배치를 변경해 개선할 수 있다. 같은 제품 안에서도 실제 물리 파티션의 움직임과 애플리케이션에서 보는 키는 다르다.</p><p>예를 들어 주문 번호 끝자리로 네 조각을 만드는 모형에서 400개 주문을 넣으면 각 조각에 100개씩 갈 수 있다. 그런데 고객별 라우팅으로 바꿔 400개 중 240개가 고객 42번에 속하면, 그 고객이 가는 조각에는 적어도 240개가 모인다. 샤드별 평균 100건만 보면 이 부하는 숨는다.</p></section>
+<section><h2>DynamoDB에서 날짜 키의 쓰기를 실제로 나누는 예</h2><p>가상의 주문 이벤트 테이블에서 파티션 키가 <code>2027-01-01</code> 하나라면 같은 날 쓰기가 같은 논리 키에 모인다. 시간을 하루 단위로 모아 보는 요구는 그대로 두고, 쓰는 키를 날짜와 버킷 번호의 조합으로 바꿔본다. 아래는 제품이 요구하는 키 형식이 아니라 앱이 정한 예시다.</p>
+<pre><code>PK = ORDER_DAY#2027-01-01#bucket-2
+SK = 주문시각#주문ID
+bucket = 주문의 양의 정수 ID % 4
+
+날짜와 ID를 아는 단건 조회 → 같은 규칙으로 PK 계산
+하루 전체 목록            → bucket 0~3을 Query하고 순서대로 합침</code></pre>
+<p>임의 접미사를 써도 쓰기는 흩어지지만 단건 조회 때 접미사를 다시 계산할 수 없다. 위처럼 계산되는 접미사는 원래 값을 알고 있을 때 어느 버킷을 읽을지 알 수 있다. 단건 조회의 정렬 키까지 알고 있어야 전체 기본키 조회가 가능하다. 버킷 4개는 가정이며 실제 트래픽으로 정한다. 기본키를 이렇게 바꿔도, 별도 보조 인덱스가 날짜 하나만 키로 쓰면 그 인덱스에서 다시 부하가 쏠릴 수 있다.</p>
+<p>목록을 합칠 때는 요청 네 개의 결과를 이어 붙이면 시간순 목록이 되지 않는다. 각 응답의 선두를 비교하여 가장 최근 것을 고르고, 시간이 같으면 주문 ID로 순서를 고정한다. 다음 페이지 토큰에는 버킷마다 마지막으로 소비한 위치나 미사용 결과를 처리할 상태가 필요하다. 이미 가져온 페이지의 마지막 위치만 기억하면 아직 고객에게 보여주지 않은 행을 건너뛸 수 있다.</p></section>
+<section><h2>운영 계정 없이 먼저 숫자를 세어본다</h2><ol><li>가상 주문 400개를 만들되, 주문 번호에는 연속된 수를 주고 240개는 같은 고객으로 둔다. 고객 번호 기준과 주문 번호 기준으로 버킷별 쓰기 개수의 최대값을 비교한다.</li><li>각 버킷의 최근 주문 목록 네 개를 만들고, 첫 페이지 크기 5로 병합한다. 모든 행을 한 번에 정렬한 결과와 첫 두 페이지를 대조하여 중복과 누락이 없는지 확인한다.</li><li>별도 테스트 테이블에서는 키별 트래픽 분포, 제한된 요청 수, 요청 시간, 목록 조회가 만든 추가 Query 수를 같이 기록한다. DynamoDB의 Contributor Insights나 CloudWatch는 테스트 계정에서 비용과 권한을 확인하고 사용하며, 로컬 모형이 대신 증명하지 못하는 실제 관측으로 취급한다.</li></ol><details><summary>버킷 번호를 4에서 8로 바꾸면 과거 데이터는 어디서 읽나?</summary><p>예전 ID는 이전 규칙으로 기록됐기 때문에 새 계산만 쓰면 놓칠 수 있다. 신규 데이터에만 버전이 붙은 규칙을 적용할지, 한동안 두 버전을 읽으면서 옮길지를 먼저 정한다. 이 결정에는 읽기 호환과 집계 대사가 포함된다.</p></details>
+<h2>공식 자료</h2><ul><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-sharding.html">DynamoDB: 접미사를 계산하여 쓰기 분산하기</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.Partitions.html">DynamoDB: 파티션과 데이터 분포</a></li><li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.Pagination.html">DynamoDB: Query 페이지네이션</a></li></ul></section>
+
+<p class="note">구성과 수치는 학습용 예시다. 실습 결과가 아니라 테스트 환경에서 확인할 절차와 예상 관찰값을 적었다.</p>
+</article><nav class="sd-nav" aria-label="연재 글 이동"><a rel="prev" href="/posts/system-design-study-11.html">← 11편</a> <a rel="next" href="/posts/system-design-study-13.html">13편 →</a></nav></main></body></html>

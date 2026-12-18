@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="주문 조회 요청 하나를 DNS, HTTPS, 로드밸런서, Spring, DB 순서로 따라간다. 에러가 나면 어느 단계까지 도착했는지도 확인한다."><title>시스템 디자인 02 · 브라우저에서 주문 조회를 누르면 DB까지 어떻게 갈까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 02 / 25</p><h1>브라우저에서 주문 조회를 누르면 DB까지 어떻게 갈까?</h1><p class="lead">주문 조회 요청 하나를 DNS, HTTPS, 로드밸런서, Spring, DB 순서로 따라간다. 에러가 나면 어느 단계까지 도착했는지도 확인한다.</p></header><article>
+<section><h2>주소를 찾는 일과 물건을 꺼내는 일</h2>
+<p>주문 페이지에서 조회를 누른다. 화면은 <code>https://api.example.test/orders/731</code>로 요청을 보낸다. 여기에서 도메인 이름은 접속할 곳을 식별하고, <code>/orders/731</code>은 접속한 다음에 꺼낼 정보를 정한다. DNS는 전자를 다룬다. DNS 서버가 주문 번호를 알아내거나 HTTP 경로를 보고 서버를 고르는 건 아니다.</p>
+<pre><code>브라우저 ── DNS 조회 ──→ DNS 리졸버 → 이름에 대응하는 주소
+브라우저 ── HTTPS ─────→ ALB 443
+                           └── HTTP :8080 → Spring → JDBC → MySQL
+브라우저 ←─ 주문 JSON ── ALB ←──────────── Spring ←── 주문 행</code></pre>
+<p>그림은 클라이언트 쪽 TLS를 ALB에서 끝내고, 프라이빗 네트워크의 앱에는 HTTP로 넘기는 예다. 프런트 연결에 HTTPS를 썼다고 뒤쪽 구간도 저절로 암호화되지는 않는다. 내부까지 암호화해야 하는 정책이라면 타깃 그룹과 앱도 그에 맞게 따로 구성한다. 이미 연결이 열려 있으면 브라우저는 DNS와 새 TLS 연결을 생략하고 기존 연결을 재사용할 수도 있다.</p></section>
+<section><h2>실제로 연결하기</h2><ol>
+<li><strong>이름을 연결한다.</strong> Route 53을 쓰는 별도 테스트 도메인이라면 Hosted zones에서 레코드를 만들고, A 유형의 별칭 대상을 테스트 ALB로 지정한다. 브라우저가 ALB에 접속할 정해진 IP 한 개를 수동으로 박아 두는 방식이 아니다. 예시의 <code>.test</code>는 설명용이므로 실제 테스트에서는 관리하는 별도 도메인을 쓴다.</li>
+<li><strong>HTTPS로 접근할 입구를 만든다.</strong> ALB의 443 HTTPS 리스너에 테스트 도메인에 맞는 인증서를 붙인다. 인증서가 올바른지 검사하는 단계는 앱에 HTTP 요청을 넘기기 전이다. 경로로 분기한다면 <code>/orders/*</code>를 주문 앱 타깃 그룹으로 전달하고, 매칭되지 않는 경로는 고정 404로 두는 예를 생각할 수 있다.</li>
+<li><strong>앱과 DB의 포트를 따로 연다.</strong> Spring 앱의 8080은 ALB 보안 그룹에서 접근하도록 하고, MySQL의 3306은 앱 보안 그룹에서 접근하도록 한다. 예시는 IP 타깃을 쓰는 ECS 앱이다. 앱은 주문 조회를 인증하고 조회 권한을 확인한 뒤, JDBC 커넥션 풀에서 연결을 받아 주문 번호 조건으로 조회한다. 성공 결과를 JSON으로 직렬화해 돌려준다. DB를 브라우저 쪽에 직접 노출할 이유는 없다.</li>
+<li><strong>한 건을 따라갈 표시를 남긴다.</strong> 테스트용 주문과 개인정보 없는 요청 식별자를 써서 앱 로그에 경로, 응답 코드, 처리 시간을 남긴다. ALB의 추적 헤더를 활용할 수 있지만 클라이언트가 제공한 값은 인증 근거가 아니다. 테스트 중에는 알맞은 상관 ID로 요청과 앱의 DB 구간을 연결하고, 쿠키나 결제 데이터는 그대로 기록하지 않는다.</li>
+</ol></section>
+<section><h2>안 되는 지점마다 확인하는 곳이 다르다</h2><ol>
+<li><strong>이름이 안 풀린다.</strong> 테스트 도메인에 <code>dig</code>를 실행해 응답이 나오는지 본다. 이 검사는 레코드와 DNS 경로를 대상으로 한다. 조회가 돼도 인증서나 Spring 상태는 아직 모른다.</li>
+<li><strong>이름은 풀리는데 인증서 검증이 실패한다.</strong> <code>curl -v</code>로 테스트 HTTPS 주소를 요청하고 인증서 이름을 확인한다. 정상 검증을 보려는 실험이므로 <code>-k</code>로 검증을 끄지 않는다. 아직 앱 로그가 없을 수 있다.</li>
+<li><strong>HTTP 404를 받았다.</strong> ALB가 규칙에 맞지 않아 보낸 404와 Spring에서 주문을 못 찾아 보낸 404를 구분한다. ALB의 리스너 규칙과 로그의 로드밸런서·타깃 응답 코드를 확인하고, 앱에 상관되는 요청이 남았는지 본다. 앱 로그가 비었다는 사실만으로는 로깅 누락 가능성까지 배제할 수 없다.</li>
+<li><strong>요청이 늦다.</strong> 클라이언트 시간만 보고 DB가 느리다고 결론 내리지 않는다. 앱에서 커넥션을 빌리는 시간과 SQL 실행 시간을 구분한다. 예를 들어 풀 대기 700ms와 SQL 10ms를 관찰했다면, 첫 조사는 SQL 자체보다 어떤 요청이 연결을 오래 쥐는지다.</li>
+</ol>
+<details><summary>비용 없이 먼저 해 보기</summary><p>로컬에 테스트용 Spring 앱을 띄우고 실제 존재하는 주문과 없는 주문을 각각 조회한다. 요청 식별자를 달리하고 앱 응답 코드가 요청별로 기록됐는지 본다. 이 실습은 앱 이후 흐름만 확인한다. 별칭 DNS, TLS, ALB 규칙은 별도 테스트 환경이 있어야 검증할 수 있다.</p></details></section>
+<section><h2>공식 문서</h2><ul><li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-to-elb-load-balancer.html">Route 53에서 ELB로 연결</a></li><li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/create-https-listener.html">ALB HTTPS 리스너</a></li><li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-access-logs.html">ALB 액세스 로그</a></li><li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-request-tracing.html">ALB 요청 추적</a></li></ul></section>
+
+<p class="note">구성과 수치는 학습용 예시다. 실습 결과가 아니라 테스트 환경에서 확인할 절차와 예상 관찰값을 적었다.</p>
+</article><nav class="sd-nav" aria-label="연재 글 이동"><a rel="prev" href="/posts/system-design-study-01.html">← 01편</a> <a rel="next" href="/posts/system-design-study-03.html">03편 →</a></nav></main></body></html>

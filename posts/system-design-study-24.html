@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="메트릭으로 문제가 생긴 범위를 찾고, 트레이스로 기다린 구간을 확인하고, 로그로 그 요청에서 일어난 일을 좁힌다."><title>시스템 디자인 24 · p95가 올랐는데 CPU는 그대로라면 어디서 기다리고 있을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-24.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 24 / 25</p><h1>p95가 올랐는데 CPU는 그대로라면 어디서 기다리고 있을까?</h1><p class="lead">메트릭으로 문제가 생긴 범위를 찾고, 트레이스로 기다린 구간을 확인하고, 로그로 그 요청에서 일어난 일을 좁힌다.</p></header><article>
+<section><h2>같은 700ms를 서로 다른 방식으로 본다</h2>
+<p>주문 상세 API의 p95가 180ms에서 700ms로 올랐는데 ECS 서비스 CPU는 35%로 그대로라고 가정하자. p95가 700ms라는 것은 그 시간에 측정한 요청 가운데 약 95%가 700ms 안에 끝났다는 뜻이다. CPU가 그대로라는 사실은 앱이 계산을 더 많이 하지 않았음을 시사할 수 있지만, CPU가 원인이 아니라는 결론은 아니다. 서비스 평균에 바쁜 태스크 하나가 숨을 수 있고, 큐·커넥션·외부 HTTP 응답을 기다리는 시간에는 CPU를 많이 쓰지 않을 수도 있다.</p>
+<pre><code>메트릭: 주문 상세 p95 ↑, DB 커넥션 대기 ↑ → 시간대와 경로를 고른다
+트레이스: 이 요청 730ms 중 DB 연결 획득 대기 540ms → 기다린 구간을 찾는다
+로그: 같은 trace_id로 "pool acquire timeout" → 당시 결과와 오류를 본다</code></pre>
+<p>여기서 DB 연결 획득과 SQL 실행을 따로 볼 수 있으려면 각각 측정해야 한다. JDBC 쿼리 스팬 하나가 보인다고 풀이 연결을 주기까지 걸린 시간이 자동으로 보이지는 않는다. 트레이스에 구간이 비어 있는 것이 곧 대기 시간이 없다는 뜻도 아니다.</p></section>
+<section><h2>먼저 그래프에 무엇을 올릴까?</h2>
+<p>Spring Boot에서는 Actuator의 HTTP 서버 요청 관측으로 경로 템플릿별 지연과 요청 수를 본다. <code>/orders/{id}</code>처럼 경로의 모양을 태그로 쓰고 실제 주문번호를 넣지 않는다. 상태 코드, 서비스명, 배포 버전을 기준으로 좁히고, DB 풀 및 JVM CPU는 해당 구간에서 비교한다. Spring이 설정된 외부 데이터소스 풀의 지표를 노출하는지 먼저 확인한다.</p>
+<pre><code>management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true</code></pre>
+<p>이 예는 Actuator와 Micrometer Prometheus 레지스트리가 설치된 앱을 전제로 한다. 지표 엔드포인트는 내부 수집기만 접근할 수 있게 둔다. Prometheus에서 경로 태그가 <code>uri</code>로 수집됐는지 확인한 뒤, 여러 복제본의 히스토그램 버킷을 합쳐 p95를 계산한다. 태스크마다 계산한 p95를 평균 내면 서비스 전체 p95가 아니다.</p>
+<pre><code>histogram_quantile(0.95,
+  sum by (le, uri) (rate(http_server_requests_seconds_bucket[5m]))
+)</code></pre>
+<p>집계 단위의 요청 수가 너무 작으면 p95가 몇 건에 따라 크게 움직인다. 시간 범위와 요청 수를 같이 표시하고, 타임아웃·오류·취소된 요청이 어떻게 집계되었는지도 확인한다. 요청이 끝날 때만 쌓는 지표에서는 아직 끝나지 않은 일이 빠질 수 있으므로 대기 작업의 최대 경과 시간 같은 수치를 별도로 본다.</p></section>
+<section><h2>트레이스와 로그를 같은 요청으로 연결한다</h2>
+<p>한 요청이 게이트웨이, 주문 서비스, 상품 서비스로 이어질 때, 서로 같은 요청인 줄 알려면 추적 문맥을 넘겨야 한다. HTTP에서는 W3C <code>traceparent</code>가 그 식별자를 전달하는 표준이다. 계측된 서버와 클라이언트를 사용하고, 서비스 사이에서 새로 만든 HTTP 클라이언트도 전파가 유지되는지 본다. 특정 요청의 트레이스에서 서버 스팬 밑에 DB·HTTP 호출이 얼마나 걸렸는지 비교한다. 추적 간격은 샘플링에 좌우되므로 오류나 긴 지연이 난 요청이 반드시 남는다고 기대하지 않는다.</p>
+<p>로그는 <code>trace_id</code>, 서비스, 요청이 끝난 이유, 실패한 단계처럼 검색할 값을 구조화해서 남긴다. 추적 번호는 로그나 트레이스에 두고 메트릭 레이블에는 넣지 않는다. 매 요청마다 다른 레이블을 쓰면 시계열 개수가 불어난다. 본문·인증 헤더·결제 원문은 기록하지 않고, 사용자 구분이 필요하면 승인된 정책에 맞는 최소한의 필드만 사용한다.</p></section>
+<section><h2>예상한 곳에 지연이 찍히는지 직접 본다</h2>
+<ol><li>테스트 상품 서비스에서만 응답을 400ms 늦추고, 주문 조회를 일정한 속도로 호출한다. 자동화 테스트 데이터만 쓴다.</li><li>동일한 시간 구간의 RPS, p95, 5xx, 태스크별 CPU를 비교한다. 400ms를 더한다고 p95가 정확히 그만큼 바뀐다고 가정하지 않는다.</li><li>샘플링을 높인 테스트 환경에서 느린 요청의 트레이스를 골라 상품 HTTP 스팬이 늘었는지 확인한다. 같은 추적 ID로 두 서비스의 로그가 연결되는지 본다.</li><li>상품 서비스 지연을 지운 뒤 테스트 DB 풀 한도를 의도적으로 작게 두고 반복한다. 증상은 비슷해도 이번에는 풀에서 기다리는 지표가 늘어야 한다. JDBC 스팬만 보고 두 사례를 구분하기 어렵다면 연결 획득 관측을 추가한다.</li></ol></section>
+<section><h2>공식 문서</h2><ul><li><a href="https://opentelemetry.io/docs/concepts/signals/">OpenTelemetry의 관측 신호</a></li><li><a href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a></li><li><a href="https://docs.spring.io/spring-boot/reference/actuator/metrics.html">Spring Boot Actuator Metrics</a></li><li><a href="https://prometheus.io/docs/practices/histograms/">Prometheus Histogram과 Quantile</a></li></ul></section>
+
+<p class="note">구성과 수치는 학습용 예시다. 실습 결과가 아니라 테스트 환경에서 확인할 절차와 예상 관찰값을 적었다.</p>
+</article><nav class="sd-nav" aria-label="연재 글 이동"><a rel="prev" href="/posts/system-design-study-23.html">← 23편</a> <a rel="next" href="/posts/system-design-study-25.html">25편 →</a></nav></main></body></html>
