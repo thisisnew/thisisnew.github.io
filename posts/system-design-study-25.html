@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="고가용성은 장애 중에도 서비스를 이어가는 설계이고, 재해 복구는 서비스와 데이터를 다시 쓸 수 있는 상태로 돌리는 계획이다."><title>시스템 디자인 25 · 서버가 살아난 것과 주문 데이터가 돌아온 것은 왜 다를까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-25.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 25 / 25</p><h1>서버가 살아난 것과 주문 데이터가 돌아온 것은 왜 다를까?</h1><p class="lead">고가용성은 장애 중에도 서비스를 이어가는 설계이고, 재해 복구는 서비스와 데이터를 다시 쓸 수 있는 상태로 돌리는 계획이다.</p></header><article>
+<section><h2>장애 두 가지를 따로 그려 본다</h2>
+<p>첫 상황은 AZ A가 멈추는 일이다. AZ B의 앱과 DB가 남아 요청을 이어받게 설계할 수 있다. 두 번째는 운영 SQL이 오전 10시 5분에 주문 상태를 잘못 바꾼 일이다. 수정된 값은 정상 쓰기로 보이므로 복제본에도 반영될 수 있다. 이 경우 멀티 AZ가 잘 동작할수록 같은 잘못된 값이 두 곳에 존재한다. 서버 장애에 대비한 복제와 과거 시점을 보존하는 백업은 서로 다른 일을 한다.</p>
+<pre><code>고가용성:  ALB → 앱 AZ A + 앱 AZ B → DB 쓰기 노드 / 대기 노드
+재해 복구: 자동 백업 + 로그 → 손상 전 시점을 새 DB에 복원 → 검증 → 앱 연결 전환</code></pre>
+<p>리전 전체를 잃는 상황이라면 같은 리전 안의 두 AZ만으로는 복구되지 않는다. 요구사항에 따라 다른 리전에 복구에 필요한 백업, 앱 이미지, 구성과 접근 수단을 둘지 결정한다. RDS 설정만 복사하고 앱 이미지나 시크릿에 접근하지 못하면 DB를 복원해도 주문은 받을 수 없다.</p></section>
+<section><h2>RTO와 RPO를 주문 책임자와 먼저 정한다</h2>
+<p>RTO는 장애 뒤 업무를 다시 할 수 있을 때까지의 목표 시간이다. API가 200을 반환하지만 주문 확정이 안 된다면 복구가 끝난 것이 아니다. RPO는 장애가 났을 때 과거의 어느 지점까지 돌아가는 것을 감수할지의 목표다. 오전 10시 5분 사고에 오전 10시 2분 데이터로 돌아왔다면 복구 지점은 사고보다 3분 전이다. 이것이 모든 주문 3분어치를 영구 분실했다는 뜻은 아니다. 결제사 기록이나 이벤트 로그로 다시 맞출 수 있지만, 이를 확인하기 전에는 데이터 복구를 완료했다고 볼 수 없다.</p>
+<p>예를 들어 목표를 RTO 30분, RPO 5분으로 잡으면 백업이 자주 생성된다는 사실만으로 충분하지 않다. 감지 4분, 복구 선언 6분, DB 복원과 검증 15분, 앱 전환과 업무 검증 8분이면 총 33분이라 목표를 넘는다. 업무 중요도에 따라 이 시간을 줄일지, 데이터 규모가 작은 기능만 먼저 열지, 별도의 대기 구성을 둘지 고른다. 숫자는 모두 가정이다.</p></section>
+<section><h2>AWS에서 어디를 구성하고 무엇을 확인할까?</h2>
+<ol><li><strong>AZ 장애:</strong> 앱은 ECS를 두 AZ에 나누고, 남은 한쪽도 필요한 요청량을 처리하도록 준비한다. RDS for MySQL의 Multi-AZ DB 인스턴스 배포는 장애 조치를 위한 대기 복제본을 둔다. 이 형태의 대기 노드는 읽기 확장용 복제본이 아니다. 다른 RDS 배포 유형과 구분한다.</li><li><strong>애플리케이션 연결:</strong> 앱은 DB의 DNS 엔드포인트를 사용한다. 장애 조치 뒤 기존 TCP 연결은 끊길 수 있다. JVM이나 클라이언트의 DNS 캐시, DB 풀의 끊어진 연결 폐기와 새 연결 동작을 확인한다. 중간에 끊긴 쓰기 요청은 이미 커밋됐을 수 있으므로 멱등키나 업무 키를 통해 최종 상태를 확인한다.</li><li><strong>데이터 손상:</strong> 자동 백업 보존 기간을 정하고 RDS 콘솔에서 <strong>Latest restorable time</strong>을 확인한다. 원하는 복구 시점을 지정하는 PITR은 기존 인스턴스를 되감지 않고 새 인스턴스를 만든다. 새 인스턴스의 네트워크·권한·연결 주소를 확인하고 검증용 앱만 붙인다.</li><li><strong>복구 지점 선택:</strong> 손상된 쓰기의 시각을 감사 로그 등과 대조하고 그 이전의 지점을 택한다. 시간대를 통일한다. 복원한 DB에서 문제의 변경이 없는지, 사고 이후 정상 주문은 어떤 근거로 맞출지 확인한 다음 전환한다. 옛 DB와 새 DB에 동시에 쓰지 않도록 전환 순서도 기록한다.</li></ol></section>
+<section><h2>복구 훈련은 어떻게 끝났다고 판단할까?</h2>
+<p>분리된 스테이징에 테스트 주문과 분 단위의 기준 행을 넣는다. 사전에 정한 절차로 비운영 Multi-AZ 인스턴스의 장애 조치를 시험한다. 앱이 새 연결을 열고 주문 조회와 중복 없는 쓰기를 수행하기까지 시간을 잰다. 인스턴스 장애 조치 하나를 성공했다고 실제 AZ 전체의 네트워크 장애를 시험한 것은 아니다.</p>
+<p>별개의 시험에서 새 테스트 DB로 손상 전 시점의 복원을 요청한다. 복원이 실제로 끝날 때까지 걸린 시간, 발견된 최신 기준 행, 주문·결제 테스트 데이터가 일치하는지 남긴다. 결과는 “DB가 떠 있음”이 아니라 “복구 후 주문 생성과 확인이 됐고, 사고 전 복구 지점과의 간격이 목표 이내였음”처럼 적는다. 새 DB와 백업의 비용과 폐기 절차도 사전에 정한다.</p>
+<details><summary>복제와 백업 중 어떤 것을 먼저 할까?</summary><p>서로 대체할 수 없다. 데이터 손실·오삭제를 먼저 막아야 한다면 복원 가능한 백업과 훈련 없이는 복제만 늘려도 부족하다. 일시 중단 비용이 크다면 복원 훈련에 더해 장애 조치 경로가 필요하다.</p></details></section>
+<section><h2>공식 문서</h2><ul><li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html">RDS Multi-AZ DB 인스턴스의 장애 조치</a></li><li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html">RDS 특정 시점으로 복원</a></li><li><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html">AWS Well-Architected 재해 복구 계획</a></li></ul></section>
+
+<p class="note">구성과 수치는 학습용 예시다. 실습 결과가 아니라 테스트 환경에서 확인할 절차와 예상 관찰값을 적었다.</p>
+</article><nav class="sd-nav" aria-label="연재 글 이동"><a rel="prev" href="/posts/system-design-study-24.html">← 24편</a> <a href="/posts/system-design-study-00.html">전체 연재 →</a></nav></main></body></html>

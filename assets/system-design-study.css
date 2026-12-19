@@ -1,0 +1,8 @@
+[data-category="system-design"],[data-filter="system-design"],[data-category-link="system-design"],body[data-series="system-design"]{--series-ink:#485c22;--series-tint:#edf3dc;--series-edge:#9cab70}
+body[data-series="system-design"] article section{margin-bottom:2rem}
+body[data-series="system-design"] article pre{max-width:100%;overflow-x:auto;white-space:pre}
+body[data-series="system-design"] article pre code{white-space:inherit}
+body[data-series="system-design"] article .table-scroll{max-width:100%;overflow:auto}
+body[data-series="system-design"] .note{border-left:4px solid var(--series-edge);background:var(--series-tint)}
+body[data-series="system-design"] .sd-nav{display:flex;gap:1rem;flex-wrap:wrap;justify-content:space-between;padding:1.5rem 0}
+@media(max-width:600px){body[data-series="system-design"] main{width:calc(100% - 20px);margin:14px auto 36px!important;padding:20px 14px 44px!important}body[data-series="system-design"] article pre{padding:12px!important}}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="요청을 여러 서버에 나누는 것, 서버 수를 늘리는 것, 한 구역이 멈춰도 서비스를 이어가는 것은 서로 다른 일이다. AWS ALB와 ECS로 각각 어떻게 하는지 본다."><title>시스템 디자인 01 · 트래픽이 늘면 로드밸런서를 어디에 놓고, 서버를 몇 대로 늘릴까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 01 / 25</p><h1>트래픽이 늘면 로드밸런서를 어디에 놓고, 서버를 몇 대로 늘릴까?</h1><p class="lead">요청을 여러 서버에 나누는 것, 서버 수를 늘리는 것, 한 구역이 멈춰도 서비스를 이어가는 것은 서로 다른 일이다. AWS ALB와 ECS로 각각 어떻게 하는지 본다.</p></header><article>
+
+<section><h2>CPU가 90%라는 말부터 풀어보자</h2>
+<p>Spring 주문 조회 API를 태스크 한 개로 운영한다고 가정하자. 평소에는 초당 80건, 행사 시작 후에는 초당 240건이 들어온다. CPU가 90%까지 오르고 p95 응답 시간이 180ms에서 900ms로 늘었다. 이 숫자는 설명을 위한 가정이다.</p>
+<p>먼저 같은 시간대에 <strong>요청 수, 애플리케이션 CPU, 응답 시간, 오류율, DB 커넥션 대기</strong>를 겹쳐 본다. CPU가 차고 DB 대기는 거의 그대로라면 앱을 여러 개 띄우는 실험부터 할 만하다. 반대로 CPU가 낮은데 DB 커넥션을 기다리는 시간이 길다면, 앱을 늘릴수록 DB로 향하는 동시 요청만 늘 수 있다. 부하가 들어온 위치와 실제로 막힌 위치는 같지 않다.</p></section>
+<section><h2>ALB는 요청을 나누고, ECS는 응답할 앱을 늘린다</h2>
+<pre><code>브라우저 → 서비스 도메인 → ALB 하나 (HTTPS :443)
+                             노드 A (AZ A), 노드 B (AZ B)
+                                         ↓
+                                  타깃 그룹 하나
+                               ┌─────────┴─────────┐
+                         Spring 태스크 A      Spring 태스크 B
+                           AZ A, :8080         AZ B, :8080
+                               └─────────┬─────────┘
+                                         DB</code></pre>
+<p>AZ는 같은 리전 안에서 장애를 서로 덜 공유하도록 분리된 구역이다. 그림의 ALB는 AZ마다 따로 만드는 두 개의 서비스가 아니다. <strong>ALB 하나에 서로 다른 AZ의 서브넷을 연결</strong>한다. AWS에서 일반 AZ를 쓰는 ALB는 최소 두 AZ의 서브넷이 필요하다. 하지만 ALB에 두 AZ를 연결했다고 앱까지 두 AZ에 생기는 건 아니다. ECS 쪽에도 두 AZ의 서브넷과 태스크 배치를 따로 설정해야 한다. 이 예에서는 기본 교차 영역 설정을 쓴다. ALB의 A 구역 노드도 B 구역의 정상 태스크에 요청을 보낼 수 있다. 타깃 그룹에서 이 동작을 끄면 같은 구역의 타깃으로만 전달한다.</p>
+<h3>테스트 환경에서 이렇게 구성한다</h3>
+<ol>
+<li><strong>ALB를 먼저 만든다.</strong> 인터넷에서 들어오는 예라면 두 AZ의 퍼블릭 서브넷에 인터넷 연결형 ALB를 구성한다. HTTPS 443 리스너에 도메인의 인증서를 붙이고, 요청을 타깃 그룹으로 전달한다. 타깃 그룹은 ALB가 요청을 넘길 대상 목록이다.</li>
+<li><strong>Spring 앱을 ECS에 붙인다.</strong> Fargate 또는 다른 <code>awsvpc</code> 모드라면 타깃 종류는 <code>ip</code>, 포트는 예시 앱의 <code>8080</code>이다. 두 AZ의 프라이빗 서브넷을 ECS 서비스에 지정하고, 시작 태스크 수를 2로 둔다. 실제로 각 AZ에 정상 태스크가 올라왔는지 확인한다. 이 예에서는 태스크 보안 그룹이 ALB 보안 그룹에서 들어오는 8080만 허용한다. 프라이빗 태스크의 이미지 다운로드와 로그 전송에 필요한 경로도 별도로 준비한다.</li>
+<li><strong>요청을 받을 준비가 된 태스크만 고른다.</strong> 타깃 그룹의 헬스 체크에는 예를 들어 <code>/ready</code>를 지정한다. 샘플 앱에 이 경로를 직접 만들고, 시작을 마쳐 요청을 받을 수 있을 때 200이 나오도록 한다. 부팅 중인 앱을 바로 받게 하지 말고, 공유 DB의 일시 오류가 모든 태스크를 한꺼번에 비정상으로 만들지도 확인한다. 등록된 타깃이 전부 비정상이면 ALB가 여전히 이들에게 전달하는 경우가 있으므로, 헬스 체크가 모든 오류 요청을 막는다고 생각하면 안 된다.</li>
+<li><strong>정상 타깃을 확인하고 도메인을 연결한다.</strong> HTTPS로 조회 API를 호출한 뒤 요청 ID를 앱 로그에서 찾는다. 앱을 하나 더 띄워도 결과가 바뀌지 않게 로그인 상태나 주문 데이터를 태스크 로컬 메모리에만 두지 않는다.</li>
+</ol></section>
+<section><h2>태스크는 몇 개로 늘릴까?</h2>
+<p>테스트에서 태스크 하나가 <strong>동일한 요청 구성으로 초당 100건까지</strong> 목표 p95와 오류율을 만족했다고 가정하자. 피크가 초당 240건이면 240 ÷ 100을 올림해 <strong>정상 상태에서는 최소 3개</strong>가 출발점이다. 선형으로 늘어난다는 보장은 없으니 전체 경로로 다시 부하를 걸어 확인한다.</p>
+<p>같은 트래픽을 <strong>AZ 하나가 빠진 상태에서도 바로 받으려면</strong> 계산이 달라진다. 두 AZ에 2개씩 두면 하나가 빠졌을 때 남은 2개는 가정상 초당 200건을 감당한다. 피크 초당 240건을 버텨야 한다면, 이 가정에서는 <strong>AZ당 3개</strong>가 출발점이다. 앱 숫자뿐 아니라 DB와 외부 의존성이 같은 조건을 버티는지도 별도로 본다.</p>
+<p>자동 확장은 초당 요청이 갑자기 뛴 순간 새 태스크를 바로 준비시키지 못한다. 앱 시작과 타깃 등록에 시간이 든다. 알려진 행사라면 미리 확장하고, 평소에는 ECS 서비스의 평균 CPU나 <code>ALBRequestCountPerTarget</code>에 대해 목표 추적을 검토한다. 후자는 <strong>타깃당 1분 동안의 요청 수</strong>를 기준으로 생각한다. 위 모의 측정에서 초당 80건을 여유 있는 목표로 택했다면 80 × 60 = 분당 4,800건이 후보일 뿐, 그대로 운영에 복사할 권장값은 아니다.</p>
+</section>
+<section><h2>확장이 먹혔는지 이렇게 확인한다</h2>
+<details><summary>직접 확인: ECS에 6개가 뜨면 정말 3개씩 배치됐을까?</summary><p>ECS 콘솔에서 서비스의 <strong>Tasks</strong> 목록을 열고, 배포가 안정된 뒤 각 태스크의 실제 AZ와 사설 IPv4 주소를 기록한다. EC2 콘솔의 <strong>Target Groups → Targets</strong>에서 같은 IP와 앱 포트(예: 8080)가 등록돼 있고 상태가 <code>healthy</code>인지 대조한다. ECS의 <code>RUNNING</code>이나 원하는 개수(Desired count)만 보지 말고, 정상 타깃을 AZ별로 센다.</p><ul><li><strong>3개 + 3개:</strong> 어느 쪽이 빠져도 남은 쪽의 계산상 용량은 초당 300건이다.</li><li><strong>4개 + 2개:</strong> 네 개 있는 쪽이 빠지면 두 개만 남아, 계산상 초당 200건으로 피크 240건을 받지 못한다.</li></ul><p>타깃을 세는 건 배치 점검이다. 실제 피크에서 p95와 오류율이 목표 안에 있는지는 테스트 환경에서 별도로 확인한다.</p></details>
+<ol>
+<li><strong>부하 증가만 테스트:</strong> 기준 부하에서 피크까지 단계적으로 올린다. 요청 수, 애플리케이션 p95, ALB·타깃의 5xx, 정상 타깃 수와 DB 대기를 기록한다. 새 태스크가 준비되기 전후로 p95가 어떻게 바뀌는지 비교한다.</li>
+<li><strong>태스크 손실만 테스트:</strong> 운영이 아닌 테스트 환경에서 태스크 하나를 중지한다. 정상 타깃 수가 줄었다가 ECS가 보충하는 동안 오류율과 응답 시간이 허용 범위에 있는지 본다. 이 검증으로 AZ 전체의 장애를 검증했다고 쓰면 안 된다.</li>
+<li><strong>한 AZ 용량만 남겼을 때 테스트:</strong> 별도 테스트 구성에서 한 AZ 분량만 요청을 받도록 제한해 같은 피크 부하를 보낸다. 이건 남은 앱 용량을 확인하는 테스트다. 실제 AZ 장애의 네트워크 동작이나 DB 복구까지 보장하지는 않는다.</li>
+</ol>
+<details><summary>생각해 보기: 태스크를 두 배 늘렸는데 p95가 그대로라면?</summary><p>타깃별 요청 수가 줄었는지, 새 태스크가 정상으로 등록됐는지 먼저 확인한다. 두 조건이 맞는데도 p95가 그대로면 트레이스에서 DB 커넥션 대기·SQL·외부 API 시간을 나눠 본다. 앱 용량이 아니라 공유 의존성이 한계일 수 있다.</p></details>
+<p class="note">여기서 사용한 트래픽·용량은 가상 수치다. AWS 실계정에 적용하거나 부하·장애 테스트를 실행한 결과가 아니다.</p></section>
+<section><h2>공식 문서</h2><ul>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html">ALB: 활성화할 AZ와 서브넷</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html#modify-target-group-cross-zone">ALB: 타깃 그룹의 교차 영역 설정</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/alb.html">ECS: ALB와 IP 타깃 그룹 연결</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-rebalancing.html">ECS: 가용 영역 사이 태스크 배치</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html">ALB: 헬스 체크와 전부 실패했을 때의 동작</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/application/userguide/target-tracking-scaling-policy-overview.html">Application Auto Scaling: 목표 추적의 요청 수 단위</a></li></ul>
+<p><a href="/posts/aws-study-02.html">관련 배경: AWS 연재의 가용 영역 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a></p></section>
+
+</article><nav class="sd-nav" aria-label="연재 글 이동"><a href="/posts/system-design-study-00.html">← 학습 지도</a> <a rel="next" href="/posts/system-design-study-02.html">02편 →</a></nav></main></body></html>

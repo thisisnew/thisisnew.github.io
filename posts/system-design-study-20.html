@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Cache-aside에서 읽기, DB 커밋, 캐시 삭제가 어떤 순서로 엇갈리는지 보고, TTL과 무효화가 각각 막는 문제를 구분한다."><title>시스템 디자인 20 · DB에서 가격을 바꿨는데 캐시는 왜 옛 가격을 줄까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-20.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 20 / 25</p><h1>DB에서 가격을 바꿨는데 캐시는 왜 옛 가격을 줄까?</h1><p class="lead">Cache-aside에서 읽기, DB 커밋, 캐시 삭제가 어떤 순서로 엇갈리는지 보고, TTL과 무효화가 각각 막는 문제를 구분한다.</p></header><article>
+<section><h2>책상 서랍과 원본 장부</h2>
+<p>상품 상세 요청이 올 때마다 DB에 가서 가격을 읽는다고 하자. 같은 상품의 요청이 많다면 자주 보는 정보를 Redis에 잠깐 보관해 DB까지 가지 않아도 된다. 이때 DB가 원본이고 Redis는 복사본이다. 캐시를 통째로 비워도 상품 정보가 사라지지는 않아야 한다. 반대로 Redis에만 있던 값을 정산 원본으로 삼고 있다면 이 글의 캐시와는 다른 문제다.</p>
+<pre><code>GET /products/731
+  → Redis GET product:731
+     ├─ 값 있음: 복사본 반환
+     └─ 값 없음: DB 조회 → Redis SET ... EX 60 → 반환
+
+가격 갱신
+  → DB에서 3000 → 3500 커밋
+  → Redis DEL product:731
+  → 다음 읽기가 DB에서 다시 가져옴</code></pre>
+<p>앱이 필요할 때만 원본을 읽고 캐시를 채우므로 Cache-aside라고 한다. 조회 API와 캐시 정책은 앱이 관리한다. 위 60초는 예시다. 사용자에게 60초까지만 오래된 값을 보여준다는 업무 약속은 아직 할 수 없다. 예를 들어 느린 읽기 복제본에서 계속 옛 값을 읽거나, 오래 걸린 읽기가 훨씬 뒤에 캐시를 다시 채울 수 있기 때문이다.</p></section>
+<section><h2>변경할 때는 DB부터 커밋하고 캐시를 지운다</h2>
+<p>캐시를 먼저 지우고 DB를 나중에 커밋하면 그 사이에 조회한 사람이 아직 3,000원인 DB를 보고 그 값을 Redis에 다시 올린다. 앞 순서 대신 DB를 먼저 갱신한 뒤 지우면 이 빈틈을 줄일 수 있다. DB를 실패한 상태로 롤백했다면 정상적인 DB 변경이 없으므로 캐시 갱신도 발행할 이유가 없다.</p>
+<p>그렇다고 두 동작이 하나가 되지는 않는다. DB 커밋은 됐는데 <code>DEL</code>이 타임아웃되거나 앱이 죽을 수 있다. 커밋 이후 Redis를 지우는 코드는 덜 복잡하지만, 실패할 때 아무 기록도 남기지 않으면 무엇을 다시 지울지 알 수 없다. 갱신의 유실이 중요한 캐시는 DB 변경과 무효화할 키를 같은 트랜잭션에 적고 작업자가 <code>DEL</code>을 다시 보내는 방법을 고려한다. 다만 발행 지연만큼은 여전히 오래된 값을 볼 수 있다.</p>
+<h3>순서를 지켜도 늦은 읽기는 남는다</h3>
+<ol><li>읽기 A가 캐시 미스를 확인하고 DB에서 가격 3,000원을 가져온다.</li><li>쓰기 B가 가격을 3,500원으로 커밋하고 Redis 키를 지운다.</li><li>멈춰 있던 읽기 A가 이어서 Redis에 3,000원을 채운다.</li><li>그 다음 조회들은 만료되거나 다시 무효화될 때까지 3,000원을 읽는다.</li></ol>
+<p>여기서 단순한 <code>SET ... NX EX 60</code>만으로는 부족하다. <code>NX</code>는 지금 키가 비어 있는지만 보는데 B가 방금 지웠으므로 A가 다시 채우는 데 성공할 수 있다. 짧은 TTL은 이 복사본이 살아 있는 구간을 줄일 수 있지만, 그 값을 올리는 일을 막는 규칙은 아니다.</p></section>
+<section><h2>가격과 설명에 같은 일관성을 요구할 필요는 없다</h2>
+<ul><li><strong>상품 설명처럼 조금 늦어도 되는 읽기:</strong> 커밋 후 삭제와 TTL을 함께 둔다. Redis가 잠깐 멈췄을 때 제한된 수만 DB로 보내도록 정한다. 모든 캐시 오류를 DB 조회로 넘기면 Redis 장애가 DB 과부하로 이어질 수 있다.</li>
+<li><strong>결제 금액처럼 정확해야 하는 판단:</strong> 최종 승인 단계에서 원본 가격이나 합의된 견적을 다시 검증한다. 캐시에서 읽은 화면 표시 가격을 그대로 믿고 결제하지 않는다. 가격이 바뀌었을 때 사용자가 다시 동의해야 하는지도 업무 정책으로 둔다.</li>
+<li><strong>늦은 값 덮어쓰기를 막아야 하는 경우:</strong> 원본 행에 증가하는 버전을 두고, Redis에서 허용되는 최소 버전과 저장하려는 버전을 원자적으로 비교하는 설계를 고려한다. 키를 삭제할 때 버전 정보까지 없애면 오래된 읽기를 거절할 기준이 사라진다. 다중 키를 Redis Cluster의 스크립트로 함께 처리한다면 같은 슬롯에 배치하는 조건도 확인한다. DB 커밋부터 버전 표식 갱신까지의 틈까지 없애는 건 아니므로 즉시 최신이어야 하는 읽기는 여전히 원본 쪽에서 처리한다.</li></ul>
+<p>처음 설계에서는 사용자에게 허용할 최대 지연부터 정하고 실제 읽기 경로를 나눈다. 캐시 적중률만 최대화하면 틀린 값을 빠르게 주는 구성도 좋아 보일 수 있다. 업데이트 후 가격이 예전 값으로 보인 시간, 캐시 장애 때 DB로 몰린 요청 수, TTL 만료 전후의 p95도 함께 본다.</p></section>
+<section><h2>테스트에서는 느린 읽기를 의도적으로 기다리게 한다</h2>
+<details><summary>직접 확인: 테스트 코드에서 캐시가 다시 오염되는 순서 만들기</summary><p>테스트 DB와 Redis에 예제 상품을 만든다. <code>CountDownLatch</code> 두 개를 써서 A가 DB에서 옛 값을 읽은 것을 먼저 알리고, Redis에 올리기 전까지 대기시킨다. B가 새 값을 커밋하고 키를 삭제한 것을 확인한 뒤에만 A를 풀어준다. A의 저장 직후 DB 가격, Redis 가격과 남은 TTL을 각각 기록하면 순서를 재현할 수 있다. 단순히 스레드를 잠깐 재우는 테스트는 느린 실행 환경에서 사건 순서가 바뀔 수 있으므로 정해진 지점에서 동기화한다.</p><p>원본 사용자 가격을 써야 하는 결제 경로는 이때도 3,500원을 읽거나 저장된 견적 규칙에 따라 거래를 처리해야 한다. TTL 정책을 적용했다면 만료 뒤 미스가 새 값을 읽는지도 본다. 테스트가 읽기 복제본에 붙어 있다면 결과를 원본 직독 사례와 혼동하지 않는다. 이 실습은 가정한 결과이며 실제 Redis 서버에서 실행했다는 뜻이 아니다.</p></details>
+<ul><li><a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside">Microsoft: Cache-Aside 패턴과 무효화 순서</a></li><li><a href="https://redis.io/docs/latest/commands/set/">Redis: SET의 EX와 NX 옵션</a></li></ul></section>
+
+<p class="note">구성과 수치는 학습용 예시다. 실습 결과가 아니라 테스트 환경에서 확인할 절차와 예상 관찰값을 적었다.</p>
+</article><nav class="sd-nav" aria-label="연재 글 이동"><a rel="prev" href="/posts/system-design-study-19.html">← 19편</a> <a rel="next" href="/posts/system-design-study-21.html">21편 →</a></nav></main></body></html>

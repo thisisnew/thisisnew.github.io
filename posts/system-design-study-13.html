@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="로그 사본을 전달하는 일과 클러스터가 같은 순서로 작업을 확정하는 일은 다르다. Raft가 해결하는 문제를 그리고, etcd에서 리더 한 대를 잃을 때와 다수를 잃을 때를 비교한다."><title>시스템 디자인 13 · 로그를 두 서버에 복사한 것과 확정한 것은 어떻게 다를까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 13 / 25</p><h1>로그를 두 서버에 복사한 것과 확정한 것은 어떻게 다를까?</h1><p class="lead">로그 사본을 전달하는 일과 클러스터가 같은 순서로 작업을 확정하는 일은 다르다. Raft가 해결하는 문제를 그리고, etcd에서 리더 한 대를 잃을 때와 다수를 잃을 때를 비교한다.</p></header><article>
+<section><h2>복제는 사본을 만들고, 합의는 확정할 기록을 고른다</h2><p>설정 저장소에 배송 접수 기능을 켜는 변경이 들어왔다. 리더 A는 41번째 자리에 이 변경을 기록하고, B와 C에도 보내려 한다. A의 파일에는 이미 변경이 있다. 하지만 그곳에만 적힌 순간 A가 멈췄다면, 새 리더가 그 기록을 전혀 모를 수 있다. 단순히 A에 복사본 하나가 있다는 사실은 클러스터가 변경을 확정했다는 뜻이 아니다.</p>
+<pre><code>기존 확정 위치: 40
+A: [40][41: 배송 접수 켜기]   ← 리더가 기록
+B: [40][41: 배송 접수 켜기]   ← 이 응답을 A가 받음
+C: [40]                     ← 아직 도착하지 않음
+현재 임기의 이 로그는 과반에 저장된 것을 확인한 뒤 확정 가능</code></pre>
+<p>합의의 목표는 어느 서버가 잠시 뒤 살아나거나 리더가 바뀌더라도 이미 확정한 순서를 뒤집지 않는 것이다. 세 서버에서 과반은 둘이다. 어떤 두 다수를 고르더라도 겹치는 서버 하나가 있다. 그렇다고 ‘복제본 둘이면 된다’라는 계산만으로 안전해지는 것은 아니다. 선거에서 오래된 로그의 후보를 제한하고, 리더가 어떤 항목을 확정할 수 있는지 정하는 절차가 함께 있어야 한다.</p></section>
+<section><h2>Raft의 임기, 확정, 적용은 서로 다른 단계다</h2><p>임기는 선거와 리더를 구분하는 증가 번호다. 투표할 때 후보의 마지막 로그 임기와 위치를 비교한다. 리더는 로그를 순서대로 전송하고 자신이 확인한 커밋 위치를 알린다. 서버는 커밋한 항목을 그 순서대로 상태에 반영한다. 로그를 로컬에 기록한 시점, 리더가 커밋으로 판단한 시점, 느린 팔로워가 내용을 적용한 시점이 다를 수 있다.</p><p>앞 그림은 리더가 <strong>현재 임기</strong>에 추가한 항목이다. Raft는 이전 임기의 항목만 과반에 있다는 이유로 새 리더가 그것을 곧장 확정하지 않는다. 현재 임기 항목의 확정이 앞선 항목을 함께 확정하는 경로를 쓴다. 구체적인 이유는 원 논문의 이전 임기 로그 사례에 나온다. 애플리케이션에서는 디스크 파일이나 노드마다 보이는 로그만 보고 쓰기 성공 시점을 재정의하지 않고, 데이터 저장소가 내놓는 응답과 공식 보장을 따른다.</p></section>
+<section><h2>etcd를 띄운 뒤 무엇을 확인할까?</h2><p>이미 마련된 3멤버 <strong>폐기용</strong> etcd 테스트 환경을 가정한다. 가짜 키 <code>/lab/dispatch</code>만 이용한다. 세 노드에 모두 연결 가능한 곳에서 접속 주소를 지정하고, 인증이 켜져 있다면 환경에 맞는 CA와 클라이언트 인증 옵션을 쓴다. 아래의 이름은 샘플 컨테이너 주소라 자신의 테스트 환경으로 대체한다.</p>
+<pre><code>EPS='http://etcd1:2379,http://etcd2:2379,http://etcd3:2379'
+etcdctl --endpoints="$EPS" endpoint status -w table
+etcdctl --endpoints="$EPS" put /lab/dispatch enabled
+etcdctl --endpoints="$EPS" get /lab/dispatch
+etcdctl --endpoints="$EPS" endpoint health</code></pre>
+<p>표의 <code>IS LEADER</code>로 리더를 찾고 Raft 임기와 적용 인덱스를 기록한다. 등락을 보되 애플리케이션이 직접 로그 인덱스를 다루라는 뜻은 아니다. 정상 시 기본 읽기와 쓰기가 성공하는지 먼저 기록하고, 아래 장애 실험은 실서비스나 팀 공유 클러스터가 아닌 이 폐기용 환경에서만 진행한다.</p>
+<ol><li><strong>리더 한 대만 중지:</strong> 살아 있는 두 주소를 <code>--endpoints</code>로 넘긴다. 재선거 동안 요청이 지연되거나 실패할 수 있지만, 통신 가능한 다수가 남아 있으면 새 리더 선출 뒤 읽기·쓰기를 할 수 있다. 이전에 성공 응답을 받은 가짜 키를 다시 읽어 확인한다.</li><li><strong>두 대 중지:</strong> 멤버 3개 구성에서 하나만 남으면 쓰기를 확정할 수 없다. 남은 노드가 접속을 받거나 일부 상태를 표시한다는 이유로 클러스터가 정상이라 판단하지 않는다. 오류 또는 타임아웃과 응답 시간을 적는다.</li><li><strong>복구:</strong> 원래 멤버를 복구하고 과반·리더가 돌아왔는지, 이전 성공 값이 남았는지 확인한다. 타임아웃이 난 쓰기는 실패 확정이 아니라 결과 미확인으로 구분한다. 복구 후 키와 버전을 재조회해 확인한다.</li></ol></section>
+<section><h2>어디에 쓸지 결정하는 기준</h2><p>리더가 하나여야 하고 확정한 설정을 여러 조정자가 같은 순서로 봐야 하는 경우에는 합의 기반 저장소가 적합하다. 그러나 상품 설명 검색처럼 복제본이 잠시 뒤처져도 되고 쓰기가 많은 데이터 경로에 그대로 올릴 이유는 없다. 다수 응답과 리더 경로는 비용이 들고, 멤버를 한 리전에 두더라도 공통 인프라 의존성을 잊으면 장애가 함께 난다.</p>
+<details><summary>팔로워 한 대에서 값을 바로 읽으면 확정됐다는 뜻일까?</summary><p>팔로워가 가진 상태는 늦을 수 있다. etcd의 기본 선형화 읽기와 로컬 상태를 반환할 수 있는 serializable 읽기는 최신성 조건이 다르다. 읽기를 빠르게 하는 설정을 선택했다면 해당 응답이 재고 확인에 맞는지, 상태 전시만 하는 화면에 맞는지 구별한다.</p></details>
+<h2>공식 자료</h2><ul><li><a href="https://raft.github.io/raft.pdf">Raft 원 논문: 리더 선출과 로그 커밋</a></li><li><a href="https://etcd.io/docs/v3.6/op-guide/failures/">etcd: 장애별 동작</a></li><li><a href="https://etcd.io/docs/v3.6/tutorials/how-to-check-cluster-status/">etcd: endpoint status와 health</a></li><li><a href="https://etcd.io/docs/v3.6/learning/api_guarantees/">etcd: API 보장</a></li></ul></section>
+
+<p class="note">구성과 수치는 학습용 예시다. 실습 결과가 아니라 테스트 환경에서 확인할 절차와 예상 관찰값을 적었다.</p>
+</article><nav class="sd-nav" aria-label="연재 글 이동"><a rel="prev" href="/posts/system-design-study-12.html">← 12편</a> <a rel="next" href="/posts/system-design-study-14.html">14편 →</a></nav></main></body></html>

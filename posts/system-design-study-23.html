@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서킷 브레이커는 실패 중인 호출을 잠시 막고, 벌크헤드는 그 호출이 소모할 자원을 제한한다. 둘을 Spring의 결제·조회 경로에 각각 적용한다."><title>시스템 디자인 23 · 느린 결제사가 주문 서버 전체를 멈추지 않게 하려면? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-23.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 23 / 25</p><h1>느린 결제사가 주문 서버 전체를 멈추지 않게 하려면?</h1><p class="lead">서킷 브레이커는 실패 중인 호출을 잠시 막고, 벌크헤드는 그 호출이 소모할 자원을 제한한다. 둘을 Spring의 결제·조회 경로에 각각 적용한다.</p></header><article>
+<section><h2>결제사만 느린데 상품 조회까지 늦어진다</h2>
+<p>주문 애플리케이션이 결제 API를 부른다. 평소 100ms에 끝나던 호출이 2초 넘게 걸리기 시작했다. 요청 스레드는 응답을 기다린 채 반환되지 않는다. HTTP 커넥션 풀이 꽉 차면 아직 결제사에 요청을 보내지도 못한 일이 기다린다. 같은 서버나 풀이 일반 주문 조회에도 필요하면, 결제사에 전화하지 않는 기능까지 느려진다.</p>
+<pre><code>결제 요청 → [서킷: 지금 시도할까?] → [결제 전용 슬롯] → [타임아웃] → 결제사
+조회 요청 ────────────────────────→ [조회 경로] ────────────→ DB</code></pre>
+<p>세 상자는 서로 대체할 수 없다. 타임아웃은 호출 하나를 얼마나 기다릴지 결정한다. 벌크헤드(격벽)는 동시에 몇 개까지 그 호출에 자원을 쓰게 할지 결정한다. 서킷 브레이커는 최근 결과를 보고 새 호출을 시도할지 결정한다. 타임아웃이 1초여도 1초에 수백 건이 들어오면 슬롯 없이 자원이 먼저 고갈될 수 있고, 서킷을 두어도 아직 실패 표본이 모이지 않은 첫 순간의 동시 실행은 제한되지 않는다.</p></section>
+<section><h2>최근 실패가 충분할 때만 회로를 연다</h2>
+<p>Resilience4j에서 <code>CLOSED</code>는 통과시키는 상태다. 실패율이나 느린 호출 비율이 설정한 기준에 도달하면 <code>OPEN</code>으로 옮겨 새 요청을 빠르게 거절한다. 기다린 뒤 <code>HALF_OPEN</code>으로 들어가 제한된 요청만 보내 보고, 결과에 따라 다시 통과시키거나 차단한다. 프로세스마다 인스턴스를 만든 일반적인 설정에서는 상태도 인스턴스별이다. 여러 태스크가 같은 순간에 복구를 탐색할 수 있다는 점까지 용량에 반영한다.</p>
+<pre><code>resilience4j:
+  circuitbreaker:
+    instances:
+      payment:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 50
+        slowCallDurationThreshold: 800ms
+        slowCallRateThreshold: 70
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+  bulkhead:
+    instances:
+      payment:
+        maxConcurrentCalls: 8
+        maxWaitDuration: 0ms</code></pre>
+<p>이 값은 테스트용이다. 9번 모두 실패했더라도 최소 표본이 10개이면 실패율로 회로가 열리지 않는다. 10번 가운데 5번을 실패로 기록했다면 50% 기준에 도달한다. 느린 호출 기준 800ms는 호출을 중단시키는 시간이 아니라 집계 문턱이다. 실제 연결과 응답 제한, 풀에서 커넥션을 기다리는 제한은 사용하는 HTTP 클라이언트 쪽에 둔다. 회로 정책은 SDK의 오류 표현에 맞춰야 한다. 503이 반환 객체에 들어오고 예외가 발생하지 않는다면 원하는 결과를 실패로 기록하도록 설정해야 한다. 카드가 정상적으로 거절된 응답이나 입력 오류는 보통 결제사 장애와 구분한다.</p></section>
+<section><h2>실제 요청 경로에서 어디에 붙일까?</h2>
+<p>모든 외부 API를 하나의 회로에 묶지 않는다. 결제 승인과 상태 조회가 다른 의존성이나 장애 특성을 가지면 따로 관찰하고, 많이 밀리는 호출의 접속 풀과 동시 실행 수를 분리한다. 하나의 HTTP 클라이언트 풀을 같이 쓰면서 이름만 다른 벌크헤드를 달면, 내부 풀이나 공용 실행기에서 다시 서로 기다릴 수 있다.</p>
+<p>예시에서는 코드에서 회로의 허가를 먼저 확인하고 결제 슬롯으로 들어가는 순서를 명시한다. 슬롯이 없어서 바로 거절된 결과는 결제사 오류율과 따로 센다. Spring AOP에서 여러 애너테이션을 끼우면 구성에 따라 실행 순서가 달라질 수 있으니, 테스트에서 실제로 upstream까지 몇 번 갔는지 확인한다. 타임아웃 후에도 실제 네트워크 작업이 계속되는 클라이언트라면 외부에 보이는 시간만 줄었을 뿐 자원 해제는 늦을 수 있다.</p>
+<p>결제가 성공했는지 모르는 타임아웃을 단순한 실패로 저장하거나 성공 화면으로 바꾸면 안 된다. 승인 요청에 썼던 식별자를 보관하고 <strong>확인 중</strong>으로 남긴 다음 상태 조회나 대사로 확인한다. 같은 요청을 무턱대고 다시 보내지 않는다. 결과를 캐시로 돌려줄 수 있는 읽기와 결제처럼 돈이 움직이는 쓰기는 대체 응답의 의미가 다르다.</p></section>
+<section><h2>스테이징에서 세 가지 실패를 따로 만든다</h2>
+<ol><li>가짜 결제 서비스가 503을 돌려주도록 하고 순차 호출한다. 장애 기준이 충족되기 전·후에 가짜 서비스의 요청 카운터를 비교한다. 회로가 열린 뒤 애플리케이션의 거절은 늘되 실제 발신은 늘지 않아야 한다.</li><li>가짜 서비스에서 호출 8개를 보류한다. 9번째가 빠르게 거절되고 일반 조회는 계속 응답하는지 확인한다. 정상 조회까지 느려지면 공용 스레드나 DB 연결을 점검한다.</li><li>대기 시간을 지난 뒤 탐색 호출만 정상으로 돌린다. <code>HALF_OPEN</code>에서 설정한 수만큼 시험 호출을 처리한 뒤 상태가 회복되는지 확인한다. 회복하더라도 이전에 결과가 불확실했던 주문이 자동으로 끝난 것은 아니다.</li></ol>
+<details><summary>회로가 열리고 API 성공률이 올랐다면?</summary><p>대체 응답을 성공으로 세었을 수 있다. 결제 실제 승인, 확인 중, 슬롯 거절, 회로 거절과 결제사 5xx를 구분해 본다.</p></details></section>
+<section><h2>공식 문서</h2><ul><li><a href="https://resilience4j.readme.io/docs/circuitbreaker">Resilience4j CircuitBreaker</a></li><li><a href="https://resilience4j.readme.io/docs/bulkhead">Resilience4j Bulkhead</a></li><li><a href="https://resilience4j.readme.io/docs/getting-started-3">Resilience4j Spring Boot 설정과 관측</a></li></ul></section>
+
+<p class="note">구성과 수치는 학습용 예시다. 실습 결과가 아니라 테스트 환경에서 확인할 절차와 예상 관찰값을 적었다.</p>
+</article><nav class="sd-nav" aria-label="연재 글 이동"><a rel="prev" href="/posts/system-design-study-22.html">← 22편</a> <a rel="next" href="/posts/system-design-study-24.html">24편 →</a></nav></main></body></html>

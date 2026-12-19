@@ -1,3 +1,4 @@
+const {checkLessonAnswers}=require('./check-lesson-answers.cjs');
 const {chromium}=require('playwright');
 const fs=require('fs');
 const path=require('path');
@@ -13,15 +14,7 @@ const root=path.resolve(__dirname,'..');
   await page.route('https://fonts.googleapis.com/**',r=>r.abort());
   for(let n=0;n<=16;n++){
    await page.goto(`http://127.0.0.1:8877/posts/jvm-study-${String(n).padStart(2,'0')}.html`,{waitUntil:'domcontentloaded'});
-   const questions=await page.locator('details.question').count();
-   if(n){
-    await page.getByRole('button',{name:'모든 답변 펼치기',exact:true}).click();
-    if(await page.locator('details.question[open]').count()!==questions)errors.push(`expand ${width}/${n}`);
-    await page.getByRole('button',{name:'모든 답변 접기',exact:true}).click();
-    if(await page.locator('details.question[open]').count()!==0)errors.push(`collapse ${width}/${n}`);
-    await page.locator('details.question > summary').first().focus();await page.keyboard.press('Enter');
-    if(await page.locator('details.question[open]').count()!==1)errors.push(`keyboard ${width}/${n}`);
-   }
+   const questions=n?await checkLessonAnswers(page,'JVM '+width+'/'+n,1):0;
    const state=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,skin:getComputedStyle(document.body).backgroundColor,h1:document.querySelector('h1').textContent}));
    if(state.overflow)errors.push(`overflow ${width}/${n}`);
    rows.push({width,lesson:n,questions,...state});
@@ -30,9 +23,11 @@ const root=path.resolve(__dirname,'..');
   await page.goto('http://127.0.0.1:8877/',{waitUntil:'domcontentloaded'});
   const cardCount=await page.locator('.post').count();
   if(Number(await page.locator('#count').textContent())!==cardCount)errors.push(`initial count ${width}`);
-  await page.locator('#search').fill('JVM');
-  const found=await page.locator('.post:not([hidden])').count();
-  if(found!==17)errors.push(`JVM search ${found}`);
+  await page.locator('[data-filter="jvm"]').click();
+  if(await page.locator('.post:visible').count()!==17)errors.push(`JVM filter ${width}`);
+  await page.locator('#search').fill('맥에서 만든 자바 프로그램');
+  const result=page.locator('.post:visible');
+  if(await result.count()!==1||await result.first().getAttribute('href')!=='posts/jvm-study-01.html')errors.push(`JVM search ${width}`);
   await page.close();
  }
  await browser.close();server.close();
