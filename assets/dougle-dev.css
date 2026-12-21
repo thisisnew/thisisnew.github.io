@@ -1,0 +1,7 @@
+[data-category="project"],[data-filter="project"],[data-category-link="project"],body[data-series="project"]{--series-ink:#5a3882;--series-tint:#eee6f7;--series-edge:#ad90cd}
+body:not(:has(.layout)) main.dougle-story{max-width:830px!important;padding:clamp(16px,4vw,40px)!important}
+.dougle-story h1,.dougle-story article p,.dougle-story .dougle-nav a{word-break:keep-all;overflow-wrap:anywhere}
+.dougle-story article p{font-size:17px;line-height:1.9;margin-block:1.15em}
+.dougle-story article a,.dougle-story .dougle-nav a{text-decoration:underline;text-underline-offset:3px}
+.dougle-story .dougle-nav{display:flex;gap:12px 20px;flex-wrap:wrap;margin-top:2rem;padding-block:1rem}
+@media(max-width:600px){.dougle-story .dougle-nav{display:grid;gap:12px}.dougle-story article p{font-size:16px}}
