@@ -1,7 +1,7 @@
 const {chromium}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path');
 const root=process.cwd();const server=http.createServer((req,res)=>{const rel=new URL(req.url,'http://localhost').pathname;const p=path.join(root,rel==='/'?'index.html':rel);try{res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'text/html; charset=utf-8');res.end(fs.readFileSync(p))}catch{res.statusCode=404;res.end()}});
 (async()=>{await new Promise(r=>server.listen(8123,r));const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,args:process.env.CHROME_PATH?['--no-sandbox','--disable-dev-shm-usage']:[]});const p=await b.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
-for(const width of [1440,390]){await p.setViewportSize({width,height:960});await p.goto('http://localhost:8123/');for(const [cat,count] of [['kafka',35],['mysql',12],['jvm',17],['aws',23],['redis',31],['system-design',26],['all',144]]){await p.click('[data-filter="'+cat+'"]');if(await p.locator('.post:visible').count()!==count)throw Error(cat+' count');const order=await p.locator('.post:visible').evaluateAll(xs=>xs.map(x=>[x.dataset.category,+x.dataset.order]));for(let i=1;i<order.length;i++)if(order[i][0]===order[i-1][0]&&order[i][1]<order[i-1][1])throw Error('order');}await p.fill('#search','zzzznonexistent');if(!await p.locator('#empty').isVisible())throw Error('empty');await p.fill('#search','');await p.click('[data-filter="mysql"]');await p.reload();if(await p.locator('.post:visible').count()!==12)throw Error('persist');if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('overflow '+width);await p.screenshot({path:'/tmp/categories-'+width+'.png',fullPage:false});}
+for(const width of [1440,390]){await p.setViewportSize({width,height:960});await p.goto('http://localhost:8123/');for(const [cat,count] of [['kafka',35],['mysql',12],['jvm',17],['aws',23],['redis',31],['system-design',26],['project',6],['all',150]]){await p.click('[data-filter="'+cat+'"]');if(await p.locator('.post:visible').count()!==count)throw Error(cat+' count');const order=await p.locator('.post:visible').evaluateAll(xs=>xs.map(x=>[x.dataset.category,+x.dataset.order]));for(let i=1;i<order.length;i++)if(order[i][0]===order[i-1][0]&&order[i][1]<order[i-1][1])throw Error('order');}await p.fill('#search','zzzznonexistent');if(!await p.locator('#empty').isVisible())throw Error('empty');await p.fill('#search','');await p.click('[data-filter="mysql"]');await p.reload();if(await p.locator('.post:visible').count()!==12)throw Error('persist');if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('overflow '+width);await p.screenshot({path:'/tmp/categories-'+width+'.png',fullPage:false});}
 for(const cat of ['kafka','mysql','jvm','aws','redis','system-design']){await p.goto('http://localhost:8123/posts/'+cat+'-study-01.html');if(await p.locator('body').getAttribute('data-series')!==cat)throw Error('series');await p.locator('.series-home').click();if(!p.url().includes('category='+cat))throw Error('return');}
 for(const width of [390,1440]){
  await p.setViewportSize({width,height:960});
@@ -31,4 +31,26 @@ for(const width of [390,1440]){
  }
 }
 console.log('PASS: system design archive, all map links, samples, keyboard and mobile width');
+for(const width of [390,1440]){
+ await p.setViewportSize({width,height:960});
+ await p.goto('http://localhost:8123/?category=project#archive');
+ const expected=Array.from({length:6},(_,i)=>'posts/dougle-dev-'+String(i+1).padStart(2,'0')+'.html');
+ const found=await p.locator('.post:visible').evaluateAll(xs=>xs.map(x=>x.getAttribute('href')));
+ if(JSON.stringify(found)!==JSON.stringify(expected))throw Error('Dougle archive order');
+ await p.fill('#search','Haiku');
+ if(await p.locator('.post:visible').count()!==1||await p.locator('.post:visible').getAttribute('href')!==expected[2])throw Error('Dougle search');
+ await p.fill('#search','');
+ await p.locator('.post:visible').first().click();
+ for(let i=0;i<expected.length;i++){
+  if(!p.url().endsWith('/'+expected[i])||await p.locator('body').getAttribute('data-series')!=='project')throw Error('Dougle page '+i);
+  if(await p.locator('article p').count()<3||await p.locator('article a[href*="github.com/thisisnew/dougle"]').count()<1)throw Error('Dougle article '+i);
+  if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Dougle overflow '+width+'/'+i);
+  if(i>0&&await p.locator('.dougle-nav a[rel="prev"]').getAttribute('href')!=='/'+expected[i-1])throw Error('Dougle prev '+i);
+  if(i<expected.length-1)await p.locator('.dougle-nav a[rel="next"]').click();
+  else if(await p.locator('.dougle-nav a[rel="next"]').count()!==0)throw Error('Dougle last');
+ }
+ await p.locator('.dougle-nav a', {hasText:'연재 목록'}).click();
+ if(!p.url().includes('category=project')||await p.locator('.post:visible').count()!==6)throw Error('Dougle return');
+}
+console.log('PASS: Dougle archive, search, all six lessons, previous/next and return at two widths');
 if(errors.length)throw Error(errors.join('\n'));console.log('PASS: desktop/mobile category counts, numeric order, search, URL restore, no overflow, article return links, no JS errors');await b.close();server.close()})().catch(e=>{console.error(e);process.exit(1)});

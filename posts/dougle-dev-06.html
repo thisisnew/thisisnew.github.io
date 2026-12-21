@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Claude에서 Codex로 전환할 때 다시 하는 일과 0.8.104의 범위."><title>더글 개발기 06 · Claude 한도 걸리면 처음부터 다시 해야 되나 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<body data-series="project">
+<main class="dougle-story">
+<a class="series-home" href="/?category=project#archive">더글 개발기 · 전체 목록 →</a>
+<header><p class="meta">더글 개발기 06 / 06</p><h1>Claude 한도 걸리면 처음부터 다시 해야 되나</h1></header>
+<article>
+<p>Claude가 자료 찾다가 한도에 걸렸으면 Codex가 자료부터 다시 찾아야 한다. 근데 자료는 이미 다 찾았고 답변 쓰다 막힌 거면, 찾아둔 걸 넘겨주면 되잖아. <a href="https://github.com/thisisnew/dougle/pull/80">PR #80</a>에서 로컬 GUI 질문에 그걸 나눠 넣었다. Claude 세션을 통째로 넘기는 건 아니다.</p>
+<p>Slack에 보내는 중에 응답이 끊긴 건 다르게 본다. 응답만 못 받은 거고 메시지는 올라갔을 수도 있으니까, 이때는 다른 엔진으로 바꿔서 자동으로 또 보내지 않는다. 마지막 화면에 Codex라고 찍혀도 조사까지 전부 Codex가 했다는 뜻은 아니다.</p>
+<p>12월 21일 기준으로 저장소 <code>main</code>은 플러그인 <a href="https://github.com/thisisnew/dougle/pull/82">0.8.104</a>, 봇 0.1.31이다. 공개 저장소에 올라온 <a href="https://github.com/thisisnew/dougle/pull/81">GUI 변경</a>으로 왼쪽 아래에서 에이전트랑 모델을 보고 바꿀 수 있다. 그 화면은 지금 설정을 보는 곳이고, 예전 응답을 실제로 어느 모델이 만들었는지 보여주는 곳은 아니다.</p>
+<p><a href="https://github.com/thisisnew/dougle/blob/main/docs/server/README.md">서버로 옮기는 건</a> 아직 설계만 해뒀다. 일단 지금 버전 얘기는 여기까지다.</p>
+</article>
+<nav class="dougle-nav" aria-label="더글 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-05.html">← 05. 명령어 안 치고 브라우저에서도 쓸 수 없나</a><a href="/?category=project#archive">연재 목록</a></nav>
+</main>
+</body>
+</html>
