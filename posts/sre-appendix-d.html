@@ -1,0 +1,33 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>검색 결과가 0건일 때마다 서버에 남은 것 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 부록 D</p><h1>검색 결과가 0건일 때마다 서버에 남은 것</h1></header><article><aside class="callout">사건 465 · 66분간의 검색 장애를 회고 문서로 복원하기</aside><nav class="toc"><a href="#s0">1. 평소에는 숨어 있던 버그</a><a href="#s1">2. 서버를 다시 켜도 금세 죽는 이유</a><a href="#s2">3. 서로 다른 세 가지 조치</a><a href="#s3">4. 66분과 96분은 둘 다 맞다</a><a href="#s4">5. 회고가 끝나도 남는 일</a></nav><p>셰익스피어 작품에서 처음 보는 단어가 발견됐다. 사람들이 그 단어를 검색했다. 검색 결과가 없으면 빈 목록 한 번 돌려주면 될 텐데, 왜 검색 서비스 전체가 66분 동안 흔들렸을까?</p>
+<p>이 글은 책 부록 D의 가상 사건 465를 시간순으로 다시 읽는다. <a href="/posts/sre-study-15.html">15장의 주문 장애 연습</a>과는 별개다. <a href="/posts/sre-appendix-c.html">부록 C의 진행 기록</a>에는 없던 조사 결과가 여기에 들어온다.</p>
+<h2 id="s0">1. 평소에는 숨어 있던 버그</h2>
+<p>프로그램이 파일을 열면 운영체제는 열린 대상을 가리키는 번호를 준다. 이 번호가 파일 디스크립터다. 한 프로세스가 동시에 쓸 수 있는 수에는 한도가 있다. 쓰고 나서 닫아야 다시 쓸 자리가 생긴다.</p>
+<p>이 사례에서는 검색어가 작품 모음에 없을 때 디스크립터를 반납하지 않는 코드 경로가 있었다. 평소에는 드물게 지나던 길이었다. 새 소네트에만 등장하는 단어가 화제가 됐고 아직 검색 색인에는 없었다. 14시 53분 트래픽이 88배로 뛰었다. 하필 많은 사람이 같은 실패 경로를 밟았다.</p>
+<details><summary>트래픽이 88배면 누수도 88배일까?</summary><div class="answer"><p>없는 단어를 찾는 비중까지 바뀌었다. 평소 1%였다가 전부가 됐다고 가정하면 해당 경로의 호출은 88 × 100배다. 이 비중은 계산용 예시다. 회고에서 확인한 트래픽 배수와 구분하자.</p></div></details>
+<h2 id="s1">2. 서버를 다시 켜도 금세 죽는 이유</h2>
+<p>남은 자리가 1만 개이고 검색 실패 한 번에 하나씩 잃는다고 가정하자. 초당 10건이면 약 1,000초가 걸린다. 초당 2천 건이면 5초다. 서버를 새로 켜도 같은 검색이 몰리면 5초 뒤에 또 막힌다.</p>
+<aside class="callout"><strong>숫자를 바꿔 보자</strong><label>가용 디스크립터 수 <input type="number" min="1" value="10000"></label><label>초당 새는 수 <input type="number" min="0" value="2000"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>b===0?'이 누수로는 고갈되지 않는다':'다른 사용량이 일정하면 약 '+(a/b).toFixed(2)+'초 후 고갈')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
+<p>한 서버가 죽으면 남은 서버가 더 많은 검색을 받는다. 남은 자리도 더 빨리 줄어든다. 14시 54분에 장애가 시작되고 14시 55분에 HTTP 500 경보가 울렸다. 14시 57분에는 모든 검색 요청이 실패했다. 15시 01분에 공식 대응을 선언했다. 시각은 모두 UTC다.</p>
+<h2 id="s2">3. 서로 다른 세 가지 조치</h2>
+<p><b>회복할 공간을 만들었다.</b> 15시 23분에 한 클러스터에 트래픽을 모으고 다른 곳에서는 새 인스턴스를 준비했다. 일부에 실패를 집중시키는 큰 비용을 감수한 비상 조치였다.</p>
+<p><b>한 대가 받는 양을 줄였다.</b> 처음에는 두 배로 늘렸지만 15시 32분 트래픽을 다시 나누자 1분 만에 같은 증상이 나타났다. 계산 오류를 발견해 처음의 열 배까지 늘리는 계획으로 바꿨다.</p>
+<p><b>문제를 일으키는 검색 경로를 줄였다.</b> 15시 36분에 새 색인이 전 지역에 복제됐다. 이제 인기 단어는 검색 결과가 있다. 다만 다른 미등록 단어도 안전해진 것은 아니다. 누수 코드 자체도 별도로 고쳐 배포했다.</p>
+<details><summary>증설과 색인 갱신 중 어느 것이 근본 수정일까?</summary><div class="answer"><p>둘 다 시간을 벌거나 문제의 경로를 덜 밟게 한다. 결과가 없을 때에도 자원을 반납하도록 고치고 같은 검색을 반복해 열린 수가 계속 늘지 않는지 확인해야 한다.</p></div></details>
+<h2 id="s3">4. 66분과 96분은 둘 다 맞다</h2>
+<p>15시 41분에 1%부터 다시 열었다. 이후 10%, 30%, 50%를 거쳐 16시에 전체 트래픽을 분산했다. 14시 54분부터 66분이다. 이후 정상 상태를 30분 확인한 뒤 16시 30분에 대응을 종료했다. 장애 시작부터 이때까지는 96분이다.</p>
+<p>원문이 추정한 손실은 검색 약 12억 1천만 건이다. 66분 내내 모든 요청이 실패했다는 뜻은 아니다. 부분 복구 구간도 포함돼 있다.</p>
+<h2 id="s4">5. 회고가 끝나도 남는 일</h2>
+<p>새 작품을 우연히 메일에서 찾았고 로그에는 자원 고갈 단서가 있었다. 다음에도 운 좋게 자료가 도착한다고 가정할 수는 없다. 자료 갱신 지연을 줄이는 일, 과부하 때 일부 요청을 덜어내는 일, 연쇄 장애를 다시 훈련하는 일은 각각 다른 위험을 줄인다.</p>
+<details><summary>완료와 진행 중을 어디서 구분할까?</summary><div class="answer"><p>회고 문서는 완성됐지만 후속 조치는 진행 중이다. <a href="/posts/sre-appendix-f.html">이틀 뒤 운영 회의록</a>을 보면 누수 수정은 배포됐고 부하를 줄이는 개선은 여전히 검토 중이다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 부록 D · Example Postmortem. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-appendix-c.html">← 장애 중에 합류한 사람이 첫 화면에서 알아야 할 것</a></p><p><a href="/posts/sre-appendix-e.html">출시 체크리스트에 ‘확인 완료’ 대신 무엇을 쓸까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
