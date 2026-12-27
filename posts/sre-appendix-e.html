@@ -1,0 +1,29 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>출시 체크리스트에 ‘확인 완료’ 대신 무엇을 쓸까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 부록 E</p><h1>출시 체크리스트에 ‘확인 완료’ 대신 무엇을 쓸까?</h1></header><article><aside class="callout">초기 구글의 점검표를 쿠폰 행사에 적용하기</aside><nav class="toc"><a href="#s0">1. 2005년 무렵의 질문을 오늘 행사에 대입한다</a><a href="#s1">2. 입구부터 문자 한 통까지 그리기</a><a href="#s2">3. 여유 두 대가 두 번의 장애를 버틸까</a><a href="#s3">4. 출시 판단에 쓰는 네 줄</a><a href="#s4">5. 출시 당일 달력도 시스템의 일부다</a></nav><p>“부하 시험 완료.” 이 한 줄 옆에 체크가 있다. 시험한 사람이 자리를 비웠다. 고객 10만 명이 동시에 앱을 열어도 된다는 뜻일까? 아니면 서버 한 대에 초당 100건을 보내 봤다는 뜻일까?</p>
+<h2 id="s0">1. 2005년 무렵의 질문을 오늘 행사에 대입한다</h2>
+<p>책의 부록 E는 당시 구글이 쓰던 출시 점검표를 줄여 실었다. 장비 여유, 네트워크, 외부 업체, 점검 일정까지 한 문서에 들어 있다. <a href="/posts/sre-study-27.html">27장의 쿠폰 행사</a>에 적용해 답을 남겨 보자.</p>
+<p>점검표 한 줄에 질문, 확인한 증거, 미달일 때의 조치, 결정할 사람을 넣는다. 아직 확인하지 못했다면 빈칸 대신 어느 단계까지 열 수 있는지 적는다.</p>
+<h2 id="s1">2. 입구부터 문자 한 통까지 그리기</h2>
+<p>앱이 행사 화면을 열고 쿠폰 보유 여부를 조회한다. 버튼을 누르면 발급 서버가 재고를 차감하고 발급 내역을 쓴다. 별도 작업자가 문자를 보낸다. 자동 새로고침은 버튼을 누르지 않아도 조회를 계속 만든다.</p>
+<p>열린 화면 3만 개가 5초마다 한 번씩 묻는다면 고르게 분산돼도 초당 평균 6천 건이다. 모두 같은 초에 갱신하면 한순간 3만 건이 들어올 수 있다. 발급 요청만 넣은 시험은 이 장면을 지나치게 가볍게 만든다.</p>
+<details><summary>가장 먼저 요청할 자료는?</summary><div class="answer"><p>앱 버전별 갱신과 재시도 주기, 실제 조회와 발급 비율, 응답 크기를 요청한다. 같은 요청 수여도 이미지 크기가 커지면 네트워크 한도에 먼저 닿을 수 있다.</p></div></details>
+<h2 id="s2">3. 여유 두 대가 두 번의 장애를 버틸까</h2>
+<p>부록에는 N+2라는 표현이 있다. N이 목표 부하를 감당하는 최소 대수라면 두 대 더 둔다는 뜻이다. 한 대가 초당 250건, 목표가 2천 건이면 최소 8대에 두 대를 더해 10대다.</p>
+<p>한 랙에 네 대를 넣고 그 랙이 통째로 빠지면 여섯 대만 남아 초당 1,500건이다. 몇 대를 더 샀는지와 어느 단위가 함께 사라지는지 별개로 확인한다. 데이터센터 간 통신이 끊길 때도 같은 계산을 해 본다.</p>
+<h2 id="s3">4. 출시 판단에 쓰는 네 줄</h2>
+<p><div class="grid"><table><thead><tr><th>담당</th><th>확인할 증거</th><th>미달 시 행동</th></tr></thead><tbody><tr><td>앱</td><td>동시 새로고침을 포함한 최대 조회량</td><td>갱신 간격 분산 후 재시험</td></tr><tr><td>발급</td><td>같은 번호로 두 번 요청해도 쿠폰 1장</td><td>신규 발급 중단</td></tr><tr><td>메시지</td><td>업체 한도와 가장 오래된 대기 시간</td><td>인증 기한을 지킬 유입량으로 제한</td></tr><tr><td>당직</td><td>이전 버전에서 기존 쿠폰 사용 성공</td><td>되돌리기 경로 수정 전 확대 보류</td></tr></tbody></table></div></p>
+<details><summary>보안과 관측은 언제 점검할까?</summary><div class="answer"><p>공개 전 접근 제한과 인증, 잘못된 대량 요청에 대한 대책을 사전에 확인한다. 모의 발급 한 건을 끝까지 추적한 뒤 관측 자료가 끊겼을 때도 담당자가 알 수 있는지 확인한다. 그래프가 비어 있는 것과 실패가 없는 것은 다르다.</p></div></details>
+<h2 id="s4">5. 출시 당일 달력도 시스템의 일부다</h2>
+<p>외부 광고가 시작되는 시각, 다른 팀의 점검 시간, 문자 업체 연락 가능한 시간, 마지막으로 되돌릴 수 있는 시각을 한 줄에 놓는다. 광고를 멈출 수 없다면 행사 진입량을 조절할 수단이 있는지 본다.</p>
+<details><summary>행사가 끝나면 무엇을 보관할까?</summary><div class="answer"><p>시험 예상과 실제 최대 부하, 가장 크게 빗나간 가정, 누가 어떤 근거로 확대했는지 남긴다. 다음 행사에도 그대로 검사할 수 있는 부분은 자동화하고 구조가 바뀌면서 의미가 없어진 항목은 지운다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 부록 E · Launch Coordination Checklist. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-appendix-d.html">← 검색 결과가 0건일 때마다 서버에 남은 것</a></p><p><a href="/posts/sre-appendix-f.html">장애 이틀 뒤, 운영 회의에서 무엇을 결정했을까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
