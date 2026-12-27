@@ -1,0 +1,31 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>복제본 세 개에서 주문이 동시에 사라졌다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 26장</p><h1>복제본 세 개에서 주문이 동시에 사라졌다</h1></header><article><aside class="callout">잘못된 삭제부터 부분 복원과 데이터 검증까지</aside><nav class="toc"><a href="#s0">1. 복제와 백업은 어느 시점을 보나</a><a href="#s1">2. 한 번에 사라지는 사고보다 찾기 어려운 것</a><a href="#s2">3. 9시 59분 백업을 그대로 덮으면</a><a href="#s3">4. 복원 속도를 숫자로 약속하려면</a><a href="#s4">5. 백업 성공 알림 다음에 할 일</a></nav><p>오전 10시, 오래된 임시 주문을 지우는 작업에서 날짜 조건이 빠졌다. 몇 초 뒤 복제본 세 곳에서 모두 주문이 사라졌다. 복제 지연은 0초다. 복제가 너무 잘된 날이다.</p>
+<h2 id="s0">1. 복제와 백업은 어느 시점을 보나</h2>
+<p>복제는 다른 장비에서도 최근 상태를 읽을 수 있게 변경을 전달한다. 정상 권한으로 실행된 잘못된 삭제도 변경이다. 과거에 정상인 시점으로 돌아가려면 삭제 전 상태를 별도로 보관해야 한다.</p>
+<p>백업은 장애 뒤 복원하는 데 쓰는 사본이다. 장기 보관 자료는 오래된 기록을 나중에 다시 찾는 목적도 있다. 파일이 남아 있어도 오늘 프로그램으로 열 수 없거나 필요한 관계가 빠져 있다면 지금 당장 복구하기는 어렵다.</p>
+<details><summary>다른 센터에 복사했는데도 위험할까?</summary><div class="answer"><p>화재에는 도움이 된다. 같은 관리 경로로 원본과 백업을 함께 지울 수 있다면 실수 하나가 두 곳에 닿는다. 장애 원인마다 독립성이 달라진다.</p></div></details>
+<h2 id="s1">2. 한 번에 사라지는 사고보다 찾기 어려운 것</h2>
+<p>매분 열 행씩 일부 고객의 주소가 빈칸으로 바뀐다고 하자. 전체 행 수는 그대로다. 잘못된 값을 정상 입력으로 보고 계속 백업하면 나중에는 정상 사본이 남지 않을 수 있다.</p>
+<aside class="callout"><strong>숫자를 바꿔 보자</strong><label>하루에 손상되는 행 <input type="number" min="1" value="200"></label><label>발견까지 지난 날 <input type="number" min="0" value="12"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>'하루마다 서로 다른 행이면 '+a*b+'행 영향 · 최초 손상 직전 자료는 '+b+'일보다 더 전이다')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
+<p>책은 범위와 진행 속도, 보관 기간 등을 조합해 손실 유형을 살핀다. 대량 삭제 경보에 더해 주문에는 고객이 존재하는지, 결제 금액과 원장이 맞는지 운영 코드와 별도의 경로로 확인하는 이유다.</p>
+<h2 id="s2">3. 9시 59분 백업을 그대로 덮으면</h2>
+<p>10시 1분에 새 주문이 생겼고 10시 3분에 정상 취소도 들어왔다. 전체를 과거로 돌리면 새 주문은 사라지고 취소한 주문은 되살아날 수 있다.</p>
+<p>먼저 잘못된 작업을 멈추고 현재 상태와 변경 이력을 보전한다. 분리된 환경에 삭제 직전 상태를 복원한다. 피해 키 목록을 만들고 이후 정상 변경과 대조한다. 의도적인 삭제와 취소, 보관 기한이 지난 자료를 구분한 뒤 작은 묶음부터 검증한다.</p>
+<details><summary>주문 테이블만 채우면 끝일까?</summary><div class="answer"><p>주문 상세, 결제 승인, 배송 지시가 서로 다른 저장소에 있을 수 있다. 키가 이어지는지, 금액이 맞는지 본다. 복구 과정에서 발송이나 결제 이벤트가 다시 나가지 않는지도 확인한다.</p></div></details>
+<h2 id="s3">4. 복원 속도를 숫자로 약속하려면</h2>
+<p>1TB를 초당 100MB로 읽으면 십진 단위로 10,000초, 약 2시간 47분이다. 인덱스 생성, 로그 재생, 대조 시간은 빠져 있다. 한 시간 안에 되살리겠다는 목표라면 읽기에서 이미 늦는다.</p>
+<p>여러 조각을 동시에 복구하더라도 같은 디스크를 다투면 속도가 늘지 않는다. 작은 데이터 한 조각을 복원한 결과와 전체를 동시에 복원한 결과를 구분한다.</p>
+<h2 id="s4">5. 백업 성공 알림 다음에 할 일</h2>
+<p>예전 버전의 백업 하나를 골라 빈 환경에서 현재 스키마까지 올린다. 주문 하나를 조회하고 전체 건수, 합계, 연결이 끊긴 행을 확인한다. 시작부터 고객이 읽을 수 있는 시점까지 시간을 잰다.</p>
+<details><summary>장애가 없는데 왜 매번 해 볼까?</summary><div class="answer"><p>스키마와 암호화 키 접근 권한, 읽기 도구, 외부 서비스는 백업을 만든 뒤에도 바뀐다. 마지막으로 복구에 성공한 날짜가 오래됐다면 그 사이의 변화는 아직 시험하지 않은 셈이다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 26장 · Data Integrity — What You Read Is What You Wrote. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-25.html">← 집계가 99%에서 한 시간째 멈춰 있다</a></p><p><a href="/posts/sre-study-27.html">출시 10분 전, 어떤 근거로 문을 열까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
