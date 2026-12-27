@@ -27,7 +27,11 @@ const server=http.createServer((req,res)=>{let rel=decodeURIComponent(new URL(re
   rows.push({lesson:n,title,allOpen,allClosed,individual,desktop,mobile,brokenAnchors,errors});page.off('pageerror',handler);
  }
  await page.goto('http://127.0.0.1:8766/');await page.locator('#search').fill('MySQL');
- const visible=await page.locator('.post:visible').count();if(visible!==12)throw Error('Search should show 12 MySQL posts, got '+visible);
+ const matches=await page.locator('.post:visible').evaluateAll(xs=>xs.map(x=>[x.dataset.category,x.textContent]));
+ if(matches.some(([,text])=>!/mysql/i.test(text)))throw Error('Unexpected MySQL search match');
+ const visible=matches.filter(([category])=>category==='mysql').length;
+ if(visible!==12)throw Error('Expected all 12 MySQL lessons in global search, got '+visible);
+ if(!matches.some(([category])=>category==='sre'))throw Error('Missing SRE MySQL case study');
  await page.goto('http://127.0.0.1:8766/learning/mysql/');
  const cards=await page.locator('.series-card').count();if(cards!==12)throw Error('Missing lesson cards');
  const failures=rows.filter(x=>!x.allOpen||!x.allClosed||!x.individual||!x.desktop||!x.mobile||x.brokenAnchors||x.errors.length);
