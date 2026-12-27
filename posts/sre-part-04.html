@@ -1,0 +1,27 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>새벽마다 같은 사람에게 전화가 간다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 4부 입문</p><h1>새벽마다 같은 사람에게 전화가 간다</h1></header><article><aside class="callout">4부 입문 · 한 팀의 근무표로 읽는 28~32장</aside><nav class="toc"><a href="#s0">1. 월요일, 처음 당직을 맡을 사람의 질문</a><a href="#s1">2. 화요일, 당직이 아닌 사람까지 바쁘다</a><a href="#s2">3. 수요일, 일은 끝났는데 다음 팀이 또 한다</a><a href="#s3">4. 금요일에 근무표 옆에 적어 볼 것</a></nav><p>근무표에는 여섯 명이 있다. 그런데 주문이 늦어지면 당직자가 누구든 결국 한 사람에게 전화한다. 그 사람이 휴가를 가자 배포 일정까지 바뀌었다. 이 팀에는 무엇이 부족할까?</p>
+<h2 id="s0">1. 월요일, 처음 당직을 맡을 사람의 질문</h2>
+<p>“오류율이 오르면 어디를 보나요?”라는 질문에 선배가 대시보드 열두 개를 보냈다. 새 동료는 첫 화면은 열었지만 어느 숫자가 틀어지면 누구를 불러야 할지 모른다.</p>
+<p>28장은 복잡한 환경에서 판단하는 법을 가르치는 이야기다. 이번 주에는 주문 한 건을 함께 추적하고, 다음에는 고장 난 지점을 숨긴 채 같은 경로를 따라가 본다. 목표는 낯선 증상 앞에서 다음 질문을 고를 수 있게 하는 것이다.</p>
+<h2 id="s1">2. 화요일, 당직이 아닌 사람까지 바쁘다</h2>
+<p>지난밤 장애의 진행 상황을 묻는 메시지가 여섯 명에게 따로 왔다. 한 명은 최신 기록을 확인하고 다른 한 명은 어제 상황을 전달했다. 답변하는 데 쓴 시간에 더해 서로 다른 답을 수습할 시간이 든다.</p>
+<p>29장은 어떤 일을 누구에게 언제 보낼지 정한다. 30장은 그렇게 나눠도 일이 계속 불어날 때를 다룬다. 매일 백 건의 상태 문의가 온다면 답변 담당을 바꾸는 것만으로 다음 날 문의가 줄지는 않는다.</p>
+<details><summary>우리 팀은 어느 장부터 볼까?</summary><div class="answer"><p>담당자 한 명이 받으면 감당할 양인데 모두가 자주 끊긴다면 29장부터 읽는다. 담당자가 하루 종일 처리해도 가장 오래된 문의의 나이가 늘어나면 30장에서 유입 원인을 찾아본다.</p></div></details>
+<h2 id="s2">3. 수요일, 일은 끝났는데 다음 팀이 또 한다</h2>
+<p>서울 팀은 밀린 주문을 다시 처리했다. 다음 근무자는 ‘재처리 중’이라는 마지막 메시지를 읽고 같은 버튼에 손을 댄다. 언제 어디까지 끝냈는지, 남은 건을 어떻게 찾는지 한 줄이 빠졌다.</p>
+<p>31장에서는 서로 다른 장소와 시간대에서 일하는 사람에게 어떤 기록이 필요한지 본다. 32장에서는 한발 더 앞서 서비스의 운영을 넘겨받기 전에 그 버튼이 안전한지 검토한다.</p>
+<h2 id="s3">4. 금요일에 근무표 옆에 적어 볼 것</h2>
+<p>지난주에 가장 많이 호출된 사람을 떠올려 보자. 그 사람만 아는 판단 하나, 그 사람만 가진 권한 하나, 그 사람에게만 들어오는 문의 하나를 적는다. 각각 필요한 대책이 다르다.</p>
+<p>판단은 함께 연습한다. 권한은 역할에 맞게 신청하고 실제 접근을 확인한다. 문의는 공용 창구로 옮긴다. 다음 주 같은 유형의 사건에서 누구의 도움을 언제 받았는지 비교한다.</p>
+<details><summary>선배에게 전화가 안 오면 성공일까?</summary><div class="answer"><p>도움을 청해야 하는데 망설여도 전화는 줄어든다. 필요한 시점에 올바른 팀을 불렀는지, 고객 피해가 얼마나 지속됐는지 함께 본다. 이 글은 4부 서문의 주제를 가상의 한 주로 재구성한 길잡이다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 4부 입문 · Management. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-27.html">← 출시 10분 전, 어떤 근거로 문을 열까?</a></p><p><a href="/posts/sre-study-28.html">첫 온콜 전날, 혼자 맡아도 되는지 어떻게 알까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
