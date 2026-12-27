@@ -1,0 +1,31 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>서울에서 접속했는데 왜 먼 서버로 갈까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 19장</p><h1>서울에서 접속했는데 왜 먼 서버로 갈까?</h1></header><article><aside class="callout">DNS부터 가상 IP, 연결 유지와 응답 경로까지</aside><nav class="toc"><a href="#s0">1. 주소를 묻는 사람과 접속하는 사람</a><a href="#s1">2. DNS에서 50 대 50으로 답했는데</a><a href="#s2">3. 주소 하나 뒤에 서버가 여러 대 있는 이유</a><a href="#s3">4. 돌아오는 길까지 같아야 할까</a><a href="#s4">5. 처음의 느린 접속을 다시 조사한다</a></nav><p>서울에서 쇼핑몰을 열었다. 서울 센터까지 왕복 10ms인데 접속 기록에는 왕복 80ms인 다른 센터가 찍힌다. 가까운 곳을 골라 준다는 로드 밸런서는 어디서 무엇을 본 걸까?</p>
+<h2 id="s0">1. 주소를 묻는 사람과 접속하는 사람</h2>
+<p>브라우저에는 shop.example이라는 이름이 있다. 패킷을 보내려면 IP 주소가 필요하다. 이름을 주소로 바꾸는 체계가 DNS다. 보통 기기는 대신 답을 찾아 줄 재귀 리졸버에 묻는다. 리졸버는 이미 저장한 답이 없으면 다른 DNS 서버를 따라가 최종 답을 알아낸다.</p>
+<p>서비스 측 DNS가 보는 상대는 흔히 리졸버다. 서울 사용자의 질의를 멀리 있는 리졸버가 대신 물으면 그 위치로 사용자의 위치를 짐작하다가 빗나갈 수 있다. 일부 환경은 사용자 네트워크 대역 정보도 전달하지만 항상 주어진다고 가정할 수 없다.</p>
+<details><summary>가까운 센터가 항상 빠른가?</summary><div class="answer"><p>왕복 10ms에 줄을 300ms 서는 곳과 왕복 80ms에 바로 처리하는 곳을 비교하자. 같은 처리 시간이라면 뒤쪽이 빠르다. 거리 외에 네트워크 경로와 남은 처리 능력도 고려한다.</p></div></details>
+<h2 id="s1">2. DNS에서 50 대 50으로 답했는데</h2>
+<p>회사 한 곳의 리졸버가 A 주소를 받아 900명에게 돌려준다. 다른 회사는 B 주소를 받아 100명에게 돌려준다. DNS가 답한 횟수는 한 번씩이다. 모두 한 번씩 접속하면 A에는 아홉 배가 몰린다.</p>
+<aside class="callout"><strong>숫자를 바꿔 보자</strong><label>A 쪽 사용자 수 <input type="number" min="1" value="900"></label><label>B 쪽 사용자 수 <input type="number" min="0" value="100"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>'한 명당 한 번 접속할 때 A 비중 '+(100*a/(a+b)).toFixed(1)+'% · B '+(100*b/(a+b)).toFixed(1)+'%')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
+<p>TTL은 답을 얼마 동안 재사용해도 되는지 알려 주는 값이다. 60초로 줄여도 이미 열린 연결을 끊지는 않는다. 이전에 받은 긴 TTL이 남았거나 캐시 정책이 다르면 새 주소로 넘어오는 시간도 달라진다.</p>
+<h2 id="s2">3. 주소 하나 뒤에 서버가 여러 대 있는 이유</h2>
+<p>이제 A에 도착했다. 외부에는 대표 주소인 가상 IP(VIP) 하나를 알리고 안쪽에서 실제 서버를 고를 수 있다. 여기서 매 패킷마다 다음 서버를 고르면 곤란하다. TCP 연결의 앞부분을 받은 서버만 지금까지 오간 순서와 상태를 알기 때문이다.</p>
+<p>출발지와 목적지의 IP, 양쪽 포트, 통신 규약을 묶으면 흔히 말하는 다섯 가지 식별값이 된다. 같은 연결을 같은 곳에 보내도록 대응표를 두거나 이 값에서 일정한 선택 결과를 계산할 수 있다.</p>
+<details><summary>서버가 한 대 늘면 기존 연결은?</summary><div class="answer"><p>서버 수로 단순히 나눈 나머지를 쓰면 수가 바뀔 때 많은 연결의 목적지가 달라진다. 일관 해싱은 바뀌는 범위를 줄인다. 그래도 옮겨진 연결의 상태까지 복사해 주지는 않아 기존 연결 보호가 따로 필요하다.</p></div></details>
+<h2 id="s3">4. 돌아오는 길까지 같아야 할까</h2>
+<p>작은 검색어를 받고 큰 이미지를 돌려준다고 하자. 응답까지 모두 분산 장비를 통과하면 나가는 쪽이 먼저 찬다. DSR은 선택된 서버가 대표 주소를 출발지로 써서 사용자에게 직접 응답하는 구성이다. 네트워크가 그 경로를 허용해야 한다.</p>
+<p>책은 원래 패킷을 다른 패킷 안에 넣어 전달하는 캡슐화도 설명한다. 한 번에 실을 수 있는 크기인 MTU가 1,500바이트인데 원본 1,500바이트에 IPv4와 GRE 헤더 24바이트가 붙으면 1,524바이트다. 내부 경로의 한도에 따라 쪼개지거나 전송에 실패할 수 있다.</p>
+<details><summary>작은 상태 확인은 되는데 큰 응답만 멈춘다면?</summary><div class="answer"><p>크기에 따라 실패하는 경계가 있는지 보고 터널을 지나는 방향의 MTU를 확인한다. 직접 응답 경로가 터널을 거치지 않는 구성도 있다. 실제로 어느 방향에서 헤더가 추가되는지가 출발점이다.</p></div></details>
+<h2 id="s4">5. 처음의 느린 접속을 다시 조사한다</h2>
+<p>같은 시각에 단말이 받은 IP와 TTL, 실제 연결된 주소, 요청을 처리한 센터를 한 줄에 남긴다. 주소부터 예상과 다르면 DNS를, 주소가 같은데 처리 위치가 다르면 라우팅을, 같은 센터 안에서 편차가 크면 다음 장의 서버 선택을 살핀다.</p></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 19장 · Load Balancing at the Frontend. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-18.html">← 서버 몇 대가 필요하냐고 물었더니 답이 매주 바뀐다</a></p><p><a href="/posts/sre-study-20.html">요청을 반씩 줬는데 한 서버만 바쁘다 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
