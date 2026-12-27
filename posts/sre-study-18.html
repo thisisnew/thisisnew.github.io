@@ -1,0 +1,31 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>서버 몇 대가 필요하냐고 물었더니 답이 매주 바뀐다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 18장</p><h1>서버 몇 대가 필요하냐고 물었더니 답이 매주 바뀐다</h1></header><article><aside class="callout">구글 Auxon이 용량 계획을 소프트웨어로 옮긴 과정</aside><nav class="toc"><a href="#s0">1. 12라는 숫자를 거꾸로 풀어 보기</a><a href="#s1">2. 센터 하나가 통째로 빠진다면</a><a href="#s2">3. 주문 서버만 늘리면 생기는 일</a><a href="#s3">4. 구글의 Auxon에는 무엇을 넣었나</a><a href="#s4">5. 도구를 만들고도 사람들이 표를 계속 쓰는 이유</a></nav><p>월요일에 서버 12대를 요청했다. 화요일에는 추천 기능이 붙었다. 수요일에는 한 센터가 점검에 들어간다. 목요일에 받은 질문은 “그래서 아직도 12대면 돼요?”다.</p>
+<h2 id="s0">1. 12라는 숫자를 거꾸로 풀어 보기</h2>
+<p>주문이 초당 1,200건 들어온다. 서버 한 대가 목표 응답 시간을 지키며 초당 100건을 처리한다. 그러면 12대다. 여기에는 전부 켜져 있고 주문 하나가 예전과 같은 일을 한다는 가정이 숨어 있다.</p>
+<p>추천 기능을 켜고 재보니 한 대가 초당 80건까지 버틴다. 이제 15대가 필요하다. 트래픽 예측은 그대로인데 답이 달라졌다. 엑셀의 12를 15로 고치고 나면 다음 담당자는 계산의 출발점을 다시 찾아야 한다.</p>
+<h2 id="s1">2. 센터 하나가 통째로 빠진다면</h2>
+<p>같은 크기의 센터 세 곳에 고르게 놓자. 한 곳이 빠지면 두 곳이 전체 요청을 받는다. 각 센터가 절반씩 받을 수 있어야 한다. 필요한 서버가 총 15대라면 남은 두 곳에 7.5대씩 있어야 하니 8대씩 준비한다.</p>
+<aside class="callout"><strong>숫자를 바꿔 보자</strong><label>예상 주문 수/초 <input type="number" min="1" value="1200"></label><label>한 대의 안전 처리량/초 <input type="number" min="0" value="80"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>'평소 최소 '+Math.ceil(a/b)+'대 · 한 곳 중단 대비 센터당 '+Math.ceil(a/(2*b))+'대, 총 '+3*Math.ceil(a/(2*b))+'대')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
+<details><summary>전체 24대면 아무렇게나 배치해도 될까?</summary><div class="answer"><p>16대, 4대, 4대로 나누고 가장 큰 곳을 꺼 보자. 8대만 남는다. 같은 총량이라도 어디가 함께 고장 날 수 있는지에 따라 결과가 바뀐다.</p></div></details>
+<h2 id="s2">3. 주문 서버만 늘리면 생기는 일</h2>
+<p>주문마다 재고를 두 번 조회하면 재고 서비스에는 초당 2,400건이 간다. 조회 한 번에 3ms의 CPU 시간을 쓴다면 매초 7,200ms, 즉 코어 7.2개를 쉬지 않고 쓰는 양이다. 여유와 복제 비용은 아직 넣지 않았다.</p>
+<p>이렇게 한 서비스가 다른 서비스에 요구하는 일을 의존 관계라고 한다. 호출 횟수는 코드 변경으로 바뀌고 처리 비용은 장비와 데이터에 따라 바뀐다. 최근 측정 날짜를 같이 보관해야 지난 분기 수치가 계획에 몰래 섞이지 않는다.</p>
+<h2 id="s3">4. 구글의 Auxon에는 무엇을 넣었나</h2>
+<p>책의 Auxon은 필요한 처리량과 배치 조건을 입력받는다. 예를 들어 “사용자 가까이에 두고, 뒷단까지 정해진 지연 안에 도달하고, 장애 때도 이만큼 처리한다”가 서비스 팀이 적을 내용이다. 이런 요구를 의도라고 부른다.</p>
+<p>도구는 가능한 위치와 자원, 서비스 간 관계를 계산 문제로 옮긴다. 각 센터에 얼마씩 놓을지를 미지수로 두고, 한도를 넘지 않는 배치 중 비용 같은 목표에 맞는 답을 찾는다. 책에서 선형계획법이 등장하는 이유다.</p>
+<details><summary>답이 아예 없으면 어떻게 할까?</summary><div class="answer"><p>센터마다 최대 7대라면 두 곳에 14대만 남는다. 현재 성능으로는 초당 80건이 모자란다. 이 숫자를 보여 주면 증설할지, 추천을 줄여 성능을 회복할지, 출시 시점을 옮길지 논의할 수 있다.</p></div></details>
+<h2 id="s4">5. 도구를 만들고도 사람들이 표를 계속 쓰는 이유</h2>
+<p>사용자는 지난달에 되던 배치가 이번 달에 왜 막혔는지 알고 싶다. 계산 결과만 주면 표를 다시 열어 검산한다. 입력값의 출처와 바뀐 제약, 부족한 자원을 함께 보여 주는 편이 낫다.</p>
+<p>책의 프로젝트도 초기 사용자 선정, 지원과 피드백, 개발할 시간 확보를 길게 다룬다. 한 팀의 지난 계획을 도구로 재현해 보고 차이를 설명하는 일부터 시작할 수 있다.</p>
+<details><summary>첫 자동화 대상으로 무엇을 택할까?</summary><div class="answer"><p>매주 사람이 다시 계산하고 여러 팀이 같은 값을 물어보는 부분을 고른다. 자동 계산값과 실제 부하 시험의 차이를 기록하면 어느 가정부터 고칠지 보인다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 18장 · Software Engineering in SRE. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-17.html">← 테스트가 다 통과했는데 왜 주문이 두 번 들어갔을까?</a></p><p><a href="/posts/sre-study-19.html">서울에서 접속했는데 왜 먼 서버로 갈까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
