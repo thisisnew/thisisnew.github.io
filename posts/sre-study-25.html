@@ -1,0 +1,30 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>집계가 99%에서 한 시간째 멈춰 있다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 25장</p><h1>집계가 99%에서 한 시간째 멈춰 있다</h1></header><article><aside class="callout">쏠림과 주기 겹침, 구글 Workflow가 결과를 확정하는 법</aside><nav class="toc"><a href="#s0">1. 매장 수와 일의 양이 다르다</a><a href="#s1">2. 가끔만 느린 날은 시작 시각을 겹쳐 보자</a><a href="#s2">3. 구글 Workflow에서 작업자가 사라지면</a><a href="#s3">4. 늦게 끝난 작업자가 결과를 덮지 못하게</a><a href="#s4">5. 아침에 보고 싶은 숫자</a></nav><p>매장 100곳의 어제 매출을 합친다. 99곳은 1분 안에 끝났다. 마지막 한 곳이 끝나지 않아 아침 보고서는 비어 있다. 화면의 99%는 무엇을 센 걸까?</p>
+<h2 id="s0">1. 매장 수와 일의 양이 다르다</h2>
+<p>작은 매장 99곳에 주문이 100건씩 있다. 대형 매장 한 곳에는 90만 건이 있다. 작은 매장을 모두 끝냈어도 처리한 주문은 9,900건이다. 전체의 약 1.09%다.</p>
+<aside class="callout"><strong>숫자를 바꿔 보자</strong><label>작은 매장 한 곳의 주문 <input type="number" min="1" value="100"></label><label>큰 매장의 주문 <input type="number" min="0" value="900000"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>'99곳 완료 시 주문 기준 '+(100*99*a/(99*a+b)).toFixed(2)+'% 완료')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
+<p>큰 매장 하나를 한 작업자가 독점한다면 작업자를 더 붙여도 그 한 명의 퇴근 시간은 같다. 큰 매장의 주문을 서로 겹치지 않는 범위로 자르고 부분 합계를 합친다. 합계를 낼 때는 쉽지만 구매자 수를 단순히 더하면 두 구간에 모두 등장한 고객을 두 번 센다.</p>
+<details><summary>평균 주문액도 합칠 수 있나?</summary><div class="answer"><p>각 구간의 금액 합과 주문 수를 따로 더한 뒤 나눈다. 1명이 10만 원을 쓴 구간과 99명이 각 1만 원을 쓴 구간의 평균은 10,900원이다. 두 평균을 반씩 섞으면 55,000원이 된다.</p></div></details>
+<h2 id="s1">2. 가끔만 느린 날은 시작 시각을 겹쳐 보자</h2>
+<p>매출 집계는 10분마다, 추천 학습 자료 추출은 15분마다 시작한다. 정각에 같이 시작하면 30분마다 같은 저장소를 동시에 읽는다. 각각 따로 측정하면 멀쩡하다. 책은 겹치는 주기로 부하가 도드라지는 모습을 무아레 패턴이라고 부른다.</p>
+<p>시작을 조금씩 분산하고 동시에 읽는 양을 제한한다. 매번 전량을 한꺼번에 모으는 대신 새로 도착한 분량을 계속 처리하면 몰림이 줄어든다. 늦게 온 주문을 어느 날짜에 반영할지도 정해 둔다.</p>
+<h2 id="s2">3. 구글 Workflow에서 작업자가 사라지면</h2>
+<p>Task Master는 어떤 조각이 대기 중인지, 누가 맡았는지, 어느 결과가 확정됐는지를 관리한다. 빠르게 조회하려고 메모리에 두고 바뀐 내용은 복구할 수 있도록 기록한다. 거대한 결과 파일 자체를 전부 기억할 필요는 없다. 확정된 파일의 위치를 가리키면 된다.</p>
+<p>작업자 A가 7번 조각을 일정 시간 맡는다. 이 한시적인 권리가 임대다. A가 멈춰 기한이 지나면 B가 같은 조각을 가져간다. 그때 A가 다시 살아났다.</p>
+<h2 id="s3">4. 늦게 끝난 작업자가 결과를 덮지 못하게</h2>
+<p>A와 B가 같은 파일에 쓰면 권한을 잃은 A가 B의 파일을 망가뜨릴 수 있다. 그래서 시도마다 서로 다른 이름으로 쓴다. 다음으로 결과를 등록하는 순간에 유효한 임대를 확인한다. B만 유효하면 B 파일의 위치만 공개된다.</p>
+<details><summary>파일 이름만 다르면 충분할까?</summary><div class="answer"><p>다음 단계가 폴더 전체를 훑으면 두 파일을 전부 읽는다. 확정된 결과 목록을 따라 읽어야 한다. 채택되지 않은 파일은 참조가 없는지 확인한 뒤 정리한다.</p></div></details>
+<h2 id="s4">5. 아침에 보고 싶은 숫자</h2>
+<p>마지막 성공 시각, 결과에 포함된 가장 최근 입력 시각, 남은 데이터 양, 가장 오래된 미처리 조각을 같이 표시한다. 오늘 8시에 성공한 작업이 그제 자료만 읽었다면 오늘 보고서가 준비됐다고 할 수 없다.</p>
+<details><summary>복구 훈련은 어디서 끊어 볼까?</summary><div class="answer"><p>파일 저장 직후 결과 등록 전에 작업자를 멈춘다. 재할당 뒤 두 파일이 생겨도 공개 합계가 한 번만 늘었는지 확인한다. 마지막으로 원본 합과 대조한다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 25장 · Data Processing Pipelines. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-24.html">← 새벽 두 시 정산, 실행 직후 서버가 죽었다</a></p><p><a href="/posts/sre-study-26.html">복제본 세 개에서 주문이 동시에 사라졌다 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
