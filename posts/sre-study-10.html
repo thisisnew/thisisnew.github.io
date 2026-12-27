@@ -1,0 +1,76 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>오류율이 15%인데 왜 당직 전화가 안 왔을까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 10</p><h1>오류율이 15%인데 왜 당직 전화가 안 왔을까?</h1></header><article><aside class="callout">실전 알림 · Borgmon 시계열과 라벨, 오류율과 지속 시간으로 호출 판단하기</aside><nav class="toc"><a href="#s0">1. 오류율이 15%인데 왜 전화가 안 왔을까?</a><a href="#s1">2. 애플리케이션은 어떻게 모니터링에 참여할까?</a><a href="#s2">3. Borgmon이 숫자를 가지러 오는 방식</a><a href="#s3">4. 시계열과 라벨 · 같은 이름의 숫자 수천 개를 구분하기</a><a href="#s4">5. 서버별 오류율 50%와 1%를 합쳐 보자</a><a href="#s5">6. 10분을 봤는데 또 2분을 기다리는 이유</a><a href="#s6">7. 규칙이 발화한 다음 누가 전화를 받을까?</a><a href="#s7">8. 알림 규칙에 테스트를 붙인다면</a></nav><h2 id="s0">1. 오류율이 15%인데 왜 전화가 안 왔을까?</h2>
+<p>주문 조회 API의 오류율이 15%다. 당직 규칙에는 분명히 ‘오류율 1% 초과’라고 적혀 있다. 그런데 휴대폰은 조용하다. 알림 시스템이 고장 났을까?</p>
+<p>책의 10장 예제에는 조건이 두 개 더 있다. 최근 10분을 기준으로 오류가 초당 1건보다 많이 발생해야 하고, 두 조건을 동시에 만족한 상태가 2분간 이어져야 한다.</p>
+<aside class="callout">10분 동안 100건 중 15건이 실패했다. 오류율은 15%지만 초당 실패는 15 ÷ 600 = 0.025건이다. 이 규칙이라면 전화가 오지 않는다.</aside>
+<p>그럼 같은 15%인데 10분 동안 요청이 1만 건이라면 어떨까? 실패는 1,500건이다. 초당 2.5건이므로 이번엔 지속 시간을 확인할 차례다.</p>
+<p>6장에서는 사람을 깨워야 할 상황을 골랐다. 이번에는 서버 안의 숫자가 어떻게 전화 한 통이 되는지 직접 계산해 보자.</p>
+<h2 id="s1">2. 애플리케이션은 어떻게 모니터링에 참여할까?</h2>
+<p>주문 조회를 처리하는 프로그램 안에 숫자 두 개를 둔다. 요청을 끝낼 때 응답 코드가 200이면 성공 칸에, 500이면 실패 칸에 1을 더한다. 여기서는 두 종류의 응답만 있다고 가정한다.</p>
+<p>프로그램의 동작을 숫자로 관찰할 수 있도록 이런 기록을 넣는 일을 계측이라고 한다. 계측을 해 두면 오류 로그를 전부 읽지 않아도 최근에 실패가 얼마나 늘었는지 알 수 있다.</p>
+<h3>어제부터 쌓인 숫자로 방금 10분을 계산하기</h3>
+<div class="grid"><table><tr><th>시각</th><th>200 누적 건수</th><th>500 누적 건수</th></tr>
+<tr><td>09시 00분</td><td>80,000</td><td>2,000</td></tr>
+<tr><td>09시 10분</td><td>88,500</td><td>3,500</td></tr></table></div>
+<p>성공은 8,500건, 실패는 1,500건 늘었다. 둘을 더하면 요청 10,000건이다. 이처럼 누적해서 증가하는 수치를 카운터라고 한다. 현재 대기열 길이처럼 늘었다 줄었다 하는 수치는 게이지라고 부른다.</p>
+<p>대기열 길이가 100에서 100으로 유지됐다고 처리한 일이 0건은 아니다. 1,000건이 들어오고 동시에 1,000건이 끝났을 수 있다. 처리한 양을 알고 싶다면 완료 건수를 별도 카운터로 남겨야 한다.</p>
+<details><summary>접수할 때 전체 요청을 세고 끝날 때 실패를 세면 될까?</summary><div class="answer"><p>짧은 구간에서는 시작과 완료 시각 차이 때문에 서로 다른 요청 집단을 나눌 수 있다. 장애로 처리가 밀리면 특히 심하다. 완료 응답의 비율을 구하려면 같은 완료 기준으로 분자와 분모를 맞추고, 완료조차 안 되는 요청은 별도의 진행 중 수치나 외부 점검으로 본다.</p></div></details>
+<h2 id="s2">3. Borgmon이 숫자를 가지러 오는 방식</h2>
+<p>책의 구글 시스템에서 프로그램은 진단용 HTTP 경로에 변수와 현재 값을 공개한다. 책에 등장하는 이름은 /varz다. Borgmon이라는 모니터링 프로그램이 정해진 간격으로 여기에 접속해 값을 가져간다. 수집기가 먼저 와서 읽어 가는 동작을 스크레이핑이라고 한다.</p>
+<p>2장에서 태스크의 실제 주소가 바뀔 수 있다고 했다. 수집기도 대상 목록을 갱신해야 한다. 이미 없어진 프로세스만 계속 조회하면서 살아 있는 새 프로세스를 빼먹으면 그래프가 틀어진다.</p>
+<ul><li>먼저 대상 이름을 IP와 포트로 바꿀 수 있었는지 확인한다.</li><li>해당 주소에 연결해서 지표를 읽었는지 확인한다.</li><li>대상의 상태 검사는 성공했는지, 수집은 언제 끝났는지 기록한다.</li></ul>
+<p>이렇게 하면 응답이 없을 때 ‘이름을 못 찾았다’, ‘연결했지만 지표를 못 읽었다’, ‘수집은 됐지만 프로그램의 상태 검사가 실패했다’를 나눌 수 있다.</p>
+<details><summary>수집 실패 때 실패 건수를 0으로 채우면 그래프가 깔끔해지지 않을까?</summary><div class="answer"><p>고장 난 서버가 통계에서 사라지는 순간 전체 오류율이 좋아질 수 있다. 0은 실제로 확인한 결과다. 값이 없을 때는 마지막 성공 수집 시각과 수집에 성공한 대상 비율을 별도로 표시한다.</p></div></details>
+<h2 id="s3">4. 시계열과 라벨 · 같은 이름의 숫자 수천 개를 구분하기</h2>
+<p>시계열은 시간순으로 이어 놓은 관측값이다. 09시 00분에 2,000, 09시 10분에 3,500처럼 시각과 값이 짝을 이룬다. 그런데 서버가 두 대이고 응답 종류가 두 개라면 시계열이 네 개가 된다.</p>
+<p><code>http_responses{job="order", instance="A", code="500"}</code></p>
+<p>여기서 http_responses는 무엇을 셌는지, job은 어떤 프로그램인지, instance는 어느 실행본인지, code는 어떤 응답인지 알려 준다. 이런 구분표를 라벨이라고 한다. 위 표기는 개념을 설명하기 위해 줄인 예시다.</p>
+<p>A의 500과 B의 500을 고르면 같은 종류의 실패를 비교할 수 있다. 특정 시각에 각 시계열에서 값 하나씩을 뽑아 모으면 여러 서버의 상태를 한꺼번에 계산할 수 있다. 책의 벡터라는 말은 우선 이 숫자 묶음으로 이해하면 된다.</p>
+<h3>주문번호도 라벨로 넣으면 추적하기 쉽지 않을까?</h3>
+<p>서버 20개, 응답 종류 5개, 경로 10개가 모두 조합되면 시계열은 최대 1,000개다. 여기에 매번 달라지는 주문번호까지 넣으면 새로운 주문이 들어올 때마다 새 시계열이 계속 생길 수 있다. 이처럼 서로 다른 조합이 얼마나 많이 생기는지를 카디널리티라고 한다.</p>
+<p>그래서 지표에는 실제로 묶어서 비교할 구분값을 남긴다. 주문번호 하나를 따라갈 때는 필요한 접근 통제와 보관 정책을 적용한 로그나 추적 기록을 사용한다. 경로도 주문번호가 박힌 실제 주소 대신 /orders/{id} 같은 틀로 묶을 수 있다.</p>
+<h2 id="s4">5. 서버별 오류율 50%와 1%를 합쳐 보자</h2>
+<div class="grid"><table><tr><th>최근 10분</th><th>전체 응답</th><th>오류</th><th>오류율</th></tr>
+<tr><td>서버 A</td><td>10건</td><td>5건</td><td>50%</td></tr>
+<tr><td>서버 B</td><td>9,990건</td><td>100건</td><td>약 1.001%</td></tr></table></div>
+<p>A와 B의 오류율을 평균 내면 약 25.5%다. 하지만 고객이 보낸 전체 10,000건에서 실패는 105건이다. 전체 오류율은 1.05%다. A에 요청이 거의 없는데도 B와 똑같은 무게를 주면 전체 상황이 크게 왜곡된다.</p>
+<h3>책의 규칙을 우리말로 풀면</h3>
+<ul><li>태스크별로 최근 10분의 카운터 증가량을 초당 값으로 바꾼다. 단순 예제에서는 증가량을 600초로 나눈다.</li><li>오류 응답의 초당 값만 모아 더한다. 여기서는 105 ÷ 600 = 초당 0.175건이다.</li><li>모든 응답의 초당 값을 더한다. 10,000 ÷ 600이므로 약 16.67건이다.</li><li>오류 속도를 전체 속도로 나눈다. 양쪽에 같은 600초가 들어가므로 결국 105 ÷ 10,000과 같다.</li></ul>
+<p>태스크별로 먼저 변화율을 구하는 데도 이유가 있다. A가 재시작해 카운터가 초기화되는 동안 B의 수치가 크게 늘면 두 누적값을 먼저 합친 그래프에서 초기화가 가려질 수 있다. 재시작을 고려하는 계산은 개별 시계열에서 먼저 한다.</p>
+<details><summary>전체 1.05%만 보면 A의 50%는 무시해도 될까?</summary><div class="answer"><p>A가 특정 고객사만 담당한다면 고객사 절반이 실패하고 있을 수 있다. 전체 요청 지표는 전체 영향 판단에 쓰고, 특정 지역이나 고객 집단의 피해가 묻히는지 별도로 본다. 반대로 요청 10건만으로 다음 한 시간의 실패율을 확정할 수는 없다.</p></div></details>
+<h2 id="s5">6. 10분을 봤는데 또 2분을 기다리는 이유</h2>
+<p>최근 10분은 지금 값을 계산할 때 뒤로 얼마만큼의 데이터를 펼쳐 볼지 정하는 기간이다. 2분은 그렇게 계산한 조건이 계속 참인지 확인하는 시간이다. 두 시계가 담당하는 일이 다르다.</p>
+<p>이미 충분한 과거 데이터가 있고 30초마다 규칙을 평가한다고 해 보자.</p>
+<div class="grid"><table><tr><th>평가 시각</th><th>오류율과 초당 오류 수 조건</th><th>상태</th></tr>
+<tr><td>09시 10분 00초</td><td>둘 다 충족</td><td>대기 시작</td></tr>
+<tr><td>09시 10분 30초</td><td>둘 다 충족</td><td>30초 대기</td></tr>
+<tr><td>09시 11분 00초</td><td>한 조건 미달</td><td>대기 해제</td></tr>
+<tr><td>09시 11분 30초</td><td>둘 다 다시 충족</td><td>새로 대기 시작</td></tr>
+<tr><td>09시 13분 30초</td><td>그사이 계속 충족</td><td>발화 조건 충족</td></tr></table></div>
+<p>책의 예시는 두 조건 모두 ‘초과’다. 1%와 정확히 같으면 첫 조건을 통과하지 못한다. 10분간 실패가 정확히 600건이면 초당 1건이라 두 번째 조건을 통과하지 못한다.</p>
+<section class="callout"><b>직접 계산해 보기</b><label>최근 10분간 전체 응답 <input type="number" value="100" min="0" max="100000000"></label><label>그중 오류 응답 <input type="number" value="15" min="0" max="100000000"></label><label>두 조건이 계속 충족된 시간(초) <input type="number" value="120" min="0" max="100000000"></label><output aria-live="polite"></output><p>전체 10,000건과 실패 1,500건으로 바꿔 보자. 유지 시간은 과거의 평가 결과를 알고 있다고 가정하고 직접 넣는다.</p></section><script>const fields=[...document.querySelectorAll('input')],out=document.querySelector('output'),fmt=x=>Number(x.toFixed(4)).toLocaleString('ko-KR');function calc(a,b,c){return b>a?'오류 수가 전체 응답보다 많다.':!a?'표본 없음 · 트래픽과 수집 상태 확인':'오류율 '+fmt(b*100/a)+'% · 초당 '+fmt(b/600)+'건 · '+(b*100<=a||b<=600?'수치 조건 미달':c<120?'대기 중 · '+(120-c)+'초 더 유지 필요':'발화 조건 충족')}function render(){out.textContent=fields.every(f=>f.value!==''&&f.validity.valid)?calc(...fields.map(f=>f.valueAsNumber)):'입력 범위 안의 정수를 넣어 주세요.'}fields.forEach(f=>f.oninput=render);render()</script>
+<details><summary>방금 장애가 시작됐다면 무조건 12분 뒤에 울릴까?</summary><div class="answer"><p>예전 10분 기록이 이미 있다면 새 오류가 들어오면서 다음 평가에서 곧바로 경계를 넘을 수도 있다. 반대로 이전 성공 건수가 매우 많으면 한동안 희석된다. 수집 간격, 평가 간격, 조건 유지 시간과 통지 과정도 영향을 준다.</p></div></details>
+<details><summary>요청이 드문 서비스에서 한 건만 실패해도 큰일이라면?</summary><div class="answer"><p>이 책의 예시를 그대로 쓰면 중요한 사건을 놓칠 수 있다. 하루 한 번만 실행되는 정산은 초당 오류 수보다 마감 시각까지 완료됐는지를 보는 편이 낫다. 알림 규칙은 업무 피해에 맞게 고른다.</p></div></details>
+<h2 id="s6">7. 규칙이 발화한 다음 누가 전화를 받을까?</h2>
+<p>Borgmon이 조건을 평가해 경보가 활성화됐다고 판단하면 책의 Alertmanager가 통지 경로를 정한다. 주문팀과 검색팀 중 누가 받을지, 당장 호출할지, 관련된 경보끼리 묶을지를 여기서 다룬다.</p>
+<p>같은 랙의 서버 스무 대가 동시에 사라지면 각 서버마다 전화하는 대신 랙 장애에 묶어 전달할 수 있다. 더 상위의 원인이 명확한 동안 일부 하위 통지를 억제하는 방법도 있다. 다만 서로 독립된 오류를 가리지 않도록 범위를 정하고 원래 사건을 조사할 기록을 남긴다.</p>
+<h3>수집기가 감당할 대상이 많아지면</h3>
+<p>모든 서버의 지표를 한곳에서 가져오면 수집기부터 한계에 닿는다. 대상들을 나눠 여러 수집기가 맡는 방식을 샤딩이라고 한다. 각 지역이 초당 오류 수와 전체 요청 수를 계산해 상위로 전달하면 상위 계층은 지역별 원본을 모두 가져오지 않고도 전체 비율을 계산할 수 있다.</p>
+<p>비율만 전달하면 앞의 A와 B 문제가 다시 생긴다. 상위에서 계산할 때 필요한 분자와 분모를 같이 넘겨야 한다. 어느 지역의 집계가 오래됐는지도 확인한다.</p>
+<h2 id="s7">8. 알림 규칙에 테스트를 붙인다면</h2>
+<p>주문 서버가 전부 정상이라고 보고하는데 고객이 접속하지 못할 수도 있다. 책에서 Prober는 바깥에서 실제 프로토콜 요청을 보내 성공 여부와 지연을 확인한다. 서비스의 공개 주소와 부하 분산기 뒤쪽을 따로 확인하면 어디까지 도달하는지 비교할 수 있다.</p>
+<p>규칙을 수정했다면 정상, 경계와 정확히 같은 값, 잠깐만 튄 오류, 지속 오류, 수집 누락을 차례로 넣어 본다. 예를 들어 위 계산기에 10,000건과 실패 600건을 넣으면 비율은 6%라도 통과하지 않는다. 601건으로 올리면 비로소 초당 1건을 넘는다.</p>
+<aside class="callout">마지막에는 알림을 받은 사람이 해당 서비스와 지역을 알아볼 수 있는지, 원본 그래프를 열 수 있는지, 무엇을 해야 하는지까지 확인한다. 여기서부터 11장의 온콜이다.</aside>
+<details><summary>복습 · 전체 요청이 0건일 때 오류율은 0%일까?</summary><div class="answer"><p>0을 0으로 나눌 수 없다. 트래픽이 원래 없는 시간인지, 수집이 끊겼는지, 입구 장애로 아무도 들어오지 못하는지 다른 신호로 확인한다.</p></div></details>
+<details><summary>복습 · 성공이 항상 HTTP 200 하나로 정해질까?</summary><div class="answer"><p>이 글 첫 계산에서만 그렇게 단순화했다. 실제 API는 생성 성공을 201로 돌려줄 수도 있다. 반대로 200 안에 업무 실패를 담기도 한다. 응답 분류 규칙부터 서비스에 맞춰야 한다.</p></div></details></article><footer>읽은 글 · Jamie Wilkinson, <a href="https://sre.google/sre-book/practical-alerting/">Site Reliability Engineering, Chapter 10. Practical Alerting</a>. 구글 사례는 책에 소개된 당시를 기준으로 하며 실습과 서비스 상황은 설명을 위해 구성했다.<p><a href="/posts/sre-part-03.html">← 판매를 열고 17분 동안 주문이 없었다. 무엇부터 고칠까?</a></p><p><a href="/posts/sre-study-11.html">11장 · 새벽 2시, 당직 전화에 5분 안에 응답하라는 뜻 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
