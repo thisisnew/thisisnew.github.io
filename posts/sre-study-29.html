@@ -1,0 +1,30 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>문의는 5분이면 끝나는데 코딩은 왜 하루 종일 밀릴까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 29장</p><h1>문의는 5분이면 끝나는데 코딩은 왜 하루 종일 밀릴까?</h1></header><article><aside class="callout">긴급 호출과 일반 문의를 나누고 집중 시간을 확보하는 법</aside><nav class="toc"><a href="#s0">1. 질문 하나가 작업을 두 번 바꾼다</a><a href="#s1">2. 기다릴 수 있는 시간을 먼저 정한다</a><a href="#s2">3. 일정표에 처음부터 두 종류의 날을 만든다</a><a href="#s3">4. 금요일에는 답한 개수보다 질문 내용을 본다</a><a href="#s4">5. 내일 바로 해 볼 작은 실험</a></nav><p>오전 10시부터 코드를 고쳤다. 슬랙 질문 세 건에 답하고 권한 요청 두 건을 확인했다. 시계는 11시 반인데 테스트 한 줄이 그대로다. 답변 시간을 더하면 25분밖에 안 된다. 나머지는 어디로 갔을까?</p>
+<h2 id="s0">1. 질문 하나가 작업을 두 번 바꾼다</h2>
+<p>재고 차감이 두 번 일어나는 조건을 추적하던 중이었다. 세 개의 로그를 대조해 어떤 트랜잭션이 먼저 끝났는지 겨우 알아냈다. 그때 “어제 파일 다시 뽑아 주실래요?”가 온다.</p>
+<p>파일을 찾으러 갈 때 한 번, 돌아와 로그의 순서를 복원할 때 한 번 작업을 바꾼다. 복귀 비용은 매번 다르다. 아래 숫자는 직접 재 본 값으로 바꿔 보는 예시다.</p>
+<aside class="callout"><strong>숫자를 바꿔 보자</strong><label>서로 떨어진 문의 수 <input type="number" min="1" value="5"></label><label>한 번 복귀하는 데 걸린 분 <input type="number" min="0" value="13"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>'답변이 건당 5분이면 답변 '+5*a+'분 + 복귀 '+a*b+'분 = '+a*(5+b)+'분')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
+<p>같은 다섯 건을 한 번에 처리할 수 있다면 위 가정에서 25분과 복귀 한 번, 총 38분이다. 다만 기다려도 되는 일에만 가능한 계산이다.</p>
+<h2 id="s1">2. 기다릴 수 있는 시간을 먼저 정한다</h2>
+<p>결제 승인 후 주문이 생기지 않는다면 지금 당직자를 부른다. 다음 주 행사 전에 한도를 올리는 일은 담당자와 기한이 보이는 티켓으로 남긴다. 자동으로 회복됐고 나중에 추세만 볼 이벤트는 기록으로 보낸다.</p>
+<p>여기서 응답 약속과 해결 약속은 다르다. 오늘 중 접수한다는 말은 오늘 고친다는 뜻으로 들릴 수 있다. 첫 답에 “오늘 4시에 담당자를 정하고 내일 정오에 가능 일정을 알려드린다”고 쓰면 재문의할 이유가 줄어든다.</p>
+<details><summary>보낸 사람은 다 급하다고 한다면?</summary><div class="answer"><p>기다리는 동안 어떤 손실이 늘어나는지, 우회 방법이 있는지, 마지막으로 결정할 시각이 언제인지 묻는다. 배포 예정일이 오늘이어도 실제 고객 피해가 진행 중인 일과 순서가 다를 수 있다.</p></div></details>
+<h2 id="s2">3. 일정표에 처음부터 두 종류의 날을 만든다</h2>
+<p>책은 프로젝트에 몰입하는 시간과 요청을 받는 시간을 덩어리로 묶는다. 일주일 단위가 부담되면 반나절부터 시험할 수 있다. 그 시간에 누가 공용 채널을 보고 누가 백업하는지 공개한다.</p>
+<p>담당자에게 같은 분량의 개발 계획을 그대로 얹으면 야근으로 비용이 옮겨 간다. 당직과 일반 요청이 동시에 폭주할 때에는 일반 요청을 다른 사람에게 넘기는 조건도 정한다.</p>
+<h2 id="s3">4. 금요일에는 답한 개수보다 질문 내용을 본다</h2>
+<p>일주일치 티켓을 펼치니 40건 중 22건이 “파일이 언제 완성되나요?”다. 파일을 만드는 속도보다 진행 상태를 볼 방법이 없다는 점이 먼저 눈에 띈다. 완료 예정 시각과 최종 갱신 시각, 실패 시 연락처를 요청 화면에 붙인다.</p>
+<details><summary>문의가 줄었는데 일이 더 밀릴 수도 있나?</summary><div class="answer"><p>창구를 찾지 못해 포기했을 수 있다. 가장 오래 기다린 티켓, 첫 답까지 걸린 시간, 재문의와 개인 메시지 이동을 같이 본다.</p></div></details>
+<h2 id="s4">5. 내일 바로 해 볼 작은 실험</h2>
+<p>오전에는 한 명이 일반 문의를 모은다. 다른 사람은 하던 작업을 이어 간다. 오후에 역할을 바꾸면서 미해결 건마다 다음 행동과 시각을 남긴다. 그날 마지막에 긴급 요청이 늦어졌는지와 실제로 이어서 일할 수 있었던 시간을 각각 묻는다.</p></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 29장 · Dealing with Interrupts. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-28.html">← 첫 온콜 전날, 혼자 맡아도 되는지 어떻게 알까?</a></p><p><a href="/posts/sre-study-30.html">밀린 티켓을 다 지웠는데 다음 주에 또 쌓였다 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
