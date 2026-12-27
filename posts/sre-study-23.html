@@ -1,0 +1,31 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>서로 자기가 리더라는 서버가 둘이면 누굴 믿을까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 23장</p><h1>서로 자기가 리더라는 서버가 둘이면 누굴 믿을까?</h1></header><article><aside class="callout">과반수, Paxos, 임대와 오래된 리더의 쓰기</aside><nav class="toc"><a href="#s0">1. 침묵으로 알 수 없는 것</a><a href="#s1">2. 세 번째 복제본이 바꾸는 것</a><a href="#s2">3. Paxos에서 새 제안자가 먼저 하는 질문</a><a href="#s3">4. 결정 한 칸이 어떻게 서비스가 될까</a><a href="#s4">5. 다섯 대가 어디에 있는가</a></nav><p>두 서버가 쿠폰 마지막 한 장을 관리한다. A가 리더이고 B는 대기 중이다. B에게서 A가 5초째 보이지 않는다. B가 발급을 시작해도 될까?</p>
+<h2 id="s0">1. 침묵으로 알 수 없는 것</h2>
+<p>A의 전원이 꺼진 경우와 두 서버 사이의 선만 끊어진 경우에 B가 보는 화면은 같다. 두 번째 경우 A는 여전히 고객을 받고 있다. B도 발급하면 각자 남은 한 장을 내준다.</p>
+<p>네트워크가 갈라져 서로 소식을 주고받을 수 없는 상황을 분할이라고 한다. 이때 어느 쪽에 요청해도 정상 처리를 보장하면서 동시에 하나의 최신 순서까지 지키기는 어렵다. CAP에서 말하는 선택이 구체적으로 드러나는 순간이다.</p>
+<h2 id="s1">2. 세 번째 복제본이 바꾸는 것</h2>
+<p>A, B, C 중 둘의 동의가 필요하다고 정하자. A와 B가 결정에 참여했다. 나중에 B와 C가 모여도 B가 겹친다. 세 명 중 두 명을 두 번 고르면 한 명 이상 겹친다. 결정에 필요한 이런 집합을 정족수라고 한다.</p>
+<aside class="callout"><strong>숫자를 바꿔 보자</strong><label>복제본 수 <input type="number" min="1" value="5"></label><label>접근할 수 없는 수 <input type="number" min="0" value="2"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>b>a?'복제본 수를 확인하자':'과반 '+(Math.floor(a/2)+1)+'대 · 남은 '+(a-b)+'대 · '+(a-b>Math.floor(a/2)?'수적으로 결정 가능':'새 결정 중단'))(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
+<p>세 대와 네 대는 모두 한 대의 장애까지 버틴다. 네 대 중 두 대는 절반이다. 다섯 대로 가면 두 대를 잃어도 세 대가 남는다. 이 계산은 고정된 구성의 과반수 방식이며 남은 노드끼리 통신해야 한다.</p>
+<details><summary>그냥 다수결로 매번 다시 뽑으면 될까?</summary><div class="answer"><p>겹친 B가 지난 결정을 잊거나 마음대로 뒤집으면 소용없다. 정족수의 겹침은 정보를 전달할 통로다. 무엇을 기록하고 다음 제안자가 어떤 값을 따라야 하는지가 합의 규약의 핵심이다.</p></div></details>
+<h2 id="s2">3. Paxos에서 새 제안자가 먼저 하는 질문</h2>
+<p>기록의 한 칸만 보자. 제안자는 더 높은 번호로 과반에게 준비를 요청한다. 응답자는 더 낮은 번호의 제안을 받지 않겠다고 약속하고 이전에 수락한 번호와 값이 있다면 알려 준다.</p>
+<p>응답 중 수락 기록이 있으면 제안자는 그중 번호가 가장 높은 값을 이어받는다. 없다면 새 값을 제안할 수 있다. 그 번호와 값을 과반이 수락하면 그 칸의 값이 정해진다. 약속과 수락 기록은 재시작해도 남아야 한다.</p>
+<p>A와 B가 ‘주문 7에 발급’을 수락한 직후 답장이 사라졌다고 하자. 새 제안자가 B와 C에 묻는다. B가 그 값을 알려 주고 다른 수락 기록이 없다면 새 제안자도 주문 7을 이어 간다. 고객이 답을 못 받은 것과 값이 정해지지 않은 것은 다르다.</p>
+<h2 id="s3">4. 결정 한 칸이 어떻게 서비스가 될까</h2>
+<p>여러 칸에 명령을 순서대로 기록하고 각 복제본이 같은 초기 상태에서 같은 규칙으로 적용한다. 첫 명령으로 수량이 0이 되면 다음 발급은 거절된다. 이것이 복제 상태 머신이다. 각 서버가 제멋대로 현재 시각을 보고 결과를 바꾸면 같은 순서로 읽어도 어긋난다.</p>
+<details><summary>리더를 뽑았는데 왜 쓰기 번호까지 필요할까?</summary><div class="answer"><p>잠시 멈춘 옛 리더가 임대 기한이 지난 뒤 깨어날 수 있다. 외부 저장소가 새 리더의 번호 42를 기록한 뒤에는 이전 번호 41의 쓰기를 거부하도록 만들 수 있다. 저장소가 번호를 검사해야 효과가 있다.</p></div></details>
+<h2 id="s4">5. 다섯 대가 어디에 있는가</h2>
+<p>같은 전원에 세 대가 물려 있다면 전원 하나로 과반을 잃는다. 반대로 멀리 흩어 놓으면 과반 응답에 필요한 네트워크 왕복과 디스크 기록이 길어진다. 안정된 리더와 일괄 기록은 반복 비용을 줄이지만 묶음을 기다리는 시간도 생긴다.</p>
+<details><summary>한 대가 늘 뒤처져도 서비스는 되는데?</summary><div class="answer"><p>다른 한 대를 점검할 때 그 느린 복제본이 과반에 꼭 필요해질 수 있다. 복제 지연, 리더 교체, 결정 시간과 장애 구역별 남는 표를 점검 전에 확인한다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 23장 · Managing Critical State — Distributed Consensus for Reliability. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-22.html">← 서버 한 대가 멈췄는데 왜 전부 쓰러질까?</a></p><p><a href="/posts/sre-study-24.html">새벽 두 시 정산, 실행 직후 서버가 죽었다 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
