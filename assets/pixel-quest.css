@@ -97,3 +97,5 @@ body[data-series] .series-home{display:table;margin-bottom:22px;padding:7px 12px
 
 /* Redis category: rose-red, preserving the shared pixel skin. */
 [data-category="redis"],[data-filter="redis"],[data-category-link="redis"],body[data-series="redis"]{--series-ink:#923c42;--series-tint:#f8e4e3;--series-edge:#cf9193}
+
+[data-category="sre"],[data-filter="sre"],[data-category-link="sre"],body[data-series="sre"]{--series-ink:#225e57;--series-tint:#e0f2ea;--series-edge:#69ab99}
