@@ -1,0 +1,31 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>요청을 반씩 줬는데 한 서버만 바쁘다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
+.toc a,output,label{display:block}
+.toc,.callout{padding:16px 20px;margin:22px 0}
+summary{display:block}
+article p,article li{font-size:clamp(16px,2vw,17px);line-height:1.9}
+article li{margin-bottom:1em}
+label,output{margin:12px 0}
+input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;color:#40364a;border:2px solid #544553}
+input{width:7em}
+output{color:var(--series-ink);font-weight:700}
+footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 20장</p><h1>요청을 반씩 줬는데 한 서버만 바쁘다</h1></header><article><aside class="callout">연결 일부만 고르는 법과 가중 라운드 로빈</aside><nav class="toc"><a href="#s0">1. 한 건이라는 단위에 숨은 차이</a><a href="#s1">2. 모두에게 연결해 두면 생기는 비용</a><a href="#s2">3. 제비뽑기 대신 조를 짜 보자</a><a href="#s3">4. 가장 한가해 보이는 서버의 함정</a><a href="#s4">5. 종료하는 서버도 한동안 살아 있어야 한다</a></nav><p>주문 서버 A와 B가 각각 100건을 받았다. A는 CPU 20%, B는 90%다. 요청을 한 건씩 번갈아 보냈는데도 B 앞에만 줄이 생겼다.</p>
+<h2 id="s0">1. 한 건이라는 단위에 숨은 차이</h2>
+<p>A가 받은 100건은 전부 한 줄 조회라서 건당 CPU 2ms를 쓴다. B는 그중 10건이 주문 이력 전체를 내려받는 작업이라 건당 72ms가 걸린다. 나머지 90건은 2ms짜리다.</p>
+<p>A는 200ms, B는 720+180=900ms를 쓴다. 1초 동안 코어 하나씩을 썼다면 위 숫자와 맞는다. 번갈아 보내는 라운드 로빈은 순서를 지켰다. 요청마다 일이 달랐다.</p>
+<details><summary>요청 비용을 미리 모르면?</summary><div class="answer"><p>실행 중인 요청 수를 보거나 응답에 서버가 직접 잰 사용량을 실어 보낼 수 있다. 오래 걸리는 이유가 CPU인지 외부 응답 대기인지도 함께 본다.</p></div></details>
+<h2 id="s1">2. 모두에게 연결해 두면 생기는 비용</h2>
+<p>여기서 클라이언트는 휴대폰이 아니라 재고를 묻는 주문 서버 프로세스다. 주문 프로세스 300개가 재고 프로세스 100개와 하나씩 연결하면 3만 개다. 쉬는 연결도 소켓과 메모리를 차지하고 상태 확인을 주고받는다.</p>
+<aside class="callout"><strong>숫자를 바꿔 보자</strong><label>주문 프로세스 수 <input type="number" min="1" value="300"></label><label>하나가 연결할 재고 서버 수 <input type="number" min="0" value="10"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>b>100?'재고 서버는 총 100대다':'전체 '+a*100+'개에서 '+a*b+'개로 감소 · 재고 서버당 평균 '+(a*b/100).toFixed(1)+'개')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
+<p>각자 일부만 골라 연결하는 방식을 서브세팅이라고 한다. 평균 30개가 연결된다는 말만으로 100대가 고르게 선택됐는지는 모른다.</p>
+<h2 id="s2">3. 제비뽑기 대신 조를 짜 보자</h2>
+<p>재고 서버가 A~F 여섯 대이고 주문 서버 세 대가 둘씩 고른다. 독립적으로 뽑았더니 AB, AB, CD다. E와 F는 놀고 A와 B는 두 곳에서 불린다.</p>
+<p>책의 결정적 서브세팅을 작게 그려 보자. 같은 그룹의 주문 서버들이 똑같이 섞인 목록 D A F C B E를 만든다. 자기 순번에 맞춰 DA, FC, BE를 가져간다. 다음 그룹은 다른 순서로 섞는다. 한 그룹이 완성될 때마다 여섯 대가 한 번씩 들어간다.</p>
+<details><summary>그럼 CPU도 같아질까?</summary><div class="answer"><p>DA를 고른 주문 서버만 대형 고객을 처리하면 D와 A에 일이 몰린다. 연결 상대를 고르는 일과 매 요청을 누구에게 보낼지는 별개의 결정이다.</p></div></details>
+<h2 id="s3">4. 가장 한가해 보이는 서버의 함정</h2>
+<p>내가 A에 보낸 미완료 요청은 0건, B에는 2건이다. 그런데 다른 팀이 A에 이미 100건을 보냈다. 내 연결만 보는 최소 부하 방식은 A를 고른다. 관측 범위가 좁아서 생긴 오판이다.</p>
+<p>가중 라운드 로빈은 처리 여력이 큰 대상에 더 많은 차례를 준다. 예를 들어 A와 B의 가중치가 1과 3이면 길게 봐서 네 번 중 세 번은 B로 간다. 책에서는 서버가 보낸 성공 처리량과 오류, CPU 사용률을 바탕으로 이 비율을 주기적으로 조정한다.</p>
+<details><summary>오류를 빨리 돌려주는 서버가 유리하지 않을까?</summary><div class="answer"><p>완료 속도만 보면 그럴 수 있다. 실패한 응답에 불이익을 주고 성공한 처리량을 보는 이유다. 새로 켠 서버처럼 관측값이 적은 대상도 조심한다.</p></div></details>
+<h2 id="s4">5. 종료하는 서버도 한동안 살아 있어야 한다</h2>
+<p>종료 직전에는 아직 요청을 처리할 수 있지만 새 일은 맡기지 말아 달라는 상태를 알린다. 책에서 말하는 lame duck이다. 다른 프로세스들이 목록을 갱신할 시간을 주고 기존 요청이 빠진 뒤 연결을 닫는다. 프로세스를 먼저 죽이면 남은 서버가 새 요청과 실패한 요청의 재시도를 한꺼번에 받는다.</p></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 20장 · Load Balancing in the Datacenter. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-19.html">← 서울에서 접속했는데 왜 먼 서버로 갈까?</a></p><p><a href="/posts/sre-study-21.html">바쁜 서버가 요청을 거절하느라 더 바빠졌다 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
