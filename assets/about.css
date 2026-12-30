@@ -3,5 +3,9 @@ body:not(:has(.layout)) main.about-page{max-width:830px!important}
 .about-page{word-break:keep-all;overflow-wrap:anywhere}
 .about-page li{margin:.5em 0;line-height:1.9}
 .about-page article a{text-decoration:underline;text-underline-offset:3px}
-.about-page .skills{display:flex;flex-wrap:wrap;gap:10px;padding:0;list-style:none}
-.about-page .skills li{margin:0;padding:4px 12px;border:2px solid #a69c80;border-radius:3px;font-weight:650}
+.about-page .skills{margin:1.2em 0;padding:0}
+.about-page .skills div{display:grid;grid-template-columns:8em 1fr;gap:8px 16px;align-items:center;padding:12px 0;border-bottom:1px solid #a69c80}
+.about-page .skills dt{margin:0;font-weight:700}
+.about-page .skills dd{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.about-page .skills span{padding:4px 12px;border:2px solid #a69c80;border-radius:3px;font-weight:650;line-height:1.5}
+@media(max-width:600px){.about-page .skills div{grid-template-columns:1fr}}
