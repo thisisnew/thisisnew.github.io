@@ -87,8 +87,8 @@ python3 -m http.server 8000 -d _site
 
 ## 소개 페이지
 
-`about.html`은 이름, 하는 일, 기술, 연락 수단을 담은 페이지입니다. 홈의 사이드바와 첫 화면에서 연결하며, 스타일은 `assets/about.css`에 있습니다. 배포할 때 다른 페이지와 똑같이 공유 정보와 테마 버튼을 넣습니다.
+`about.html`에는 이름, 하는 일, 기술, GitHub 주소를 적는다. 홈의 사이드바와 첫 화면에서 연결하고, 스타일은 `assets/about.css`에 둔다. 공유 정보와 테마 버튼은 배포할 때 다른 페이지와 똑같이 들어간다.
 
 ## 홈의 글 구분
 
-홈은 글을 "경험 글"과 "학습 노트"로 나누고 경험 글을 먼저 보여줍니다. `data-category="project"` 카드는 `#experience`에, 나머지는 `#articles`에 둡니다. 새 경험 글 주제를 만들면 `index.html`의 분류 조건에 추가합니다.
+홈은 글을 "경험 글"과 "학습 노트"로 나누고 경험 글을 먼저 보여준다. `data-category="project"` 카드는 `#experience`에, 나머지는 `#articles`에 둔다. 새 경험 글 주제를 만들면 `index.html`의 분류 조건에 추가한다.

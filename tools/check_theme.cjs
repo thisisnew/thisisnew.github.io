@@ -12,8 +12,9 @@ const posts=['kafka-study-04','mysql-study-01','jvm-study-01','aws-study-01','re
   await p.goto('http://localhost:8124/');await expect(false,'홈 첫 화면');
   await p.click('#theme');await expect(true,'홈 전환');
   for(const name of posts){await p.goto('http://localhost:8124/posts/'+name+'.html');await expect(true,name)}
-  await p.click('.theme-toggle');await expect(false,'글에서 전환');
+  await p.goto('http://localhost:8124/about.html');await expect(true,'소개 페이지');
+  await p.click('.theme-toggle');await expect(false,'소개 페이지에서 전환');
   await p.goto('http://localhost:8124/');await expect(false,'홈으로 복귀');
-  console.log('PASS: theme carries over between home and '+posts.length+' posts');
+  console.log('PASS: theme carries over between home and '+posts.length+' posts and the about page');
   await b.close();server.close();
 })().catch(e=>{console.error(e);process.exit(1)});

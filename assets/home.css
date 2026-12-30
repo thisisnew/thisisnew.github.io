@@ -8,3 +8,21 @@
 .post-group+.post-group{margin-top:64px}
 .post-group>h2{margin:0;padding-bottom:8px;border-bottom:4px solid;font-size:25px}
 .post-group>p{margin:12px 0 0}
+
+/* Kafka를 골랐을 때만 보이는 안내 */
+#kafka-note{margin:20px 0;padding:16px;border:2px solid #a69c80}
+
+/* 어두운 화면. 하늘색 첫 화면은 그대로 두고 글자색만 되돌린다. */
+body.light .hero h1{color:#362f4b!important}
+body.light .hero p{color:#2d3b43!important}
+body.light .layout .sidebar{background:#282d48!important;border-right-color:#8e8aa6!important;box-shadow:inset -8px 0 #343b55}
+body.light .sidebar .brand{color:#ffebaa!important}
+body.light .sidebar .brand span{color:#ff9d8f!important}
+body.light .sidebar .sidecap,body.light .sidebar .sidebottom{color:#c9bad2!important}
+body.light .sidebar nav a:not(.active):not(:hover){color:#f4e6bc!important}
+body.light .sectiontop h2{color:#ffebaa!important}
+body.light .post[data-category]{background:#343b55!important;border-color:#8e8aa6!important;border-left-color:var(--series-edge)!important;box-shadow:6px 6px 0 #161a2c!important}
+body.light .post[data-category] h3{color:#ffdfa1!important}
+body.light .post[data-category] p,body.light .post[data-category] .date{color:#e4d9cd!important}
+body.light .post[data-category] .number,body.light .post[data-category] .tags,body.light .post[data-category] .arrow{color:var(--series-tint)!important}
+body.light .hero-links a{color:#352a42!important}
