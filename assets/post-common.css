@@ -4,7 +4,7 @@
 
 /* 읽는 폭 */
 body{margin:0!important}
-body>main:not(.about-page){width:auto!important;max-width:768px!important;margin:0 auto!important;padding:36px 24px 96px!important;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-width:0;font-size:17px;line-height:1.8!important;word-break:keep-all;overflow-wrap:anywhere}
+body>main:not(.about-page){width:auto!important;max-width:848px!important;margin:0 auto!important;padding:36px 24px 96px!important;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-width:0;font-size:17px;line-height:1.8!important;word-break:keep-all;overflow-wrap:anywhere}
 body>main:not(.about-page) :is(h2,h3,h4,section,details,[id]){scroll-margin-top:calc(var(--bar-h,56px) + 20px)}
 
 /* 글머리: 목록 링크, 연재 위치와 날짜, 제목, 한 줄 소개 */
@@ -14,15 +14,16 @@ body>main:not(.about-page) .post-nav a:hover{color:var(--blue)!important;text-de
 body>main:not(.about-page) :is(p.meta,.post-dates){display:inline-block;margin:0 14px 0 0!important;font-size:14px!important;font-weight:500;letter-spacing:0!important;line-height:1.7!important;color:var(--soft)!important}
 body>main:not(.about-page) p.meta{color:var(--blue)!important;font-weight:650}
 body>main:not(.about-page) h1{margin:10px 0 28px!important;color:var(--ink)!important;font-size:clamp(28px,5vw,40px)!important;font-weight:750;line-height:1.32!important;letter-spacing:-.032em!important;text-shadow:none!important;overflow-wrap:anywhere}
-body>main:not(.about-page) :is(p.lead,p.subtitle){margin:-8px 0 30px!important;color:var(--soft)!important;font-size:clamp(17px,2.4vw,19px)!important;line-height:1.75!important}
+body>main:not(.about-page) :is(p.lead,p.subtitle){margin:-8px 0 30px!important;color:var(--soft)!important;font-size:18px!important;line-height:1.75!important}
 body>main:not(.about-page)>header{margin:0 0 36px!important;padding:0 0 4px!important;border-bottom:1px solid var(--rule)!important;background:none!important}
 
 /* 본문 */
-body>main:not(.about-page) h2{margin:64px 0 18px!important;padding:0!important;border:0!important;background:none!important;color:var(--ink)!important;font-size:clamp(22px,3.4vw,26px)!important;font-weight:720;line-height:1.42!important;letter-spacing:-.024em!important}
+body>main:not(.about-page) h2{margin:56px 0 16px!important;padding:0!important;border:0!important;background:none!important;color:var(--ink)!important;font-size:clamp(22px,3.4vw,26px)!important;font-weight:720;line-height:1.42!important;letter-spacing:-.024em!important}
 body>main:not(.about-page) h2:first-letter{color:inherit!important}
 body>main:not(.about-page) h3{margin:40px 0 12px!important;color:var(--ink)!important;font-size:clamp(18px,2.6vw,20px)!important;font-weight:700;line-height:1.5!important;letter-spacing:-.016em!important}
 body>main:not(.about-page) h4{margin:28px 0 8px!important;color:var(--ink)!important;font-size:17px!important}
-body>main:not(.about-page) :is(p,li){color:var(--ink)!important;font-size:17px;line-height:1.8!important}
+/* 띄어쓴 곳에서만 줄을 바꾸고, 마지막 줄에 낱말 하나만 남지 않게 한다. */
+body>main:not(.about-page) :is(p,li){color:var(--ink)!important;font-size:17px;line-height:1.8!important;letter-spacing:-.01em;text-wrap:pretty}
 body>main:not(.about-page) p{margin:0 0 1.15em}
 body>main:not(.about-page) :is(ul,ol){margin:0 0 1.3em;padding-left:1.45em}
 body>main:not(.about-page) li{margin:.45em 0!important}
@@ -129,8 +130,8 @@ body>main:not(.about-page) footer p{color:var(--soft)!important;font-size:inheri
 
 /* 넓은 화면 오른쪽 목차(assets/post.js) */
 .post-rail{display:none}
-@media(min-width:1240px){
-  .post-rail{position:fixed;margin:0!important;padding:0!important;border:0!important;z-index:1;top:calc(var(--bar-h,56px) + 48px);left:calc(50% + 404px);display:block;width:min(260px,calc(50vw - 432px));max-height:calc(100vh - var(--bar-h,56px) - 96px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;box-shadow:inset 1px 0 var(--rule)}
+@media(min-width:1320px){
+  .post-rail{position:fixed;margin:0!important;padding:0!important;border:0!important;z-index:1;top:calc(var(--bar-h,56px) + 48px);left:calc(50% + 444px);display:block;width:min(260px,calc(50vw - 468px));max-height:calc(100vh - var(--bar-h,56px) - 96px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;box-shadow:inset 1px 0 var(--rule)}
   .post-rail::-webkit-scrollbar{display:none}
   .post-rail a{display:block;padding:6px 0 6px 16px;border-left:2px solid transparent;color:var(--soft);font-size:14px;line-height:1.5;text-decoration:none;word-break:keep-all;overflow-wrap:anywhere}
   .post-rail a:hover{color:var(--ink)}
@@ -139,8 +140,9 @@ body>main:not(.about-page) footer p{color:var(--soft)!important;font-size:inheri
 @media(max-width:600px){
   body>main:not(.about-page){padding:20px 18px 64px!important}
   body>main:not(.about-page) .post-nav{margin-bottom:10px}
-  body>main:not(.about-page) h2{margin-top:52px!important}
-  body>main:not(.about-page) :is(p,li){font-size:16.5px}
+  body>main:not(.about-page) h2{margin-top:46px!important}
+  body>main:not(.about-page) :is(p,li){font-size:16px;line-height:1.75!important}
+  body>main:not(.about-page) :is(p.lead,p.subtitle){font-size:16.5px!important}
   body>main:not(.about-page) details :is(p,li){font-size:16px}
   body>main:not(.about-page) pre{padding:15px 16px!important;font-size:13.5px!important}
   body>main:not(.about-page) table{font-size:14.5px}
