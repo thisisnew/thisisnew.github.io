@@ -1,14 +1,16 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="백엔드 엔지니어 김동현 소개. 경력과 프로젝트, 만든 도구, 주요 기술, 연락처를 적었습니다."><title>김동현 소개 | thisisnew</title><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/about.css?v=profile3"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="백엔드 엔지니어 김동현 소개. 경력과 프로젝트, 만든 도구, 주요 기술, 연락처를 적었습니다."><title>김동현 소개 | thisisnew</title><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/about.css?v=contact1"></head>
 <body>
 <main class="about-page">
 <a class="series-home" href="/">← 홈으로</a>
 <header class="profile">
 <h1>김동현</h1>
 <p class="role">Backend Engineer</p>
-<p class="links"><a href="https://github.com/thisisnew">GitHub</a><a href="mailto:nonnamed88@gmail.com" id="copy-email">Email</a></p>
-<p class="copied" id="copy-result" role="status"></p>
+<ul class="contact">
+<li>GitHub: <a href="https://github.com/thisisnew">github.com/thisisnew</a></li>
+<li>Email: <a href="mailto:nonnamed88@gmail.com">nonnamed88@gmail.com</a></li>
+</ul>
 </header>
 <article>
 <h2>About Me</h2>
@@ -145,26 +147,8 @@
 <li>가천대학교 전자공학과 학사 (2009.03 – 2017.02)</li>
 <li>정보처리기사</li>
 </ul>
-<h2>연락처</h2>
-<ul>
-<li>이메일: <a href="mailto:nonnamed88@gmail.com">nonnamed88@gmail.com</a></li>
-<li>GitHub: <a href="https://github.com/thisisnew">github.com/thisisnew</a></li>
-</ul>
 </article>
 <nav aria-label="소개 페이지 이동"><a href="/#archive">글 목록</a><a href="https://github.com/thisisnew">GitHub ↗</a></nav>
 </main>
-<script>
-document.getElementById('copy-email').addEventListener('click', async function (event) {
-  event.preventDefault();
-  const address = this.href.replace('mailto:', '');
-  const result = document.getElementById('copy-result');
-  try {
-    await navigator.clipboard.writeText(address);
-    result.textContent = address + ' 주소를 복사했습니다.';
-  } catch {
-    result.textContent = address;
-  }
-});
-</script>
 </body>
 </html>
