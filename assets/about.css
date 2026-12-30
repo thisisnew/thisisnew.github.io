@@ -13,7 +13,7 @@ body:not(:has(.layout)) .about-page .profile h1{margin:0!important;padding:0!imp
 .about-page .skills div{display:grid;grid-template-columns:8em 1fr;gap:8px 16px;align-items:center;padding:12px 0;border-bottom:1px solid #a69c80}
 .about-page .skills dt{margin:0;font-weight:700}
 .about-page .skills dd{display:flex;flex-wrap:wrap;gap:8px;margin:0}
-.about-page .skills span,.about-page .stack span{padding:4px 12px;border:2px solid #a69c80;border-radius:3px;font-weight:650;line-height:1.5}
+.about-page .skills span{padding:4px 12px;border:2px solid #a69c80;border-radius:3px;font-weight:650;line-height:1.5}
 .about-page .career{list-style:none;margin:1.2em 0;padding:0}
 .about-page .career>li{position:relative;margin:0;padding:0 0 28px 28px;border-left:3px solid #a69c80}
 .about-page .career>li:last-child{padding-bottom:0}
@@ -24,7 +24,5 @@ body:not(:has(.layout)) .about-page .profile h1{margin:0!important;padding:0!imp
 .about-page .project h4{margin:1.2em 0 .3em}
 .about-page .project ul,.about-page .career ul{margin:.3em 0;padding-left:1.3em}
 .about-page .project li,.about-page .career ul li{margin:.25em 0;line-height:1.75}
-.about-page .stack{display:flex;flex-wrap:wrap;gap:8px;margin:1.3em 0 0}
-.about-page .stack span{padding:2px 10px;font-size:.9em}
 @media(max-width:600px){.about-page .skills div{grid-template-columns:1fr}}
 .about-page .nowrap{white-space:nowrap}
