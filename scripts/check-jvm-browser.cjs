@@ -25,7 +25,7 @@ const root=path.resolve(__dirname,'..');
   if(Number(await page.locator('#count').textContent())!==cardCount)errors.push(`initial count ${width}`);
   await page.locator('[data-filter="jvm"]').click();
   if(await page.locator('.post:visible').count()!==17)errors.push(`JVM filter ${width}`);
-  await page.locator('#search').fill('맥에서 만든 자바 프로그램');
+  await page.locator('#search').fill((await page.locator('.post[href="posts/jvm-study-01.html"] h3').textContent()).trim());
   const result=page.locator('.post:visible');
   if(await result.count()!==1||await result.first().getAttribute('href')!=='posts/jvm-study-01.html')errors.push(`JVM search ${width}`);
   await page.close();

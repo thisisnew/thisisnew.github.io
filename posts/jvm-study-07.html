@@ -1,16 +1,17 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="코드에서 label이라는 메서드를 불렀는데, 컴파일한 파일을 열어 보니 호출 명령 옆에 #17이 있습니다. 이 번호를 따라가면 무엇이 나올까요?"><title>JVM 07 · 클래스 파일에 적힌 #17은 무슨 뜻일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-07.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 07 / 16 · 상수 풀 · Java 21</p><h1>클래스 파일에 적힌 #17은 무슨 뜻일까?</h1><p class="lead">코드에서 label이라는 메서드를 불렀는데, 컴파일한 파일을 열어 보니 호출 명령 옆에 #17이 있습니다. 이 번호를 따라가면 무엇이 나올까요?</p></header><article><section class="walk beginner"><pre><code>static String label(int n) {
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="javap의 #번호가 어떤 클래스, 메서드 이름, descriptor를 참조하는지 확인합니다."><title>JVM 07 · 클래스 파일 구조와 상수 풀: 메서드 참조를 읽는 법 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-07.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 07 / 16 · 상수 풀 · Java 21</p><h1>클래스 파일 구조와 상수 풀: 메서드 참조를 읽는 법</h1><p class="lead">javap의 #번호가 어떤 클래스, 메서드 이름, descriptor를 참조하는지 확인합니다.</p></header><article><section class="walk beginner"><pre><code>static String label(int n) {
     return "주문 " + n;
-}</code></pre><p><code>label(42)</code>를 호출하면 글자와 숫자를 이어 붙여 <code>주문 42</code>라는 문자열을 돌려줍니다. 여기서 42는 프로그램이 메서드에 넘긴 값입니다.</p><h3><span class="seq">1</span> 클래스 파일을 열어 봅니다</h3>
-<p><code>javap</code>는 클래스 파일의 내용을 사람이 읽을 수 있게 보여 주는 도구입니다. 아래는 호출 부분을 짧게 줄인 예시입니다. 번호는 파일마다 다릅니다.</p>
+}</code></pre><p><code>label(42)</code>는 전달받은 정수 42를 문자열에 이어 붙여 주문 42를 반환합니다. 컴파일 결과에서 이 메서드 호출이 어떻게 표시되는지 확인합니다.</p><h3><span class="seq">1</span> javap에 표시된 호출 명령</h3>
+<p><code>javap</code>는 클래스 파일의 구조와 JVM 명령을 사람이 읽을 수 있는 형태로 출력하는 도구입니다. 아래는 명령 일부를 간추린 예입니다. 실제 상수 풀 번호는 파일마다 달라질 수 있습니다.</p>
 <pre><code>invokestatic #17</code></pre>
-<p><code>invokestatic</code>은 static이 붙은 메서드를 호출하라는 명령입니다. 그럼 어떤 메서드를 불러야 할까요?</p>
-<h3><span class="seq">2</span> 같은 파일 안에서 17번 항목을 찾습니다</h3>
-<p>클래스 파일에는 이름과 타입 같은 정보를 번호로 찾아볼 수 있는 표가 있습니다. 이 표를 <strong>상수 풀</strong>이라고 부릅니다. 17번 항목이 연결한 정보를 끝까지 따라가면 세 가지를 읽을 수 있습니다.</p>
+<p><code>invokestatic</code>은 static 메서드를 호출하는 명령입니다. 명령 뒤의 <code>#17</code>은 호출할 메서드의 정보를 가리킵니다.</p>
+<h3><span class="seq">2</span> 상수 풀 항목 찾기</h3>
+<p>클래스 파일에는 타입 이름, 메서드 이름 같은 정보를 저장하는 상수 풀(Constant Pool)이 있습니다. 17번 항목에서 참조하는 다른 항목을 따라가면 클래스 이름, 메서드 이름, descriptor를 찾을 수 있습니다.</p>
 <pre><code>클래스     Lesson07
 메서드     label
 입력과 결과  (I)Ljava/lang/String;</code></pre>
-<h3><span class="seq">3</span> 마지막 줄은 짧게 줄여 쓴 타입입니다</h3>
-<p>괄호 안의 I는 정수 하나를 받는다는 뜻입니다. 괄호 뒤는 문자열을 돌려준다는 뜻입니다. 처음 본 <code>String label(int n)</code>과 같은 내용입니다.</p><p class="lesson-end">42는 실행할 때 넘기는 숫자이고, 17은 호출할 메서드의 정보를 찾기 위해 클래스 파일 안에서 쓰는 번호입니다.</p><section class="try-it"><h3>다시 빌드했더니 #17이 #21로 바뀌었습니다. 다른 메서드를 부르는 걸까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>번호만 봐서는 모른다</summary><p><strong>맞습니다. </strong>두 파일에서 각각 번호를 따라가 클래스와 메서드 이름, 입력과 반환 타입을 비교해야 합니다.</p></details><details name="choice" class="choice"><summary>메서드가 달라졌다</summary><p><strong>다시 생각해 보세요. </strong>같은 정보가 새 파일의 다른 자리에 들어갔을 수도 있습니다. 파일마다 번호를 새로 매길 수 있습니다.</p></details></section><a class="continue" href="jvm-study-08.html">다음 글 · 이름이 같은 Order를 왜 Order로 바꿀 수 없을까? →</a></section><details class="extension"><summary>상수 풀 더 공부하기 · 예제와 면접 문답</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">label(42)를 호출한 흔적 찾기</h2><pre><code>static String label(int count) {
+<h3><span class="seq">3</span> descriptor 해석</h3>
+<p>descriptor는 입력과 반환 타입을 JVM 형식으로 표시한 문자열입니다. 괄호 속 I는 정수 하나, 괄호 뒤 <code>Ljava/lang/String;</code>은 String 반환 타입입니다.</p><p class="lesson-end">숫자 42는 메서드가 실제로 받을 인자입니다. #17은 클래스 파일 안에서 메서드 정보를 찾기 위한 색인입니다. 둘의 쓰임은 다릅니다.</p><section class="try-it"><h3>다시 빌드했더니 #17이 #21로 바뀌었습니다. 다른 메서드를 부르는 걸까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>번호만 봐서는 모른다</summary><p><strong>정답: </strong>두 파일에서 각각 번호를 따라가 클래스와 메서드 이름, 입력과 반환 타입을 비교해야 합니다.</p></details><details name="choice" class="choice"><summary>메서드가 달라졌다</summary><p><strong>설명: </strong>같은 정보가 새 파일의 다른 자리에 들어갔을 수도 있습니다. 파일마다 번호를 새로 매길 수 있습니다.</p></details></section><a class="continue" href="jvm-study-08.html">다음 글 · 클래스 로더와 타입: 이름이 같은 클래스도 다른 이유 →</a></section><details class="extension"><summary>실습 및 추가 설명 (07편)</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">상수 풀의 메서드 참조</h2><pre><code>static String label(int count) {
     return "inbound:" + count;
 }</code></pre>
 <p>42를 넘기면 <code>inbound:42</code>가 돌아옵니다. 컴파일한 뒤 <code>javap -v Lesson07</code>을 실행해 main에서 <code>invokestatic</code>을 찾습니다. 출력이 아래와 같다고 가정하겠습니다. 실제 번호는 달라질 수 있습니다.</p>
@@ -22,17 +23,17 @@
 #18 = NameAndType #19:#20 // label:(I)Ljava/lang/String;</code></pre>
 <p><code>#17</code>은 메서드를 가리키는 항목입니다. 점 앞의 <code>#8</code>을 따라가면 어느 클래스인지, 점 뒤의 <code>#18</code>을 따라가면 무슨 이름으로 어떤 값을 주고받는지 알 수 있습니다. 이런 항목을 모아 둔 표가 <strong>상수 풀</strong>입니다.</p>
 <h3>(I)Ljava/lang/String;을 읽는 순서</h3>
-<p>괄호 안의 I는 정수 하나를 받는다는 뜻입니다. 괄호 뒤는 돌려줄 타입입니다. L부터 세미콜론까지가 클래스 이름을 담는 표기이므로 반환 타입은 <code>java.lang.String</code>입니다. 이 타입 표기를 <strong>디스크립터</strong>라고 합니다.</p><details class="check"><summary>인자를 long으로 바꾸고 서버의 라이브러리만 교체하면?</summary><p>예전 호출자는 여전히 I가 들어간 메서드를 찾습니다. long은 J로 표기하므로 예전 메서드를 없앴다면 같은 이름이 남아 있어도 <code>NoSuchMethodError</code>가 날 수 있습니다. 호출자와 라이브러리 양쪽의 디스크립터를 비교해 보세요.</p></details></section><h2 id="practice">코드로 확인하기</h2><details class="topic" id="section-4"><summary>직접 상수 풀을 만들어 관찰하기</summary><section>
+<p>괄호 안의 I는 정수 하나를 받는다는 뜻입니다. 괄호 뒤는 돌려줄 타입입니다. L부터 세미콜론까지가 클래스 이름을 담는 표기이므로 반환 타입은 <code>java.lang.String</code>입니다. 이 타입 표기를 <strong>디스크립터</strong>라고 합니다.</p><details class="check"><summary>인자를 long으로 바꾸고 서버의 라이브러리만 교체하면?</summary><p>예전 호출자는 여전히 I가 들어간 메서드를 찾습니다. long은 J로 표기하므로 예전 메서드를 없앴다면 같은 이름이 남아 있어도 <code>NoSuchMethodError</code>가 날 수 있습니다. 호출자와 라이브러리 양쪽의 디스크립터를 비교해 보세요.</p></details></section><h2 id="practice">실습: 클래스 파일 열기</h2><details class="topic" id="section-4"><summary>직접 상수 풀을 만들어 관찰하기</summary><section>
 <pre><code class="language-java">// file: Lesson07.java
 public class Lesson07 {
     static final int LIMIT = 42;
-    static final String LABEL = &quot;inbound&quot;;
+    static final String LABEL = "inbound";
     static String label(int count) {
-        return LABEL + &quot;:&quot; + count;
+        return LABEL + ":" + count;
     }
     public static void main(String[] args) {
         System.out.println(label(LIMIT));
-        System.out.println(&quot;inbound&quot; == LABEL);
+        System.out.println("inbound" == LABEL);
     }
 }
 </code></pre>
@@ -51,11 +52,11 @@ javap -v -p Lesson07
 public class Deep07 {
     interface Mapper&lt;T&gt; { T map(T value); }
     static class Labels implements Mapper&lt;String&gt; {
-        public String map(String value) { return &quot;label:&quot; + value; }
+        public String map(String value) { return "label:" + value; }
     }
     public static void main(String[] args) {
         Mapper&lt;String&gt; mapper = new Labels();
-        System.out.println(mapper.map(&quot;42&quot;));
+        System.out.println(mapper.map("42"));
     }
 }
 </code></pre>
@@ -63,7 +64,7 @@ public class Deep07 {
 
 <pre><code class="language-sh">javac --release 21 -g Deep07.java
 java Deep07
-javap -c -v -p &#39;Deep07$Labels&#39;
+javap -c -v -p 'Deep07$Labels'
 </code></pre>
 <p>출력은 <code>label:42</code>입니다. Labels의 출력에는 직접 작성한 <code>map(String):String</code> 외에 <code>map(Object):Object</code> 형태의 메서드가 보입니다. 후자에는 <code>ACC_BRIDGE</code>, <code>ACC_SYNTHETIC</code> 플래그가 표시됩니다. 생성자는 별도 메서드이므로 메서드 개수를 셀 때 함께 고려합니다.</p>
 <table>
@@ -97,17 +98,19 @@ javap -c -v -p &#39;Deep07$Labels&#39;
 </tbody></table>
 <h3>상수 풀까지 역으로 따라가기</h3>
 <p>bridge 내부의 invokevirtual 옆 <code>#번호</code>를 찾고 상수 풀의 Methodref를 확인하세요. 거기서 클래스 정보와 NameAndType을 따라가면 실제 호출하는 String 버전의 이름과 descriptor를 만납니다. 이 과정은 “명령 → 심벌 참조 → 이름과 타입 → 대상”이라는 읽기 방법입니다. #번호는 파일마다 바뀌므로 번호 자체가 API 식별자는 아닙니다.</p>
-<p>Signature 속성은 제네릭 선언 정보를 보존하는 데 쓰이지만 JVM 호출 descriptor를 대체하지 않습니다. 따라서 리플렉션에서 메서드 목록을 보면 소스에 하나만 적은 것처럼 보이는 메서드가 두 개 나타날 수 있습니다. 프레임워크가 메서드 스캔을 수행할 때 bridge·synthetic 여부를 고려하는 이유입니다. 다만 synthetic이라고 언제나 bridge인 것은 아닙니다.</p>
+<p>Signature 속성은 제네릭 선언 정보를 보존하는 데 쓰이지만 JVM 호출 descriptor를 대체하지 않습니다. 따라서 리플렉션에서 메서드 목록을 보면 소스에 하나만 적은 것처럼 보이는 메서드가 두 개 나타날 수 있습니다.</p>
+<p>프레임워크가 메서드 스캔을 수행할 때 bridge·synthetic 여부를 고려하는 이유입니다. 다만 synthetic이라고 언제나 bridge인 것은 아닙니다.</p>
 <h3>NoSuchMethodError를 연결해 보기</h3>
-<p>라이브러리에서 메서드의 매개변수 또는 반환 타입을 바꾸면 기존 호출자가 기대한 descriptor와 새 바이너리의 descriptor가 달라질 수 있습니다. 소스 수준에서 “이름은 그대로인데?”라고 보더라도 런타임 연결은 실패할 수 있습니다. 이때 호출자 class의 Methodref와 실제 배포된 라이브러리 메서드를 비교해야 합니다. 소스 코드를 최신 버전끼리 비교하는 것만으로는 오래된 호출자 바이너리가 가진 기대를 알 수 없습니다.</p>
+<p>라이브러리에서 메서드의 매개변수 또는 반환 타입을 바꾸면 기존 호출자가 기대한 descriptor와 새 바이너리의 descriptor가 달라질 수 있습니다. 소스 수준에서 “이름은 그대로인데?”라고 보더라도 런타임 연결은 실패할 수 있습니다.</p>
+<p>이때 호출자 class의 Methodref와 실제 배포된 라이브러리 메서드를 비교해야 합니다. 소스 코드를 최신 버전끼리 비교하는 것만으로는 오래된 호출자 바이너리가 가진 기대를 알 수 없습니다.</p>
 <details class="question"><summary>심화 면접. 소스에 없는 public 메서드가 javap에서 보이면 조작된 class인가요?</summary><div class="answer"><p><strong>답변:</strong> 반드시 그렇지는 않습니다. 컴파일러가 제네릭 소거와 다형성을 연결하기 위해 bridge 메서드를 생성한 정상 결과일 수 있습니다.</p><p><strong>확인:</strong> ACC_BRIDGE와 ACC_SYNTHETIC 플래그, descriptor, 내부에서 호출하는 대상 메서드를 확인합니다. 이 예제에서는 Object 버전이 String 버전으로 위임합니다.</p><p><strong>꼬리질문:</strong> 리플렉션 스캐너에서는 소스 메서드와 bridge를 중복 업무 메서드로 처리하지 않도록 해야 합니다. 다만 생성 메서드를 무조건 전부 버리는 정책보다 스캐너가 찾는 의미와 프레임워크의 처리 규칙을 먼저 확인해야 합니다.</p></div></details>
 
 <p>추가 근거: <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.6">JVMS method_info와 플래그</a>, <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.7.9">Signature 속성</a>.</p>
-</section></details><h2 id="case-study">같은 label인데 번호가 바뀐 경우</h2><p class="companion"><a href="#section-11">Deep07.java 코드 보기</a></p>
+</section></details><h2 id="case-study">상수 풀 번호와 클래스의 변화</h2><p class="companion"><a href="#section-11">Deep07.java 코드 보기</a></p>
 <p>문자열을 하나 더 넣고 다시 컴파일하면 상수 풀 번호가 달라질 수 있습니다. 두 빌드의 #7만 대조하면 전혀 다른 항목을 비교하게 됩니다. 소유 클래스, 메서드 이름, 설명자를 한 묶음으로 적어 비교하세요.</p>
 <p>파일 자체를 못 읽는다면 확인 순서도 달라집니다. 처음 네 바이트는 CA FE BA BE이고 이어서 minor와 major가 각각 두 바이트씩 나옵니다. 큰 자리부터 저장하므로 00 41은 16진수 41, 십진수 65입니다. Java 21 형식인지 여기서 확인할 수 있습니다.</p>
 <details class="question"><summary>Methodref 번호가 실제 메서드 주소로 바뀌어 파일에 저장되나요?</summary><div class="answer"><p>파일에는 이름과 타입을 가리키는 기호 참조가 남습니다. JVM이 실행 중에 이 참조를 해석하므로 프로세스를 다시 띄워도 파일에 이전 프로세스의 주소가 남지 않습니다.</p></div></details>
-<h2 id="more">개념별로 더 읽기</h2><details id="section-1"><summary>용어 풀이</summary>
+<h2 id="more">클래스 파일의 추가 구조</h2><details id="section-1"><summary>용어 풀이</summary>
 
 <table>
 <thead>
@@ -134,7 +137,7 @@ javap -c -v -p &#39;Deep07$Labels&#39;
 </tr>
 </tbody></table>
 </details>
-<details class="topic" id="section-3"><summary>ClassFile의 큰 구조</summary><section>
+<details class="topic" id="section-3"><summary>클래스 파일의 이진 구조</summary><section>
 <table>
 <thead>
 <tr>
@@ -169,18 +172,19 @@ javap -c -v -p &#39;Deep07$Labels&#39;
 <td>Code, Signature, SourceFile 등</td>
 </tr>
 </tbody></table>
-<p>u1·u2·u4는 사양이 이진 구조를 설명하기 위한 부호 없는 1·2·4바이트 자료형입니다. 이진 포맷의 모든 비트를 외우기보다 “이 정보가 어떤 역할을 하는가?”를 먼저 익히세요. 데이터 길이와 타입 규칙을 무시하면 class 형식을 올바르게 읽을 수 없습니다.</p>
-</section></details><details class="topic" id="section-5"><summary>#번호를 이름과 타입으로 따라가기</summary><section>
-<p>상수 풀의 <code>#17</code> 같은 표기는 해당 파일 안의 인덱스입니다. 메모리 주소가 아니며 다른 class 파일의 같은 번호가 같은 내용을 의미하지도 않습니다. Methodref는 클래스 참조와 NameAndType을 연결하고 NameAndType은 이름과 descriptor를 연결하는 식으로 여러 항목이 이어집니다.</p>
+<p>JVMS에서 u1, u2, u4는 각각 부호 없는 1, 2, 4바이트 값입니다. 클래스 파일을 읽는 프로그램은 각 항목에서 정한 타입과 길이에 따라 다음 항목의 위치를 찾아야 합니다.</p>
+</section></details><details class="topic" id="section-5"><summary>상수 풀 인덱스로 메서드의 이름과 타입 찾기</summary><section>
+<p>상수 풀의 <code>#17</code>은 해당 클래스 파일 안의 항목 번호이지 메모리 주소가 아닙니다. 다른 클래스 파일의 #17은 전혀 다른 내용일 수 있습니다. Methodref는 클래스 참조와 NameAndType을 가리키고 NameAndType은 다시 이름과 descriptor를 가리킵니다.</p>
 <p>descriptor는 JVM 수준의 타입 표현입니다. <code>I</code>는 int, <code>J</code>는 long, <code>Ljava/lang/String;</code>은 String 참조, <code>[I</code>는 int 배열입니다. <code>(I)Ljava/lang/String;</code>은 int 인자를 받고 String을 반환하는 메서드입니다. 생성자의 descriptor 반환 부분은 <code>V</code>입니다. JVM 메서드 descriptor에는 반환 타입도 포함되지만 Java 소스에서 반환 타입만 다른 오버로딩을 허용한다는 뜻은 아닙니다.</p>
 <p>제네릭의 <code>List&lt;String&gt;</code> 같은 추가 타입 정보는 일반 descriptor와 <code>Signature</code> 속성을 구분해 읽습니다. 타입 소거 후 실행에 필요한 타입과 소스 수준의 제네릭 정보가 같은 방식으로 기록되는 것은 아닙니다. <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.3">근거: descriptor</a></p>
 </section></details><details class="topic" id="section-6"><summary>상수 풀은 문자열 저장소가 아니다</summary><section>
 <p>상수 풀에는 문자열과 숫자가 들어갑니다. 클래스와 필드·메서드를 가리키는 심벌, 메서드 핸들, 동적 상수 등도 있어 항목의 종류를 구분해서 봐야 합니다. Utf8 항목은 이름과 descriptor 등 문자열 데이터를 표현하는 데 쓰이며 모든 Utf8 항목이 Java의 String 객체 하나라는 뜻은 아닙니다. <code>CONSTANT_String</code> 항목과 그것이 참조하는 Utf8 항목도 구분합니다.</p>
 <p><strong>class 파일 상수 풀</strong>은 디스크·전송 바이트의 표이고, <strong>런타임 상수 풀</strong>은 클래스가 만들어질 때 JVM이 구성하는 런타임 표현입니다. <strong>String intern pool</strong>은 같은 내용의 문자열에 대한 정규화와 관련됩니다. 숫자·심벌 해석까지 다루는 런타임 상수 풀 전체가 intern pool이라고 생각하면 잘못입니다.</p>
-<p>예제의 <code>&quot;inbound&quot; == LABEL</code>이 true인 것은 문자열 리터럴과 상수 표현식의 규칙으로 설명합니다. 모든 String이 자동으로 같은 객체가 되는 것은 아닙니다. <code>new String(&quot;inbound&quot;)</code>와 비교하면 내용은 같아도 참조 동일성은 다를 수 있습니다.</p>
+<p>예제의 <code>"inbound" == LABEL</code>이 true인 것은 문자열 리터럴과 상수 표현식의 규칙으로 설명합니다. 모든 String이 자동으로 같은 객체가 되는 것은 아닙니다. <code>new String("inbound")</code>와 비교하면 내용은 같아도 참조 동일성은 다를 수 있습니다.</p>
 </section></details><details class="topic" id="section-7"><summary>Code 속성이 담는 것</summary><section>
 <p>일반적인 구체 메서드의 Code에는 <code>max_stack</code>과 <code>max_locals</code>가 들어갑니다. 바이트코드와 예외 처리 표, 추가 속성들도 포함됩니다. abstract·native 메서드에는 일반 Java 바이트코드 본문을 위한 Code가 없습니다. “모든 method_info에는 실행할 바이트코드가 있다”는 설명은 정확하지 않습니다.</p>
-<p>StackMapTable은 특정 바이트코드 위치의 지역변수·피연산자 스택에 대해 검증에 필요한 타입 상태를 표현합니다. 런타임에 매번 실제 스택 내용을 복제해 둔 스냅샷이 아닙니다. LineNumberTable·LocalVariableTable은 실행 코드를 소스의 줄이나 지역변수 정보와 연결해 디버깅을 돕습니다. 프로그램이 어떻게 동작할지 정하는 JVM 명령 자체와는 다릅니다.</p>
+<p>StackMapTable은 특정 바이트코드 위치의 지역변수·피연산자 스택에 대해 검증에 필요한 타입 상태를 표현합니다. 런타임에 매번 실제 스택 내용을 복제해 둔 스냅샷이 아닙니다.</p>
+<p>LineNumberTable·LocalVariableTable은 실행 코드를 소스의 줄이나 지역변수 정보와 연결해 디버깅을 돕습니다. 프로그램이 어떻게 동작할지 정하는 JVM 명령 자체와는 다릅니다.</p>
 </section></details><details class="topic" id="section-8"><summary>장애 사례: ClassFormatError·VerifyError·버전 오류</summary><section>
 <p>class 바이트가 훼손되거나 포맷 규칙을 어기면 형식 관련 오류가 날 수 있습니다. 바이트코드의 타입·제어 흐름 제약을 위반하면 검증 오류로 이어질 수 있습니다. 지원하지 않는 major version은 또 다른 문제입니다. 세 현상을 모두 “자바 설치 문제”로 뭉뚱그리면 조사 방향을 놓칩니다.</p>
 <p>컴파일러가 생성한 정상 파일을 쓰더라도 에이전트·바이트코드 변환 도구·음영 처리 도구가 결과를 변경할 수 있습니다. 처음 실패한 클래스, 생성·변환 단계, 실행 JDK, 실제 배포 바이트의 해시를 확인하세요. 원본 소스가 정상이라는 사실만으로 최종 class가 정상임을 보장하지 않습니다.</p>
@@ -190,8 +194,8 @@ javap -c -v -p &#39;Deep07$Labels&#39;
 <p>메서드의 선언 예외를 나타내는 Exceptions 속성과 실제 try/catch 범위의 Code 예외 표도 구분합니다. 전자는 throws 선언과 관련된 타입 목록, 후자는 어느 명령 범위에서 어떤 핸들러로 제어를 옮길지에 관한 정보입니다. 이름이 비슷해도 조사 목적이 다릅니다.</p>
 <details class="question"><summary>심화 Q. class 파일에 제네릭 정보가 남는다면 타입 소거가 없는 것 아닌가요?</summary><div class="answer"><p>실행 descriptor의 소거된 타입과 반사·도구를 위한 Signature 정보의 보존은 양립합니다. 소스 수준의 일부 정보를 속성으로 보관한다고 런타임 객체가 모든 제네릭 타입 인자를 동일한 방식으로 검증한다는 뜻은 아닙니다.</p><p>실제 캐스트 명령이나 브리지 메서드가 생성될 수도 있으므로 선언 정보·실행 타입·컴파일러 보조 코드를 나누어 읽어야 합니다.</p></div></details>
 
-</section></details><details class="topic" id="section-10"><summary>클래스 파일에서 호출 대상을 찾는 방법</summary><section>
-<p>class 파일은 실행 명령에 더해 클래스 이름과 상속 관계도 담습니다. 필드와 메서드, 여러 속성도 파일의 일부입니다. 상수 풀은 그 안에서 자주 참조하는 이름과 값 등의 항목을 번호로 연결하는 구조입니다. 단, 각 항목이 전부 같은 종류인 것은 아닙니다. 태그를 보고 문자열인지, 클래스 이름을 가리키는 항목인지, 메서드 참조인지 구분해야 합니다.</p>
+</section></details><details class="topic" id="section-10"><summary>상수 풀의 태그로 항목을 구분하는 법</summary><section>
+<p>상수 풀의 태그는 그 번호에 있는 항목의 종류를 나타냅니다. 태그가 문자열, 클래스 이름을 가리키는 항목, 메서드 참조 등에 따라 연결을 따라가는 방식이 달라집니다.</p>
 <h3>메서드 호출 하나를 세 갈래 정보로 풀기</h3>
 <p>메서드를 식별하려면 <strong>소유 타입</strong>, <strong>메서드 이름</strong>, <strong>descriptor</strong>가 필요합니다. <code>print</code>라는 이름만 알아서는 어느 클래스의 어떤 인자 타입을 받는 메서드인지 결정할 수 없습니다. 클래스 파일의 메서드 참조는 관련 항목들을 연결해 이 정보를 표현합니다.</p>
 <table>
@@ -228,7 +232,8 @@ javap -c -v -p &#39;Deep07$Labels&#39;
 <p><code>(Ljava/lang/String;[I)J</code>를 나누면 괄호 안은 인자 목록이고 괄호 뒤는 반환 타입입니다. <code>Ljava/lang/String;</code>은 String 참조 타입, <code>[I</code>는 int 배열, <code>J</code>는 long입니다. 따라서 String과 int 배열을 받아 long을 반환하는 메서드입니다. <code>L</code>로 시작하는 참조 타입 표기는 세미콜론까지 읽어야 하고 배열 앞의 <code>[</code>는 차원을 나타냅니다.</p>
 <p>이 문자열은 변수 이름을 알려 주지 않습니다. <code>name</code>, <code>values</code>처럼 소스에 적은 인자 이름과 무관하게 타입을 표현합니다. 또한 제네릭의 모든 소스 정보를 그대로 표현하는 것도 아닙니다. 제네릭 관련 부가 정보는 Signature 같은 속성에서 볼 수 있고 JVM의 실행 타입 식별에는 descriptor가 핵심입니다.</p>
 <h3>형식 검증과 실행 의미 검증을 나누자</h3>
-<p>파일 맨 앞의 magic과 버전, 각 구조의 길이와 태그를 읽는 것은 파일을 올바른 ClassFile로 해석할 수 있는지에 관한 문제입니다. 반면 어떤 명령 지점에서 스택에 필요한 타입이 있는지 등은 바이트코드 검증의 문제입니다. 유효한 파일 구조라고 해서 모든 명령 조합이 올바른 것은 아닙니다. 문서 파일이 열리더라도 그 안의 계산식이 맞는지는 별도로 확인해야 하는 것과 비슷합니다.</p>
+<p>파일 맨 앞의 magic과 버전, 각 구조의 길이와 태그를 읽는 것은 파일을 올바른 ClassFile로 해석할 수 있는지에 관한 문제입니다. 반면 어떤 명령 지점에서 스택에 필요한</p>
+<p>타입이 있는지 등은 바이트코드 검증의 문제입니다. 유효한 파일 구조라고 해서 모든 명령 조합이 올바른 것은 아닙니다. 문서 파일이 열리더라도 그 안의 계산식이 맞는지는 별도로 확인해야 하는 것과 비슷합니다.</p>
 <p>StackMapTable은 이러한 타입 검증에 도움을 주는 특정 지점의 프레임 타입 정보를 담습니다. 실행 중 모든 변수의 값을 시간순으로 기록한 로그가 아닙니다. 따라서 여기에서 “그때 quantity가 42였는가” 같은 장애 시점 값을 찾을 수는 없습니다. 구조 정보와 실행 기록을 혼동하지 않는 것이 중요합니다.</p>
 <h3>추가 실행 실습: Walkthrough07</h3>
 <p>sum의 descriptor (Ljava/lang/String;[I)J를 확인합니다. label이 계산에 쓰이지 않아도 선언된 인자 타입은 descriptor에 포함됩니다. int 원소가 long 합계에 더해질 때의 변환 명령도 찾아 보세요.</p>
@@ -240,7 +245,7 @@ public class Walkthrough07 {
         return total;
     }
     public static void main(String[] args) {
-        System.out.println(sum(&quot;inbound&quot;, new int[]{1, 2}));
+        System.out.println(sum("inbound", new int[]{1, 2}));
     }
 }
 </code></pre>
@@ -253,7 +258,7 @@ javap -c -v -p Walkthrough07
 </code></pre>
 <details class="question"><summary>확인 문제. 라이브러리 메서드 반환 타입을 int에서 long으로 바꾸면 기존 호출자는 그대로 쓸 수 있나요?</summary><div class="answer"><p><strong>판단:</strong> 기존 바이너리 호출자가 기대하는 descriptor와 새 메서드의 descriptor가 달라집니다. Java 소스에서 반환 타입만 다른 오버로딩을 선언할 수 있는지와 별개로, JVM의 메서드 참조에는 반환 타입도 포함됩니다.</p><p><strong>예:</strong> 기존 호출자가 ()I를 참조하고 새 라이브러리에 ()J만 있다면 기대한 메서드를 찾지 못하는 링크 오류로 이어질 수 있습니다. 소스를 다시 컴파일해 보는 것과 기존 class를 새 라이브러리에 연결하는 것은 다른 시험입니다.</p><p><strong>꼬리질문:</strong> 소스 호환이면 바이너리 호환도 자동인가요? 아닙니다. 라이브러리 변경에서는 기존 산출물을 그대로 실행하는 시험과 새로 컴파일하는 시험을 구분해야 합니다. javap의 descriptor 비교가 이 차이를 눈으로 확인하는 출발점입니다.</p></div></details>
 
-</section></details><h2 id="section-12">면접 질문과 답변</h2>
+</section></details><h2 id="section-12">확인 문제</h2>
 <details class="question"><summary>Q1. 상수 풀의 상수는 수정 불가능한 값만 뜻하나요?</summary><div class="answer"><p>일반적인 상수 변수의 의미보다 넓습니다. class 형식의 constant_pool에는 런타임에 해석할 클래스·필드·메서드의 심벌 참조도 들어갑니다. static final 필드만 보관하는 장소가 아닙니다.</p><p>Methodref는 숫자 상수라기보다 실행 시 연결할 메서드에 관한 심벌 정보입니다. Class나 NameAndType처럼 서로 다른 태그의 항목이 연결됩니다.</p><p>상수 풀이라는 이름만 보고 static final 필드 값만 모여 있다고 답하지 않습니다.</p></div></details>
 <details class="question"><summary>Q2. 런타임 상수 풀과 String pool은 왜 다른가요?</summary><div class="answer"><p>런타임 상수 풀은 클래스별 상수 표의 실행 표현으로 심벌 참조 등도 담습니다. String pool은 문자열 intern 규칙과 관련됩니다. 문자열 객체는 Heap에서 관리될 수 있고 클래스 메타데이터의 모든 내용과 동일하지 않습니다.</p><p>런타임 상수 풀은 클래스·인터페이스별 실행 정보와 연결되고, intern된 문자열의 공유는 String 객체에 관한 별도 의미입니다. 이름이 비슷해도 역할과 대상을 나누어야 합니다.</p><p>상수 풀에서 String 관련 항목을 봤다는 사실만으로 모든 문자열 객체의 위치와 수명을 설명할 수는 없습니다.</p></div></details>
 <details class="question"><summary>Q3. Java 21의 major version은 얼마인가요?</summary><div class="answer"><p>일반 Java 21 class 파일의 값은 65입니다. Java 17은 61이고, Java 23은 67입니다. 다만 preview 기능을 사용했다면 minor version과 실행 옵션 조건도 확인해야 합니다. major 값만으로 모든 실행 조건을 판단해서는 안 됩니다.</p><p>major 65를 확인하는 것은 Java 21 대상 클래스 파일이라는 중요한 단서입니다. 하지만 외부 라이브러리 버전과 필요한 모듈까지 보장하지는 않습니다.</p><p>--release로 대상을 맞추더라도 의존 JAR의 class 버전은 별도로 확인해야 합니다.</p></div></details>
@@ -269,4 +274,4 @@ javap -c -v -p Walkthrough07
 <li><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html#jvms-5.1">JVMS §5.1 런타임 상수 풀</a>.</li>
 </ul>
 <p>LABEL을 일반 static 필드로 바꾸고 ConstantValue와 필드 접근 명령이 어떻게 변하는지 보세요. 이 차이는 09편의 초기화 트리거로 이어집니다.</p>
-</section></details></details><p class="scope">Java 21 기준입니다. 예제 속 장애와 수치는 설명을 위해 구성했습니다.</p></article><nav aria-label="연재 이동"><a href="/posts/jvm-study-06.html">← 06 · 빈 배열을 읽으면 다음 줄은 실행될까?</a><a href="/posts/jvm-study-08.html">08 · 이름이 같은 Order를 왜 Order로 바꿀 수 없을까? →</a></nav><footer>thisisnew · JVM 학습 연재 · 공식 사양과 구현을 구분해 읽기</footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</section></details></details><p class="scope">Java 21 기준입니다. 예제 속 장애와 수치는 설명을 위해 구성했습니다.</p></article><nav aria-label="연재 이동"><a href="/posts/jvm-study-06.html">← 06 · 바이트코드와 예외 처리: 배열 범위 오류가 발생하면</a><a href="/posts/jvm-study-08.html">08 · 클래스 로더와 타입: 이름이 같은 클래스도 다른 이유 →</a></nav><footer>thisisnew · JVM 학습 연재 · 공식 사양과 구현을 구분해 읽기</footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

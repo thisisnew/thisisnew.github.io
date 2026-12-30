@@ -1,14 +1,15 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="배송 요청은 이미 성공했다. 작업자와 Redis를 종료하고 다시 시작했더니 같은 주문의 배송 요청이 한 번 더 나갔다."><title>Redis 28 · Redis를 정상 종료했는데 왜 주문이 또 처리됐을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-28.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 28 / 30 · 기초부터 읽기</p><h1>Redis를 정상 종료했는데 왜 주문이 또 처리됐을까?</h1><p class="lead">배송 요청은 이미 성공했다. 작업자와 Redis를 종료하고 다시 시작했더니 같은 주문의 배송 요청이 한 번 더 나갔다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">온라인 쇼핑몰에서 주문 731번이 들어오면 작업자가 배송 시스템에 접수하는 기능이 있다고 하자. 이 서비스는 Redis Streams에 주문 메시지를 기록해 놓고, 별도로 실행하는 Spring 작업자(Worker)가 그것을 읽어 배송 요청을 보낸다.</p>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">심화 자료</a></nav><p>어느 날 점검을 위해 Spring 작업자와 Redis를 재시작했다. 재시작 직전 작업자는 731번 주문의 배송 요청에서 성공 응답을 받았다. Redis도 정상 종료했다. 점검이 끝나고 서비스가 다시 시작됐는데 731번 주문의 배송 요청이 한 번 더 나갔다.</p>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis를 저장한 뒤 정상적으로 종료해도 소비자 그룹에서 미확인 메시지가 남을 수 있는 이유."><title>Redis 28 · Redis 정상 종료와 Streams 중복 처리 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-28.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 28 / 30 · 기초부터 읽기</p><h1>Redis 정상 종료와 Streams 중복 처리</h1><p class="lead">Redis를 저장한 뒤 정상적으로 종료해도 소비자 그룹에서 미확인 메시지가 남을 수 있는 이유.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">배송 작업자가 Streams에서 주문 731번 메시지를 읽고 실제 배송 요청을 보내는 순간 Redis를 점검하기로 했다고 하자. Redis는 파일 저장과 정상 종료에 성공했는데 작업자의 XACK는 반영되지 않았다. 다시 실행된 작업자가 같은 메시지를 가져올 수 있다.</p>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><p>작업자는 배송 시스템에서 성공 응답을 받은 상태였다. 이때 Spring 작업자와 Redis가 재시작되면 실제 배송 요청과 Redis의 완료 기록이 어긋날 수 있다.</p>
 <p>Redis가 정상적으로 종료됐다는 말에 우리가 기대한 보장이 무엇인지 살펴보자. 먼저 주문 정보가 어떤 상태로 남았는지 알아야 이 현상을 이해할 수 있다.</p>
 
-<h2 id="lesson-1">작업자가 주문을 받았다는 것과 배송이 완료됐다는 것</h2>
-<p>Redis Streams는 메시지를 순서대로 저장하며 각 메시지에 ID를 붙이는 자료형이다. 예를 들어 <code>study:orders</code>라는 스트림에 731번 주문의 메시지를 추가하면 Redis가 해당 메시지의 ID를 만들어 준다. 주문 번호 731과 스트림 메시지 ID는 서로 다른 값이다.</p>
+<h2 id="lesson-1">Streams와 소비자 그룹의 Pending</h2>
+<p>Redis Streams는 메시지에 ID를 부여하고 순서대로 보관하는 자료형이다. <code>study:orders</code> 스트림에 주문 ID 731을 기록하면 Redis는 스트림의 메시지 ID를 따로 생성한다. 업무 주문 번호와 Redis 메시지 ID는 서로 다른 값이다.</p>
 <p>서로 다른 작업자가 주문을 나누어 처리하려면 소비자 그룹(Consumer Group)을 만들 수 있다. 그룹에 속한 작업자는 <code>XREADGROUP</code>이라는 명령으로 메시지를 읽는다. 그 과정에서 Redis는 누가 메시지를 읽었는지 기록한다. 그러나 읽었다는 사실만으로 그 작업자가 배송 시스템에 요청을 성공적으로 보냈는지는 알 수 없다.</p>
 <p>예를 들어 작업자가 배송 API를 호출하고 나서 <code>XACK</code>이라는 명령을 보내면 Redis는 그 그룹의 해당 메시지를 처리 완료로 표시한다. 작업자가 메시지를 읽었지만 XACK를 보내지 않은 경우 그룹에는 아직 완료되지 않은 메시지라는 기록이 남는다. 이를 <strong>Pending</strong>(처리 확인 대기)이라고 한다. XACK는 메시지 자체를 스트림에서 삭제하는 명령이 아니다.</p>
 
-<h2 id="lesson-2">재시작 직전 2초 사이에 벌어진 일</h2>
-<p>이번 사례에서 각 시스템의 동작을 시간 순서로 정리해 보자. 시각과 주문 번호는 설명을 위한 가정이다.</p>
+<h2 id="lesson-2">재시작 전후 처리 순서</h2>
+<p>다음 표는 고객 주문 접수, 외부 배송 요청, Redis 메시지 확인 및 서버 재시작을 가정한 시간 순서다. 실제 장애 기록은 아니다.</p>
 <table>
 <thead><tr><th>시각</th><th>일어난 일</th><th>Redis의 그룹 상태</th></tr></thead>
 <tbody>
@@ -22,27 +23,27 @@
 <p>작업자 중단과 별개로 Redis는 저장 절차를 거쳐 정상 종료했다. 재시작한 Redis에서 스트림과 소비자 그룹의 미확인 메시지 목록(Pending Entries List, PEL)이 저장 설정에 따라 제대로 복원됐다고 가정하자. 이 경우 남아 있는 기록 자체는 틀리지 않다. XACK를 받지 않았으니 731번 주문은 Pending인 것이 맞다. 배송 시스템에서는 이미 성공했지만 Redis는 그 사실을 알지 못한다.</p>
 <p>다른 작업자가 새 메시지를 읽는 명령을 실행한다고 해서 기존 Pending이 자동으로 모두 배정되는 것은 아니다. 애플리케이션의 복구 절차가 해당 메시지를 재조회하거나 <code>XAUTOCLAIM</code> 같은 명령으로 충분히 오래 Pending 상태에 머물렀던 메시지의 담당자를 옮긴 경우 재처리가 일어날 수 있다. 이 때 외부 배송 시스템에 또 요청을 보내면 중복 접수가 생긴다.</p>
 
-<h2 id="lesson-3">그러면 Redis의 정상 종료는 무엇을 보장하는가?</h2>
-<p>Redis도 운영체제 위에서 실행되는 하나의 프로세스다. 서버를 재시작할 때 운영체제나 컨테이너 관리자는 프로세스에 종료하라는 알림을 보낼 수 있다. 이를 시그널(Signal)이라고 한다.</p>
+<h2 id="lesson-3">SHUTDOWN과 프로세스 종료</h2>
+<p>Redis는 운영체제에서 실행되는 프로세스다. 운영체제나 컨테이너 관리자가 보내는 종료 알림은 시그널(signal)이라고 한다. Redis가 종료 요청을 받아 데이터를 저장하고 종료하는 것과 외부 서비스의 배송 요청이 완료되는 것은 서로 다른 과정이다.</p>
 <p><code>SIGTERM</code>은 프로세스에 종료하라는 요청을 보낸다. Redis는 설정과 당시 상태에 따라 데이터를 저장하고 연결을 정리하는 등의 정상 종료 절차를 시도할 수 있다. 반면 <code>SIGKILL</code>은 운영체제가 강제로 프로세스를 없애는 신호이므로 애플리케이션이 추가 정리 작업을 수행할 수 없다.</p>
 <p>Redis에 직접 <code>SHUTDOWN</code> 명령을 보내서 종료하는 방법도 있다. 종료 시점에 데이터를 RDB(메모리 내용을 담은 스냅샷 파일) 또는 AOF(쓰기 명령 이력을 남기는 파일)로 어떻게 남길지는 해당 설정과 종료 옵션에 따라 달라진다. 예를 들어 SAVE나 NOSAVE 같은 옵션은 저장 동작에 영향을 준다. 저장 실패 때문에 종료를 거부하는 상황도 생길 수 있다. 정상 종료했다는 말만으로 모든 데이터가 언제나 디스크에 복구 가능한 상태라는 뜻은 아니다.</p>
 <p>그리고 Redis의 종료 절차가 Spring 작업자나 외부 배송 시스템의 작업까지 같이 마치는 것은 아니다. 앞의 예에서는 Redis가 받은 데이터는 정상적으로 남았어도 배송 성공과 XACK 사이의 간격에 작업자가 종료됐다. 별도의 세 시스템을 하나의 종료 명령으로 묶을 수는 없다.</p>
 
-<h2 id="lesson-4">Pending 상태를 직접 확인해 본다</h2>
-<p>운영 배송 요청을 보내지 않고도 위 상황을 파악할 수 있다. 새 테스트 스트림에 주문 번호를 하나 넣은 뒤 작업자가 읽고, XACK를 보내기 전과 후에 <code>XPENDING</code>으로 그룹의 미확인 메시지를 조회하면 된다.</p>
+<h2 id="lesson-4">Pending 메시지 확인</h2>
+<p>실제 배송을 하지 않아도 새 테스트 스트림에 주문 번호를 하나 추가한 뒤 읽고, <code>XACK</code> 전후에 <code>XPENDING</code>으로 해당 소비자 그룹의 미확인 메시지를 관찰할 수 있다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">소비자 그룹의 Pending을 실제로 읽기</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편의 일회용 Redis에서 실행한다. 외부 배송 API를 호출하지 않고 가짜 주문 ID를 넣는다. 스트림과 그룹 이름은 테스트에만 사용하며 아래는 처음 만드는 상태의 예정 결과다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>XGROUP CREATE study:orders lab 0 MKSTREAM</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>빈 테스트 Stream과 소비자 그룹을 만든다.</p></li><li><div class="redis-lab-command"><code>XADD study:orders * order 731</code></div><p class="redis-lab-expected"><strong>예상: </strong>생성된 메시지 ID</p><p>*는 Redis가 메시지 ID를 정하게 한다. 실제 반환값을 기록한다.</p></li><li><div class="redis-lab-command"><code>XREADGROUP GROUP lab worker1 COUNT 1 STREAMS study:orders &gt;</code></div><p class="redis-lab-expected"><strong>예상: </strong>ID 및 order 731</p><p>그룹의 새 메시지를 worker1 소비자에서 읽는다.</p></li><li><div class="redis-lab-command"><code>XPENDING study:orders lab</code></div><p class="redis-lab-expected"><strong>예상: </strong>미확인 건수 1 및 소비자 등</p><p>읽었지만 아직 XACK 전임을 확인한다.</p></li><li><div class="redis-lab-command"><code>XACK study:orders lab 실제_메시지_ID</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 1</p><p>XADD/XREADGROUP에서 얻은 실제 ID를 넣는다. XPENDING을 다시 보면 0건이어야 한다.</p></li></ol><div class="redis-lab-conclusion"><p>세 번째 단계 이후 작업자가 멈추면 Pending이 남을 수 있다. 다른 소비자가 자동으로 모든 Pending을 즉시 받는 것은 아니다. 처리 방식에 맞게 claim 또는 재조회 절차가 필요하다. 실제 배송 요청이나 Redis 재시작은 하지 않았다. 다만 외부 API 호출 성공과 XACK가 서로 다른 동작임을 확인할 수 있다.</p></div><p class="redis-lab-proof"><strong>실제 확인: XREADGROUP 뒤 XPENDING에서 1건을 확인했고 XACK 뒤 0건으로 바뀌었다. 별도 테스트 Redis에서 SHUTDOWN SAVE로 정상 종료한 뒤 재시작했을 때 Pending 1건이 복원됐다. 새 작업자의 XAUTOCLAIM과 XACK 뒤에는 0건을 확인했다. 배송 API는 호출하지 않았다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
-<p>위 실습은 기본 실습은 저장 기능을 꺼 둔 일회용 Redis에서 미확인 상태가 어떻게 변하는지 확인한다. 재시작 후 PEL이 복원되는지는 위에 기록한 별도 저장·재시작 시험에서 확인했다. 두 시험 모두 실제 외부 배송 API는 호출하지 않았다. 운영 복구에서는 사용하는 저장 설정과 외부 배송 결과를 각자 확인해야 한다.</p>
+<p>기본 실습은 저장 기능을 꺼 둔 일회용 Redis에서 미확인 상태가 어떻게 변하는지 확인한다. 재시작 후 PEL이 복원되는지는 위에 기록한 별도 저장·재시작 시험에서 확인했다. 두 시험 모두 실제 외부 배송 API는 호출하지 않았다. 운영 복구에서는 사용하는 저장 설정과 외부 배송 결과를 각자 확인해야 한다.</p>
 
-<h2 id="lesson-5">Spring의 정상 종료 순서를 정해 두면 어떨까?</h2>
-<p>계획된 점검이라면 먼저 Spring 작업자가 새 주문을 가져오지 않게 하고 이미 가져온 주문은 가능한 한 처리 완료하도록 기다린다. 그 다음 연결을 정리한 뒤 Redis를 종료한다. Redis부터 끄면 진행 중인 작업자의 XACK가 실패할 수 있기 때문이다. 컨테이너 관리자에게 종료를 허용한 시간이 10초인데 작업 정리에 15초가 걸린다면, 종료 신호를 받았어도 정리 도중 강제 종료될 수 있으니 실제 시간을 측정해 종료 유예 시간을 정해야 한다.</p>
+<h2 id="lesson-5">Spring 작업자의 정상 종료</h2>
+<p>계획된 점검에서는 Spring이 새 메시지를 읽지 않게 한 뒤 이미 진행 중인 업무와 XACK를 마치게 한다. 연결을 정리하고 Redis를 종료한다. 종료 유예 시간이 10초인데 작업 정리에 15초가 걸리면 강제 종료될 수 있으니 실제 정리 시간을 측정해 설정한다.</p>
 <p>하지만 갑자기 서버가 사라지는 경우에는 이러한 순서를 지킬 수 없다. XACK부터 먼저 보내는 방안도 생각할 수 있다. 이 경우 중복 요청은 덜 발생할 수 있지만, XACK 이후 배송 요청을 보내기 전에 죽으면 반대로 실제로 처리하지 않은 주문의 완료 기록만 남는다.</p>
 <p>결국 재처리가 가능해야 하면서 주문 하나가 여러 번 배송 접수되지 않도록 별도 설계가 필요하다. 외부 배송 시스템이 멱등 키를 지원한다면 동일 주문의 배송 요청을 같은 식별자로 보내고, 이미 처리한 요청이 다시 오더라도 같은 결과로 처리하도록 계약할 수 있다. 지원하지 않는 경우에는 기존 접수 결과를 조회하거나 상태를 대조할 수 있는 복구 경로가 필요하다. Redis에서 주문 ID를 저장하는 것만으로 Redis와 외부 배송 시스템 사이의 모든 실패 가능성이 사라지지는 않는다.</p>
-<p>재시작의 성공 여부를 확인할 때에는 Redis에 접속해서 PING 응답을 받았는지만 보지 않는다. 스트림과 그룹의 상태가 남아 있는지, 미확인 주문은 어떻게 처리하는지, 외부 배송 기록과 업무 상태가 일치하는지 각각 확인해야 한다.</p><h2 class="lesson-check-heading">읽은 내용 확인하기</h2><pre><code>10:00:00 작업자가 주문 731을 읽음
+<p>재시작의 성공 여부를 확인할 때에는 Redis에 접속해서 PING 응답을 받았는지만 보지 않는다. 스트림과 그룹의 상태가 남아 있는지, 미확인 주문은 어떻게 처리하는지, 외부 배송 기록과 업무 상태가 일치하는지 각각 확인해야 한다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>10:00:00 작업자가 주문 731을 읽음
 10:00:01 배송 접수 성공
 10:00:02 XACK 전 작업자 중단
-Redis 종료·재시작 후 미확인 기록 복원 (가정)</code></pre><section class="try-it" id="lesson-check"><h3>먼저 완료 표시를 한 뒤 배송을 요청하면 더 안전할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>먼저 완료하면 모든 문제가 사라진다</summary><p><strong>다시 생각해 보세요.</strong> 재처리는 줄어도 처리하지 않은 일을 완료한 것으로 남길 위험이 생깁니다.</p></details><details name="choice" class="choice"><summary>그사이에 멈추면 배송이 빠질 수 있다</summary><p><strong>맞습니다.</strong> 기록은 끝났다고 되어 있는데 실제 요청은 아직 보내지 못한 상태가 생깁니다.</p></details></section><a class="continue" href="/posts/redis-study-29.html">다음 글 · 한 요청이 30초 기다려도 다른 요청은 바로 끝나는 이유 →</a></section><details class="extension" id="lesson-reference"><summary>심화 자료와 면접 문답</summary><p>필요한 주제를 펼치면 세부 동작과 설정, 소스 코드, 면접 문답을 볼 수 있다.</p><p class="subtitle"><strong>정상 종료했는데 재시작 뒤 왜 주문이 한 번 더 처리됐을까?</strong></p>
+Redis 종료·재시작 후 미확인 기록 복원 (가정)</code></pre><section class="try-it" id="lesson-check"><h3>먼저 완료 표시를 한 뒤 배송을 요청하면 더 안전할까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>먼저 완료하면 모든 문제가 사라진다</summary><p><strong>다시 생각해 보세요.</strong> 재처리는 줄어도 처리하지 않은 일을 완료한 것으로 남길 위험이 생깁니다.</p></details><details name="choice" class="choice"><summary>그사이에 멈추면 배송이 빠질 수 있다</summary><p><strong>맞습니다.</strong> 기록은 끝났다고 되어 있는데 실제 요청은 아직 보내지 못한 상태가 생깁니다.</p></details></section><a class="continue" href="/posts/redis-study-29.html">다음 글 · Redis 이벤트 루프: BLPOP과 명령 실행 스레드 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>정상 종료했는데 재시작 뒤 왜 주문이 한 번 더 처리됐을까?</strong></p>
 <p>서버가 저장을 마쳐도 마지막 쓰기의 응답이 앱에 도착했는지는 별개다. 연결이 끊길 때 결과를 모르는 요청이 남을 수 있다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">실습</a> · <a href="#worked-example">PONG을 받으면 쓰기를 재개해도 될까?</a> · <a href="#section-11">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">재시작 직전 마지막 요청 하나</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">안전한 로컬 실습: 저장 종료와 복구를 연결하기</a> · <a href="#worked-example">PONG을 받으면 쓰기를 재개해도 될까?</a> · <a href="#section-11">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">재시작 직전 마지막 요청 하나</a></li>
 <li><a href="#section-2">시그널은 OS가 프로세스에 보내는 알림이다</a></li>
 <li><a href="#section-3">SHUTDOWN의 성공은 무엇을 뜻하는가?</a></li>
 <li><a href="#section-4">옵션은 편리한 단축키가 아니라 보증을 바꾸는 선택이다</a></li>
@@ -54,7 +55,7 @@ Redis 종료·재시작 후 미확인 기록 복원 (가정)</code></pre><sectio
 <li><a href="#section-10">Java/Spring: 연결 종료와 업무 실패를 구분하기</a></li>
 <li><a href="#worked-example">PONG을 받으면 쓰기를 재개해도 될까?</a></li>
 <li><a href="#section-11">면접 질문과 답변</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">재시작 직전 마지막 요청 하나</h2>
-</summary><div class="redis-topic-body"><p>서버가 수량 증가를 처리한 뒤 응답이 앱에 닿기 전에 연결이 끊겼다. 값이 제대로 복원돼도 앱이 같은 명령을 반복하면 수량이 한 번 더 늘어난다.</p>
+</summary><div class="redis-topic-body"><p>Streams 외의 일반 명령에서도 비슷한 문제가 생긴다. 서버가 수량 증가를 처리한 뒤 응답이 앱에 닿기 전에 연결이 끊길 수 있다. 값이 제대로 복원돼도 앱이 같은 명령을 반복하면 수량이 한 번 더 늘어난다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>종료 전</td><td>진행 중인 작업, 새 요청이 갈 곳과 복제 상태를 확인한다.</td></tr>
 <tr><td>종료 중</td><td>저장 오류가 있는지 보고 종료 유예 시간과 비교한다.</td></tr>
 <tr><td>재시작 후</td><td>역할과 복원 결과, 마지막 업무 ID의 처리 여부를 대조한다.</td></tr></tbody></table>
@@ -218,7 +219,7 @@ redis-cli -h 127.0.0.1 -p 16379 SHUTDOWN SAVE
 <p>새 CLI에서 조회한다.</p>
 <pre><code class="language-bash">redis-cli -h 127.0.0.1 -p 16379 GET lesson:restart
 </code></pre>
-<p><code>before-stop</code>이 예상된다. 이 실험은 특정 RDB 저장·로드 경로를 확인하는 것이지 디스크 고장이나 모든 장애에서의 무손실을 보증하는 것은 아니다. 같은 설정을 쓰지 않거나 dir이 달라지면 빈 서버가 뜰 수 있다. 실제 복구 runbook에도 경로 확인이 들어가야 한다.</p>
+<p>실습에서 기대하는 값은 before-stop이다. 특정 RDB 저장과 다시 읽는 경로를 확인한 것이므로 디스크 고장이나 모든 장애 상황에서 데이터가 보존된다고 말할 수 없다. dir이나 다른 서버 설정을 바꾸면 복원 파일을 찾지 못해 빈 서버가 실행될 수 있으므로 운영 복구 절차에서도 경로를 확인한다.</p>
 <h3>9.1 NOSAVE 차이를 안전하게 관찰하기</h3>
 <p>재시작한 실습 인스턴스에서 값을 바꾼 뒤 RDB 저장 없이 종료한다.</p>
 <pre><code class="language-bash">redis-cli -h 127.0.0.1 -p 16379 SET lesson:restart unsaved-change
@@ -234,7 +235,7 @@ redis-cli -h 127.0.0.1 -p 16379 SHUTDOWN NOSAVE
 클라이언트: 실패로 판단하여 INCR 재시도
 결과: 한 번 의도한 증가가 두 번 수행될 수 있음
 </code></pre>
-<p>TCP 오류는 “명령이 실행되지 않았다”는 보증이 아니다. 중요한 쓰기는 요청 식별자와 멱등 처리, 즉 같은 요청이 반복되어도 한 번의 업무 효과만 생기도록 설계한다. Redis 재시작 중 재시도를 허용할 명령과 사용자에게 실패를 반환할 명령을 구분한다.</p>
+<p>TCP 오류가 났다고 명령이 실행되지 않았다는 뜻은 아니다. 중요한 쓰기는 요청 ID와 멱등 처리로 같은 업무 효과가 중복 발생하지 않도록 설계한다. Redis 재시작 중 재요청 가능한 명령과 사용자에게 실패를 알려야 할 명령을 구분한다.</p>
 <pre><code class="language-java">// 개념 흐름: 실제 멱등성 저장·원자성은 업무에 맞게 구현한다.
 String requestId = request.idempotencyKey();
 // 1. requestId의 기존 완료 결과를 확인한다.
@@ -309,6 +310,6 @@ String requestId = request.idempotencyKey();
 <li><a href="https://redis.io/docs/latest/commands/shutdown/">SHUTDOWN</a>: 옵션, 실패 조건, Redis 7 이후 replica 대기.</li>
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">Redis persistence</a>: RDB와 AOF 복구 경계.</li>
 </ul>
-<p>원문의 “동기 저장은 추가 메모리를 쓰지 않는다”는 문장은 fork의 copy-on-write 추가 비용이 없다는 맥락으로 읽는 편이 안전하다. 실제 프로세스의 모든 버퍼·파일 시스템 메모리 사용이 정확히 0이라는 뜻으로 일반화하지 않는다.</p>
+<p>기존 자료에서 동기 저장이 추가 메모리를 쓰지 않는다고 설명한 것은 fork에 따른 CoW 메모리 비용이 없다는 맥락으로 이해한다. 파일 시스템이나 프로세스 내부 버퍼에서 발생하는 모든 메모리 비용이 0이라는 뜻은 아니다.</p>
 <p>다음 장에서는 이런 종료 요청과 네트워크 작업이 돌아가는 이벤트 루프를 내부 관점에서 살펴본다.</p>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-27.html">← 27 · CPU 분석 화면의 40%를 응답 시간으로 읽어도 될까?</a><a href="/posts/redis-study-29.html">29 · 한 요청이 30초 기다려도 다른 요청은 바로 끝나는 이유 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-27.html">← 27 · Redis CPU 프로파일링: Flame Graph 읽는 방법</a><a href="/posts/redis-study-29.html">29 · Redis 이벤트 루프: BLPOP과 명령 실행 스레드 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

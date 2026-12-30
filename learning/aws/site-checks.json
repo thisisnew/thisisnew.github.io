@@ -5,8 +5,8 @@
     {
       "n": 0,
       "sourceCharacters": 9090,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "00_AWS_SAA_공부순서_로드맵.pdf",
       "pdfPages": 2
@@ -14,8 +14,8 @@
     {
       "n": 1,
       "sourceCharacters": 8939,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "01_SAA-C03_공식_시험가이드.pdf",
       "pdfPages": 30
@@ -23,8 +23,8 @@
     {
       "n": 2,
       "sourceCharacters": 8447,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "02_AWS_기초_클라우드_글로벌인프라.pdf",
       "pdfPages": 8
@@ -32,8 +32,8 @@
     {
       "n": 3,
       "sourceCharacters": 10209,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "03_컴퓨팅_EC2_AutoScaling_Lambda_Containers.pdf",
       "pdfPages": 14
@@ -41,8 +41,8 @@
     {
       "n": 4,
       "sourceCharacters": 10158,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "04_스토리지_S3_EBS_EFS_Backup.pdf",
       "pdfPages": 7
@@ -50,8 +50,8 @@
     {
       "n": 5,
       "sourceCharacters": 10429,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "05_네트워크_VPC_ELB_Route53_CloudFront.pdf",
       "pdfPages": 7
@@ -59,8 +59,8 @@
     {
       "n": 6,
       "sourceCharacters": 9598,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "06_데이터베이스_RDS_Aurora_DynamoDB_ElastiCache.pdf",
       "pdfPages": 8
@@ -68,8 +68,8 @@
     {
       "n": 7,
       "sourceCharacters": 9671,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "07_메시징_통합_SQS_SNS_EventBridge_StepFunctions.pdf",
       "pdfPages": 3
@@ -77,8 +77,8 @@
     {
       "n": 8,
       "sourceCharacters": 9662,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "08_보안_IAM_KMS_Secrets_WAF_Shield.pdf",
       "pdfPages": 13
@@ -86,8 +86,8 @@
     {
       "n": 9,
       "sourceCharacters": 9272,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "09_운영_관찰성_CloudWatch_CloudTrail_Config_Organizations.pdf",
       "pdfPages": 10
@@ -95,8 +95,8 @@
     {
       "n": 10,
       "sourceCharacters": 8161,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "10_비용관리_CostExplorer_Budgets_SavingsPlans.pdf",
       "pdfPages": 3
@@ -104,8 +104,8 @@
     {
       "n": 11,
       "sourceCharacters": 8916,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "11_마이그레이션_하이브리드_DMS_DataSync_Snow.pdf",
       "pdfPages": 6
@@ -113,8 +113,8 @@
     {
       "n": 12,
       "sourceCharacters": 9387,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "12_분석_데이터_Kinesis_Athena_Glue_Redshift_MSK.pdf",
       "pdfPages": 10
@@ -122,8 +122,8 @@
     {
       "n": 13,
       "sourceCharacters": 8632,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "13_Well-Architected_핵심요약_6대원칙.pdf",
       "pdfPages": 59
@@ -131,8 +131,8 @@
     {
       "n": 14,
       "sourceCharacters": 9748,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "D01_보안_기초_IAM_권한관리.pdf",
       "pdfPages": 76
@@ -140,8 +140,8 @@
     {
       "n": 15,
       "sourceCharacters": 8615,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "D02_보안_탐지_인프라보호.pdf",
       "pdfPages": 38
@@ -149,8 +149,8 @@
     {
       "n": 16,
       "sourceCharacters": 8494,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "D03_보안_데이터보호_사고대응_앱보안.pdf",
       "pdfPages": 74
@@ -158,8 +158,8 @@
     {
       "n": 17,
       "sourceCharacters": 9738,
-      "questions": 10,
-      "interviewQuestions": 9,
+      "questions": 15,
+      "interviewQuestions": 14,
       "workedExercises": 1,
       "pdf": "D04_신뢰성_기초_워크로드아키텍처.pdf",
       "pdfPages": 84
@@ -167,8 +167,8 @@
     {
       "n": 18,
       "sourceCharacters": 9969,
-      "questions": 10,
-      "interviewQuestions": 9,
+      "questions": 15,
+      "interviewQuestions": 14,
       "workedExercises": 1,
       "pdf": "D05_신뢰성_변경관리_장애관리_DR.pdf",
       "pdfPages": 137
@@ -176,8 +176,8 @@
     {
       "n": 19,
       "sourceCharacters": 8501,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "D06_성능효율_아키텍처선택_컴퓨팅.pdf",
       "pdfPages": 30
@@ -185,8 +185,8 @@
     {
       "n": 20,
       "sourceCharacters": 8890,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "D07_성능효율_데이터_네트워크.pdf",
       "pdfPages": 50
@@ -194,8 +194,8 @@
     {
       "n": 21,
       "sourceCharacters": 8143,
-      "questions": 9,
-      "interviewQuestions": 8,
+      "questions": 14,
+      "interviewQuestions": 13,
       "workedExercises": 1,
       "pdf": "D08_비용최적화_재무관리_지출인식.pdf",
       "pdfPages": 60
@@ -203,15 +203,15 @@
     {
       "n": 22,
       "sourceCharacters": 9706,
-      "questions": 10,
-      "interviewQuestions": 9,
+      "questions": 15,
+      "interviewQuestions": 14,
       "workedExercises": 1,
       "pdf": "D09_비용최적화_리소스_수요관리_지속최적화.pdf",
       "pdfPages": 56
     }
   ],
-  "questions": 210,
-  "interviewQuestions": 187,
+  "questions": 325,
+  "interviewQuestions": 302,
   "workedExercises": 23,
   "sourceCharacters": 212375,
   "awsIntegrationTests": "not run; no AWS credentials or resources used"

@@ -1,17 +1,22 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="브라우저 화면과 Slack 답변, 리뷰 기능을 붙였다."><title>DOUGLE 개발기 05 · 명령어 안 치고 브라우저에서도 쓸 수 없나 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="명령어로만 쓰던 더글에 브라우저 화면, Slack 답변 승인, 업무 규칙 검토 기능을 추가했다."><title>DOUGLE 개발기 05 · 브라우저와 Slack에서 더글 쓰기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="project">
 <main class="dougle-story">
 <a class="series-home" href="/?category=project#archive">DOUGLE 개발기 · 전체 목록 →</a>
-<header><p class="meta">DOUGLE 개발기 05 / 06</p><h1>명령어 안 치고 브라우저에서도 쓸 수 없나</h1></header>
+<header><p class="meta">DOUGLE 개발기 05 / 06</p><h1>브라우저와 Slack에서 더글 쓰기</h1></header>
 <article>
-<p>처음 더글은 명령어로만 쓸 수 있어서 자료 연결도 질문도 다 명령어로 했다. 터미널이 익숙하면 괜찮은데 그렇지 않은 사람한테 써보라고 하기에는 문턱이 높다.</p>
-<p>그래서 <a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.62-skills-preview.1">0.8.62</a>에 브라우저 화면을 넣었다. 자료 연결이랑 질문을 화면에서 하고 Slack 봇도 여기서 켜고 끈다. 답하다가 내가 정해줘야 할 게 생기면 선택지가 카드로 뜬다. Tailscale로 연결하면 휴대폰에서도 열린다. 명령어, 브라우저, Slack 어디서 묻든 내 PC에 정리해둔 같은 지식을 읽으니 화면이 생겼다고 자료를 새로 연결할 필요는 없다.</p>
-<p>혼자 쓸 때는 답이 이상하면 다시 물어보면 그만인데, Slack 스레드에 올라간 답은 여러 사람이 보고 그대로 믿을 수 있다. 그래서 처음에는 답을 바로 올리지 않고 나한테 DM으로 초안을 먼저 보내게 했다. 내가 읽어보고 승인해야 원래 스레드에 올라간다. 초안만 만들고 아직 안 올린 상태와 진짜로 올린 상태도 나눠서 기록했다.</p>
-<p>업무 규칙을 정리해뒀으니까 <a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.92-skills-preview.1">0.8.92</a>부터는 새로 받은 티켓이나 계획, 바꾼 코드가 그 규칙에 어긋나는지도 리뷰해준다. 리뷰에서 ‘이 규칙이랑 안 맞는다’고 하려면 어느 코드를 보고 하는 말인지가 분명해야 한다. 내 PC에 받아둔 코드는 며칠 전 것이거나 내가 고치던 중일 수도 있어서 원격 저장소를 연결해두면 원격 브랜치의 커밋을 읽고 답에도 파일 경로와 커밋을 같이 적는다.</p>
+<p>초기 버전의 더글은 명령어로만 쓸 수 있었다. 자료를 연결하거나 질문하려면 터미널에 명령을 입력해야 했다. 터미널이 익숙하지 않은 동료에게 써보라고 하기에는 불편해 보였다.</p>
+<p><a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.62-skills-preview.1">0.8.62</a>에 브라우저 화면을 추가했다. 화면에서 자료를 연결하거나 질문할 수 있고 Slack 봇도 켜고 끈다. 답변 도중 사용자가 결정해야 할 내용은 선택 카드로 표시한다. Tailscale로 기기를 연결해 두면 휴대폰에서도 해당 화면을 열 수 있다.</p>
+<p>명령어, 브라우저, Slack 중 어디서 질문하든 내 PC에 정리한 같은 지식을 사용한다. 사용할 화면을 바꾼다고 자료를 다시 연결할 필요는 없다.</p>
+<h2>Slack에 올리기 전 확인하기</h2>
+<p>혼자 질문했을 때 답이 이상하면 다시 물어보면 된다. 하지만 Slack 스레드의 답을 읽는 동료는 그 내용을 그대로 믿을 수 있다. 처음에는 스레드에 곧장 답을 보내지 않고 내 DM(개인 메시지)으로 초안을 보내게 했다. 내가 보고 승인한 뒤에야 원래 스레드에 답을 올렸다.</p>
+<p>초안을 작성한 상태와 실제로 메시지를 보낸 상태도 따로 기록했다. 초안만 만들어 놓고 이미 발송한 것으로 오해하지 않도록 한 것이다.</p>
+<h2>코드를 검토할 때 보는 원본</h2>
+<p>업무 규칙을 정리해 두었으니 새 티켓이나 작업 계획, 코드 변경 사항이 그 규칙을 지켰는지 확인하는 데도 쓸 수 있겠다 싶었다. <a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.92-skills-preview.1">0.8.92</a>부터 이런 검토 기능이 들어갔다.</p>
+<p>코드가 업무 규칙과 맞지 않는다고 지적하려면 어떤 버전을 읽었는지 알아야 한다. 내 PC에 받은 코드가 며칠 전 버전이거나 수정 중일 수도 있다. 원격 저장소를 연결해 두면 원격 브랜치의 커밋을 읽고 답변에도 파일 경로와 커밋을 적는다. Git 커밋은 특정 시점의 소스 코드 변경 기록을 식별하기 때문에 어떤 코드를 기준으로 판단했는지 확인할 수 있다.</p>
 </article>
-<nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-04.html">← 04. 조회를 못 했는데 왜 0건이라고 하지?</a><a href="/?category=project#archive">연재 목록</a><a rel="next" href="/posts/dougle-dev-06.html">06. Claude 한도 걸리면 처음부터 다시 해야 되나 →</a></nav>
+<nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-04.html">← 04. 0건과 조회 실패를 구분하기</a><a href="/?category=project#archive">연재 목록</a><a rel="next" href="/posts/dougle-dev-06.html">06. Claude가 멈추면 Codex로 이어서 실행하기 →</a></nav>
 </main>
 </body>
 </html>

@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>장애 훈련을 잘했다는 건 무슨 뜻일까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="33장과 34장을 읽기에 앞서 훈련의 목적과 평가 기준, 장애 운영에 필요한 도구의 설계를 정리한다."><title>SRE 학습 마무리: 장애 훈련과 자동화의 방향 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,17 +11,17 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 5부 입문</p><h1>장애 훈련을 잘했다는 건 무슨 뜻일까?</h1></header><article><aside class="callout">5부 입문 · 다른 산업의 경험과 조종석 이야기로 읽는 두 장</aside><nav class="toc"><a href="#s0">1. 시간표에 없던 조건</a><a href="#s1">2. 33장을 읽을 때 살펴볼 것</a><a href="#s2">3. 34장을 읽을 때 살펴볼 것</a><a href="#s3">4. 다음 훈련으로 넘길 한 줄</a></nav><p>훈련 결과가 두 장 왔다. 첫 팀은 8분 만에 복구했다. 둘째 팀은 14분이 걸렸고, 그동안 평소 당직자만 갖고 있던 권한 두 개를 찾아냈다. 어느 팀이 훈련을 더 잘했을까?</p>
-<h2 id="s0">1. 시간표에 없던 조건</h2>
-<p>첫 팀의 진행자는 시작 전에 고장 난 서버 이름을 알려 줬다. 둘째 팀에는 “결제한 주문이 보이지 않는다”는 신고만 줬다. 첫 기록에는 탐색 시간이 없고 둘째 기록에는 들어 있다. 일단 두 숫자를 나란히 두고 순위를 매기기는 어렵다.</p>
-<p>훈련의 목적을 먼저 적어 보자. 이미 정한 절차를 얼마나 빨리 실행하는지 보고 싶다면 같은 출발 조건이 필요하다. 절차의 빈칸을 찾으려면 평소 담당자가 없는 상황이 더 유용할 수 있다.</p>
-<h2 id="s1">2. 33장을 읽을 때 살펴볼 것</h2>
-<p>5부 서문은 잠시 소프트웨어 밖으로 시선을 옮긴다. 다른 산업은 어떤 실수를 실제로 연습하고, 어떤 상황을 모의 환경에 남겨 두는가? 평소 일하던 사람이 다른 일을 맡으면 원래 자리는 누가 보는가?</p>
-<p>우리 팀 훈련에 대입하면 장애 대응자가 결제팀과 통화하러 간 동안 새 경보를 누가 볼지 정하는 문제다. 훈련을 시작하기 전 역할표와 끝난 뒤 실제로 움직인 사람을 비교해 보자.</p>
-<details><summary>두 팀 모두 놓친 장면은?</summary><div class="answer"><p>복구를 선언한 뒤 밀린 주문이 전부 반영됐는지 아무도 확인하지 않았다면 8분과 14분은 화면이 돌아온 시각일 뿐이다. 무엇을 복구라고 불렀는지부터 맞춘다.</p></div></details>
-<h2 id="s2">3. 34장을 읽을 때 살펴볼 것</h2>
-<p>마지막 장에서 벤저민 러치는 비행기의 조종석을 떠올린다. 매번 부품 전체를 하나씩 들여다보지 않고도 현재 상태를 파악하고 조작할 수 있는 이유를 묻는다.</p>
-<p>당직 화면을 종이에 그려 보자. 첫 화면에서 고객이 겪는 문제를 찾을 수 있는가? 한 단계 더 들어가면 어느 경로에서 막혔는지 알 수 있는가? 조치 뒤 결과가 같은 화면에 보이는가?</p>
-<h2 id="s3">4. 다음 훈련으로 넘길 한 줄</h2>
-<p>두 번째 팀이 찾은 권한 문제 하나를 고른다. 다음 교대자가 자신의 계정으로 연습 환경에서 누락 주문을 찾아 복구하고 결과까지 확인해 본다. 성공하면 이전 훈련에서 발견한 문제가 정말 사라졌다는 근거가 생긴다.</p>
-<details><summary>이 사례가 책에 나오는 훈련인가?</summary><div class="answer"><p>두 팀과 복구 시간은 읽기 연습을 위해 만든 상황이다. 짧은 5부 서문은 다른 산업에서 얻은 교훈과 저자의 항공 비유를 소개한다. 다음 두 글에서 각각의 원문 사례를 살펴본다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 5부 입문 · Conclusions. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-32.html">← 출시가 끝났으니 내일부터 운영을 맡아 달라고요?</a></p><p><a href="/posts/sre-study-33.html">훈련 때 한 명이 빠지면 누가 그 자리를 채울까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 5부 입문</p><h1>SRE 학습 마무리: 장애 훈련과 자동화의 방향</h1></header><article><aside class="callout">마지막 두 장은 다른 산업의 사고 대응과 서비스 운영 도구의 설계에서 얻을 수 있는 교훈을 소개한다.</aside><nav class="toc"><a href="#s0">1. 훈련 결과를 비교하는 기준</a><a href="#s1">2. 33장: 다른 산업의 대응 훈련</a><a href="#s2">3. 34장: 규모에 맞는 운영 도구</a><a href="#s3">4. 다음 훈련에서 재검증할 항목</a></nav><p>두 팀의 가상 장애 훈련 결과를 비교해 보자. 첫 팀은 8분 만에 복구했고, 두 번째 팀은 14분 동안 대응하면서 평소 당직자만 가진 권한이 두 개 있다는 문제도 찾아냈다. 복구 시간만으로 두 훈련을 평가하기는 어렵다.</p>
+<h2 id="s0">1. 훈련 결과를 비교하는 기준</h2>
+<p>첫 팀은 고장 난 서버의 이름을 전달받고 바로 복구했고, 두 번째 팀은 결제를 완료한 주문이 보이지 않는다는 신고부터 조사했다. 앞선 훈련에서는 원인을 찾는 단계가 생략됐다. 시작 조건이 다르므로 두 복구 시간은 직접 비교하기 어렵다.</p>
+<p>정해진 절차를 속도와 정확성 기준으로 평가한다면 두 팀의 시작 조건이 같아야 한다. 운영 절차의 빈 부분을 찾으려는 훈련이라면 숙련자가 없는 등 실제로 불리한 상황을 포함하는 편이 도움이 된다.</p>
+<h2 id="s1">2. 33장: 다른 산업의 대응 훈련</h2>
+<p>5부 서문에서는 소프트웨어 밖의 산업에서 어떤 상황을 실제로 훈련하고 어디까지 모의 환경에서 검증하는지 알아본다. 한 담당자가 다른 업무를 처리하면 남은 역할을 누가 맡는지도 중요한 조건이다.</p>
+<p>서비스 훈련에서는 예를 들어 복구 담당자가 외부 결제 팀과 연락하는 동안 새 경보를 누가 볼지 정해 둔다. 훈련 전 배정한 역할과 실제 대응 중 맡은 역할을 비교해 보자.</p>
+<details><summary>두 팀 모두 놓친 장면은?</summary><div class="answer"><p>복구를 선언한 뒤 밀린 주문까지 정상 처리됐는지 확인하지 않았다면 8분과 14분은 화면이 다시 작동한 시각일 수 있다. 서비스에서 복구가 완료됐다고 판단할 조건을 정한 뒤 시간도 잰다.</p></div></details>
+<h2 id="s2">3. 34장: 규모에 맞는 운영 도구</h2>
+<p>마지막 장에서 벤저민 러치는 큰 비행기의 조종석을 비유로 사용한다. 서비스 규모가 늘어도 장비 전체를 직접 살피지 않고 현재 상태를 확인하고 필요한 조치를 할 수 있는 도구를 만들 필요가 있다.</p>
+<p>온콜 화면을 직접 설계한다고 가정하자. 첫 화면에서 고객의 오류를 알 수 있는지, 다음 화면에서 영향이 발생한 서비스 경로를 확인할 수 있는지, 변경 후 회복 여부까지 확인할 수 있는지 생각해 본다.</p>
+<h2 id="s3">4. 다음 훈련에서 재검증할 항목</h2>
+<p>두 번째 팀에서 찾은 접근 권한 문제 하나를 해결한다. 다음 훈련에서는 새 교대자가 자신의 계정으로 시험 환경에서 누락 주문을 찾아 안전하게 복구하고 결과까지 확인하는지 시험한다.</p>
+<details><summary>이 사례가 책에 나오는 훈련인가?</summary><div class="answer"><p>두 팀과 복구 시간은 개념 설명을 위해 구성한 학습 예시이며 책에 나온 실측치가 아니다. 33장과 34장에서는 책의 다른 산업 사례와 마지막 장의 비유를 바탕으로 실제 운영에 적용할 방법을 살펴본다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 5부 입문 · Conclusions. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-32.html">← 제작팀과 운영팀의 협업: 운영 준비 검토(PRR)</a></p><p><a href="/posts/sre-study-33.html">다른 산업에서 배우는 SRE 장애 대응 훈련 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

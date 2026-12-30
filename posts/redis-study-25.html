@@ -1,15 +1,16 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 조회 계정으로 GET을 보낸다. 상품 키는 읽히지만 주문 키는 NOPERM이라는 오류가 난다."><title>Redis 25 · 같은 GET인데 상품은 읽히고 주문은 거절되는 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-25.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 25 / 30 · 기초부터 읽기</p><h1>같은 GET인데 상품은 읽히고 주문은 거절되는 이유</h1><p class="lead">상품 조회 계정으로 GET을 보낸다. 상품 키는 읽히지만 주문 키는 NOPERM이라는 오류가 난다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">상품 조회 API와 주문 처리 API가 같은 Redis 서버를 사용한다고 해 보자. 두 애플리케이션 모두 Redis에 접속할 수 있어야 하지만, 하는 일은 다르다. 상품 조회 API는 상품의 이름이나 가격을 읽기만 한다. 주문 처리 API는 주문 번호를 받아 결제 상태를 읽거나 바꾼다.</p>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">심화 자료</a></nav><p>상품 조회 쪽 코드에 잘못된 키가 전달됐다. 원래 읽어야 할 <code>study:product:7</code> 대신 <code>study:order:731</code>를 읽으려고 한다. Redis는 그냥 값을 돌려줘야 할까? 애플리케이션에 별다른 제한이 없다면 그럴 수 있다. 서버에 접속했다는 사실만으로 그 서버의 모든 데이터에 접근할 수 있게 해서는 곤란하다.</p>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="조회 전용 계정의 명령과 키 범위를 제한하고 ACL DRYRUN으로 실행 없이 권한을 확인한다."><title>Redis 25 · Redis ACL 설정: 사용자별 명령과 키 권한 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-25.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 25 / 30 · 기초부터 읽기</p><h1>Redis ACL 설정: 사용자별 명령과 키 권한</h1><p class="lead">조회 전용 계정의 명령과 키 범위를 제한하고 ACL DRYRUN으로 실행 없이 권한을 확인한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">상품 조회 서비스는 상품명과 가격을 읽고, 주문 처리 서비스는 결제 상태를 읽거나 바꾼다. 두 서비스가 같은 Redis에 연결하더라도 같은 권한을 가질 이유는 없다. Redis ACL로 서비스마다 필요한 명령과 키 범위만 허용하는 방법을 살펴보자.</p>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><p>상품 조회 쪽 코드에 잘못된 키가 전달됐다. 원래 읽어야 할 <code>study:product:7</code> 대신 <code>study:order:731</code>를 읽으려고 한다. Redis는 그냥 값을 돌려줘야 할까? 애플리케이션에 별다른 제한이 없다면 그럴 수 있다. 서버에 접속했다는 사실만으로 그 서버의 모든 데이터에 접근할 수 있게 해서는 곤란하다.</p>
 
-<h2 id="lesson-1">접속할 수 있는 것과 데이터를 읽을 수 있는 것은 다르다</h2>
-<p>먼저 비밀번호로 로그인하는 과정을 생각해 보자. 비밀번호를 확인하면 서버는 요청을 보내는 사용자의 신원을 확인할 수 있다. 그런데 로그인한 사람이 어떤 일을 해도 되는지는 아직 정하지 않았다.</p>
+<h2 id="lesson-1">로그인과 ACL의 역할</h2>
+<p>로그인에 성공했다고 해서 모든 데이터에 접근할 수 있어야 하는 것은 아니다.</p>
 <p>Redis에서는 사용자마다 허용할 명령과 키를 정할 수 있다. 이 접근 권한 목록을 <strong>ACL(Access Control List)</strong>이라고 한다. 상품 조회용 사용자에게 필요한 것은 <code>GET</code> 명령과 상품 키에 대한 읽기 권한이다. 주문 조회, 데이터 수정, 설정 변경은 필요하지 않다.</p>
 <p>예를 들어 상품 조회 API가 보낼 수 있는 명령을 <code>GET</code> 하나로 제한하고, 접근할 수 있는 키는 <code>study:product:*</code>로 제한할 수 있다. 별표는 이 위치에 어떤 문자열이 와도 허용한다는 의미다. 따라서 7번 상품이나 8번 상품은 읽을 수 있지만 731번 주문은 읽을 수 없다.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">상품 조회용 계정의 규칙을 적용한 예</figcaption><ol class="redis-diagram-grid redis-compare"><li><span class="redis-diagram-label">명령 허용</span><span class="redis-diagram-value">GET만</span></li><li><span class="redis-diagram-label">키 허용</span><span class="redis-diagram-value">study:product:*</span></li><li><span class="redis-diagram-label">GET study:product:7</span><span class="redis-diagram-value">두 조건 충족 → 허용</span></li><li><span class="redis-diagram-label">SET 상품 키 / GET 주문 키</span><span class="redis-diagram-value">명령 또는 키 조건 불충족 → 거절</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
 <p>같은 사용자가 <code>GET study:product:7</code>을 보내면 Redis는 명령과 키 조건이 모두 맞는지 확인한 뒤 데이터를 찾는다. <code>GET study:order:731</code>은 명령 이름이 같더라도 키 조건이 맞지 않는다. 서버는 이 요청에 권한 오류인 <code>NOPERM</code>을 반환한다.</p>
 
-<h2 id="lesson-2">왜 키에 대한 권한도 따로 줄까?</h2>
-<p><code>GET</code>을 허용한다는 것은 값을 읽는 동작을 허용한다는 뜻이다. 그 동작을 상품과 주문 중 어디에서 할 것인지는 다른 문제다. 반대로 상품 키를 허용했다는 이유로 그 상품 값을 <code>SET</code>으로 바꿀 권한이 생기는 것도 아니다.</p>
+<h2 id="lesson-2">명령 권한과 키 패턴</h2>
+<p>GET을 허용하는 것은 읽기 명령을 허용한다는 의미이고, 상품 키만 허용하는 것은 해당 계정이 접근할 데이터 범위를 좁히는 의미다. 두 설정은 분리된다. 상품 키를 허용했다고 SET으로 변경할 권한까지 생기지는 않는다.</p>
 <table>
 <thead><tr><th>상품 조회 사용자의 요청</th><th>예상 결과</th><th>이유</th></tr></thead>
 <tbody>
@@ -21,8 +22,8 @@
 </table>
 <p>이 차이를 알면 개발 중 발생한 오류도 구별하기 쉽다. 상품이 없어서 조회 결과가 비어 있는 경우에는 DB에서 값을 다시 찾아올 수 있다. 권한 오류가 발생했다면 캐시에 값이 없는 것이 아니라 Redis에서 허용하지 않은 작업을 시도한 것이다. 두 경우를 모두 캐시 미스로 처리하면 잘못된 서비스 계정이나 키 설계 문제를 발견하기 어렵다.</p>
 
-<h2 id="lesson-3">상품 조회 계정에 필요한 권한만 주기</h2>
-<p>일회용 테스트 서버에서 다음 규칙을 적용해 보자. <code>ACL SETUSER</code>는 Redis의 사용자 규칙을 설정하는 명령이다.</p>
+<h2 id="lesson-3">상품 조회 전용 계정</h2>
+<p><code>ACL SETUSER</code>로 사용자의 권한을 설정한다. 아래는 폐기할 수 있는 격리된 실습 서버에서 상품 조회 계정의 규칙을 지정하는 예제다.</p>
 <pre><code>ACL SETUSER study_reader reset on nopass -@all +get ~study:product:*</code></pre>
 <p>한 명령 안에 규칙이 여러 개 붙어 있어 처음에는 복잡해 보인다. 왼쪽부터 새로운 상태를 만들어 간다고 생각하면 쉽다.</p>
 <ul>
@@ -33,20 +34,20 @@
 </ul>
 <p>이제 상품 조회 API에 쓰기 기능이 생겼다고 가정하자. 새 규칙을 적용할 때 주의할 점이 있다. <code>ACL SETUSER</code>는 사용자의 규칙을 변경하는 명령이지 기존 규칙 전체를 무조건 덮어쓰는 명령은 아니다. 나중에 불필요해진 SET 권한을 빼지 않고 남겨 두면 조회 전용으로 돌아가지 않을 수 있다. 운영 중에는 현재 규칙과 원하는 규칙을 먼저 비교하고, 관리 계정까지 잠그지 않도록 복구 경로를 마련한다.</p>
 
-<h2 id="lesson-4">실제 데이터를 바꾸지 않고 권한을 시험한다</h2>
-<p>쓰기 권한이 막혔는지 확인하려고 실제 상품 값을 바꿔 보는 것은 위험하다. Redis 7.0 이상에는 <code>ACL DRYRUN</code>이라는 명령이 있다. 관리자 입장에서 특정 사용자가 명령을 보냈다면 허용될지 검사할 수 있다. 권한 검사를 해볼 뿐 해당 GET이나 SET을 실제로 실행하지는 않는다.</p>
+<h2 id="lesson-4">ACL DRYRUN으로 권한 시험</h2>
+<p>Redis 7.0 이상에서 제공하는 <code>ACL DRYRUN</code>은 지정한 계정이 해당 명령을 사용할 수 있는지 모의 검사한다. 실제로 GET이나 SET을 실행하지 않으므로 값을 변경하지 않고 권한을 확인할 수 있다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">읽기·쓰기 및 대상 키의 허용을 비교</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>Redis 7.2.5 기반 00편의 일회용 실습 컨테이너에서만 실행한다. 외부 포트를 열지 않은 테스트 서버에 새 계정 study_reader를 잠깐 만든 뒤 ACL DRYRUN으로 권한만 확인하고 삭제한다. 이 계정에는 실제 업무용 비밀번호를 사용하지 않는다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>ACL SETUSER study_reader reset on nopass -@all +get ~study:product:*</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>일회용 서버에만 읽기 권한 계정을 생성한다. nopass는 연습을 위한 값이며 운영에서는 쓰지 않는다.</p></li><li><div class="redis-lab-command"><code>ACL DRYRUN study_reader GET study:product:7</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>GET과 키 패턴을 모두 충족하는지 확인한다.</p></li><li><div class="redis-lab-command"><code>ACL DRYRUN study_reader SET study:product:7 x</code></div><p class="redis-lab-expected"><strong>예상: </strong>권한 거절 오류</p><p>키 패턴이 맞지만 SET이 허용되지 않았다.</p></li><li><div class="redis-lab-command"><code>ACL DRYRUN study_reader GET study:order:731</code></div><p class="redis-lab-expected"><strong>예상: </strong>권한 거절 오류</p><p>GET은 가능하지만 주문 키는 허용 패턴과 다르다.</p></li><li><div class="redis-lab-command"><code>ACL DELUSER study_reader</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 1</p><p>직접 만든 테스트 사용자만 삭제해 정리한다.</p></li></ol><div class="redis-lab-conclusion"><p>DRYRUN의 OK는 그 명령이 권한상 허용되는지 나타낸다. 키가 실제로 존재하거나 실제 GET을 실행해 반환값을 받은 것은 아니다. 실습은 특정 사용자에게 필요한 최소 권한 범위를 정하는 방법을 보여 준다. 운영 계정 변경은 기존 연결과 새 연결, 저장된 ACL 구성, 비밀번호 교체 절차까지 별도로 검토한다.</p></div><p class="redis-lab-proof"><strong>실제 확인: 허용된 GET의 DRYRUN은 OK, SET과 다른 키 GET은 각각 명령·키 권한 부족을 반환했다. 실제 업무 데이터에 접속하지 않았다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
 <p>위 테스트에서 상품 키는 있어도 되고 없어도 된다. DRYRUN의 목적은 값의 존재 여부가 아니라 권한 확인이기 때문이다. 실제 애플리케이션 연결에서는 사용자 인증, 클라이언트가 사용하는 명령, 값의 실제 조회 결과까지 별도로 확인해야 한다.</p>
 
-<h2 id="lesson-5">Spring에서 서비스 계정을 나누는 이유</h2>
-<p>상품 조회 API, 주문 처리 API, Redis를 관리하는 운영 도구는 서로 다른 사용자를 사용하는 편이 좋다. 상품 조회 API의 코드가 잘못되더라도 필요한 상품 키를 넘어가면 Redis에서 차단할 수 있기 때문이다.</p>
+<h2 id="lesson-5">서비스 계정 분리와 운영</h2>
+<p>상품 조회 서비스, 주문 처리 서비스, Redis 관리 도구의 Redis 계정을 각각 운영하면 한 서비스의 코드 오류로 접근 권한 밖의 키를 수정하는 일을 막을 수 있다.</p>
 <p>단, 실제 Spring Data Redis 애플리케이션은 GET 외에도 연결 상태를 확인하는 명령이나 사용 기능에 따른 다른 명령을 보낼 수 있다. 조회·만료·트랜잭션·구독 등 어떤 기능을 사용하는지 확인해서 필요한 권한을 정해야 한다. 연결에 성공했다는 이유로 모든 명령을 허용해 버리면 서비스 계정을 구분하는 의미가 없어진다. Pub/Sub 채널도 키와 별도로 권한을 관리한다.</p>
 <p>실행 중 Redis에 적용한 ACL과 배포 설정에 보관한 ACL이 같은지도 점검한다. ACL 파일을 사용한다면 <code>ACL SAVE</code>로 저장할 수 있는 조건과 다음 서버 시작 시 읽는 파일을 확인한다. 파일 대신 다른 구성 관리 방식으로 배포한다면 해당 원본도 함께 관리해야 한다. 비밀번호를 교체했을 때 새 연결로 검증해야 하는 이유도 여기에 있다.</p>
-<p>마지막으로 Redis의 상품 조회 권한이 앱의 고객별 권한 검사까지 대신해 주지는 않는다는 점을 기억하자. 하나의 Redis 사용자를 여러 고객이 공유하는 Spring 앱이라면 어떤 고객이 어떤 상품이나 주문 정보를 볼 수 있는지는 애플리케이션이 판단해야 한다. ACL은 서비스가 Redis에서 할 수 있는 작업의 마지막 경계를 만들어 주는 장치다.</p><h2 class="lesson-check-heading">읽은 내용 확인하기</h2><pre><code>GET study:product:7    허용
+<p>마지막으로 Redis의 상품 조회 권한이 앱의 고객별 권한 검사까지 대신해 주지는 않는다는 점을 기억하자. 하나의 Redis 사용자를 여러 고객이 공유하는 Spring 앱이라면 어떤 고객이 어떤 상품이나 주문 정보를 볼 수 있는지는 애플리케이션이 판단해야 한다. ACL은 서비스가 Redis에서 할 수 있는 작업의 마지막 경계를 만들어 주는 장치다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>GET study:product:7    허용
 GET study:order:731    NOPERM
-SET study:product:7 9  NOPERM</code></pre><section class="try-it" id="lesson-check"><h3>이 계정이 GET study:product:8을 보냈는데 키가 없다면?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>키가 없으므로 NOPERM이 나온다</summary><p><strong>다시 생각해 보세요.</strong> NOPERM은 권한 문제입니다. 없는 키를 읽는 것과 구분해야 합니다.</p></details><details name="choice" class="choice"><summary>권한 검사를 통과하고 값이 없다는 답을 받는다</summary><p><strong>맞습니다.</strong> 이름은 허용 범위에 들어갑니다. 실제 저장된 값이 있는지는 다음 문제입니다.</p></details></section><a class="continue" href="/posts/redis-study-26.html">다음 글 · 인증서를 바꾼 뒤 왜 새 연결만 실패할까? →</a></section><details class="extension" id="lesson-reference"><summary>심화 자료와 면접 문답</summary><p>필요한 주제를 펼치면 세부 동작과 설정, 소스 코드, 면접 문답을 볼 수 있다.</p><p class="subtitle"><strong>GET 권한을 줬는데 왜 특정 키에서만 NOPERM이 날까?</strong></p>
+SET study:product:7 9  NOPERM</code></pre><section class="try-it" id="lesson-check"><h3>이 계정이 GET study:product:8을 보냈는데 키가 없다면?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>키가 없으므로 NOPERM이 나온다</summary><p><strong>다시 생각해 보세요.</strong> NOPERM은 권한 문제입니다. 없는 키를 읽는 것과 구분해야 합니다.</p></details><details name="choice" class="choice"><summary>권한 검사를 통과하고 값이 없다는 답을 받는다</summary><p><strong>맞습니다.</strong> 이름은 허용 범위에 들어갑니다. 실제 저장된 값이 있는지는 다음 문제입니다.</p></details></section><a class="continue" href="/posts/redis-study-26.html">다음 글 · Redis TLS와 인증서: 새 연결이 실패할 때 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>GET 권한을 줬는데 왜 특정 키에서만 NOPERM이 날까?</strong></p>
 <p>명령을 쓸 수 있는지와 대상 키가 허용되는지를 따로 본다. 여러 키를 읽으면 하나만 허용 범위를 벗어나도 요청이 거절될 수 있다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-8">실습</a> · <a href="#worked-example">값을 바꾸지 않고 권한을 시험할 수 있을까?</a> · <a href="#section-10">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">조회 전용 계정이 볼 수 있는 범위</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-8">안전한 로컬 실습: 실행하지 않고 권한을 시험하기</a> · <a href="#worked-example">값을 바꾸지 않고 권한을 시험할 수 있을까?</a> · <a href="#section-10">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">조회 전용 계정이 볼 수 있는 범위</a></li>
 <li><a href="#section-2">권한은 세 질문을 동시에 통과해야 한다</a></li>
 <li><a href="#section-3">SETUSER는 설정 파일 덮어쓰기가 아니라 변경 연산이다</a></li>
 <li><a href="#section-4">키 패턴은 데이터베이스를 완전히 분리하지 않는다</a></li>
@@ -61,10 +62,10 @@ SET study:product:7 9  NOPERM</code></pre><section class="try-it" id="lesson-che
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td><code>GET</code> product:42</td><td>명령과 키가 모두 허용 범위에 있다.</td></tr>
 <tr><td><code>SET</code> product:42 10</td><td>키는 맞지만 쓰기는 허용하지 않았다.</td></tr>
 <tr><td>MGET product:42 order:731</td><td>조회 명령을 허용했어도 두 번째 키가 범위를 벗어난다.</td></tr></tbody></table>
-<p>Redis 사용자 한 명이 실제 직원 한 명을 뜻하지는 않는다. 보통 계정 이름은 앱의 역할을 나타내도록 정한다. <code>catalog-api</code>, <code>order-worker</code>, <code>metrics-reader</code> 같은 이름이 그 예다. 같은 계정을 여러 서비스가 공유하면 최소 권한의 교집합이 아니라 필요한 권한의 합집합을 주게 되기 쉽다. 사고가 났을 때 어느 서비스의 자격 증명을 폐기해야 하는지도 불명확해진다.</p>
-<p><strong>ACL 설계의 단위는 편리한 공용 계정이 아니라 책임과 데이터 경계가 같은 역할</strong>이다. 조회만 하는 서비스에는 쓰기 권한을 주지 않는다. 업무 서비스에는 종료나 설정 변경 같은 운영 권한을 주지 않는 데서 시작한다.</p>
+<p>Redis 사용자 한 명이 실제 직원 한 명을 뜻하지는 않는다. 보통 계정 이름은 앱의 역할을 나타내도록 정한다. <code>catalog-api</code>, <code>order-worker</code>, <code>metrics-reader</code> 같은 이름이 그 예다. 같은 계정을 여러 서비스가 공유하면 한 서비스만 사용할 권한까지 다른 서비스에 함께 허용하기 쉽다. 사고가 났을 때 어느 서비스의 자격 증명을 폐기해야 하는지도 불명확해진다.</p>
+<p>서비스마다 무엇을 수행해야 하는지 기준으로 Redis 계정 권한을 정한다. 조회 서비스에는 쓰기 및 설정 변경, 종료 같은 운영 권한을 허용할 필요가 없다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">권한은 세 질문을 동시에 통과해야 한다</h2>
-</summary><div class="redis-topic-body"><p>명령 <code>GET shop:product:42</code>를 생각해 보자.</p>
+</summary><div class="redis-topic-body"><p>명령 <code>GET shop:product:42</code>를 생각하자.</p>
 <ol>
 <li>이 연결은 활성 사용자로 인증되었는가?</li>
 <li>그 사용자는 GET 명령을 사용할 수 있는가?</li>
@@ -132,7 +133,7 @@ SET study:product:7 9  NOPERM</code></pre><section class="try-it" id="lesson-che
 </tbody></table>
 <p>Redis 7 이상에서는 읽기·쓰기 키 패턴과 selector도 제공한다. 도입 버전과 정확한 규칙은 공식 문서에서 확인해야 한다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/">ACL 규칙</a></p>
 </div></details><details class="redis-topic"><summary><h2 id="section-3">SETUSER는 설정 파일 덮어쓰기가 아니라 변경 연산이다</h2>
-</summary><div class="redis-topic-body"><p>다음 명령을 순서대로 실행했다고 생각해 보자.</p>
+</summary><div class="redis-topic-body"><p>다음 명령을 순서대로 실행했다고 생각하자.</p>
 <pre><code class="language-text">ACL SETUSER reader +get
 ACL SETUSER reader +set
 </code></pre>
@@ -288,8 +289,8 @@ GET private:one
 
 <details class="question"><summary>~tenant:*만 설정하면 안전한 멀티테넌시가 되나요?</summary><div class="answer">
 
-<p>키 이름 접근의 한 경계는 만들지만 완전한 격리는 아니다. 전역 관리 명령을 별도로 차단해야 하고 CPU·메모리·연결 수·대역폭은 같은 인스턴스에서 공유된다. 허용된 명령의 과도한 사용도 다른 테넌트에 영향을 줄 수 있다.</p>
-<p>민감도와 자원 격리 요구가 높으면 별도 인스턴스나 서비스 경계가 필요할 수 있다. ACL은 접근 통제 도구라는 범위를 분명히 하고 업무 인가와 자원 제한을 함께 설명하는 것이 정확하다.</p>
+<p>ACL로 접근 가능한 키의 범위를 제한할 수 있지만 서로 다른 서비스가 같은 Redis의 CPU, 메모리, 연결 수와 대역폭을 공유한다. 전역 관리 명령은 별도의 권한으로 막고, 허용한 명령의 과도한 사용도 제어한다.</p>
+<p>데이터가 민감하거나 각 서비스의 자원 사용량을 독립적으로 제한해야 한다면 별도 Redis 인스턴스 등을 검토한다. ACL은 접근 제어 기능이므로 앱에 필요한 업무 인가와 자원 제한은 별도로 설계한다.</p>
 </div></details>
 
 <details class="question"><summary>사용자를 off로 바꾸면 침해된 연결도 즉시 종료되나요?</summary><div class="answer">
@@ -331,4 +332,4 @@ GET private:one
 <li><a href="https://redis.io/docs/latest/commands/acl-save/">ACL SAVE</a> / <a href="https://redis.io/docs/latest/commands/acl-load/">ACL LOAD</a></li>
 </ul>
 <p>이 장의 단순 실습은 Redis 7 이상을 가정한다. 실제 운영에서는 서버·클라이언트·관리형 서비스 버전별로 사용할 수 있는 명령과 권한을 확인한다. 다음 장은 인증 정보를 안전하게 전달하고 접속 대상의 신원까지 검증하는 TLS를 다룬다.</p>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-24.html">← 24 · Redis에 비밀번호를 걸었는데 왜 앱에서도 권한을 검사할까?</a><a href="/posts/redis-study-26.html">26 · 인증서를 바꾼 뒤 왜 새 연결만 실패할까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-24.html">← 24 · Redis 보안: 네트워크, 인증, ACL과 앱 권한</a><a href="/posts/redis-study-26.html">26 · Redis TLS와 인증서: 새 연결이 실패할 때 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>밀린 티켓을 다 지웠는데 다음 주에 또 쌓였다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="밀린 티켓과 신규 유입량을 구분해 운영 부담의 원인을 찾고 팀이 직접 유지할 개선을 만든다."><title>운영 업무가 과부하된 팀에 SRE가 합류하는 방법 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,21 +11,21 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 30장</p><h1>밀린 티켓을 다 지웠는데 다음 주에 또 쌓였다</h1></header><article><aside class="callout">다른 팀에 합류한 SRE가 가장 먼저 관찰할 일</aside><nav class="toc"><a href="#s0">1. 밀린 일과 새로 생기는 일을 분리한다</a><a href="#s1">2. 합류 첫날, 당직자 옆에서 보는 것</a><a href="#s2">3. 서비스 대신 팀의 지난 한 달을 회고한다</a><a href="#s3">4. 가장 작은 수정을 계산해 보자</a><a href="#s4">5. 떠나는 날짜보다 중요한 종료 조건</a></nav><p>지원 나온 엔지니어가 일주일 동안 티켓 60개를 닫았다. 다음 주 월요일, 원래 팀으로 돌아가려는데 65개가 새로 와 있었다. 지원을 한 주 연장하면 이 팀은 나아질까?</p>
-<h2 id="s0">1. 밀린 일과 새로 생기는 일을 분리한다</h2>
-<p>아침에 100건이 있었다. 하루에 30건이 들어오고 평소 인원으로 25건을 처리한다. 지원 인력이 과거 60건을 한 번에 치워도 매일 5건씩 쌓인다. 근무일 12일이면 다시 100건이다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 30장</p><h1>운영 업무가 과부하된 팀에 SRE가 합류하는 방법</h1></header><article><aside class="callout">일시적인 인력 투입으로 밀린 일만 줄여서는 해결되지 않는 운영 과부하를 살펴본다.</aside><nav class="toc"><a href="#s0">1. 미처리 업무와 유입량 계산</a><a href="#s1">2. 운영 과정을 직접 관찰한다</a><a href="#s2">3. 업무 증가의 원인 파악</a><a href="#s3">4. 반복 문의를 없애는 작은 개선</a><a href="#s4">5. 지원 종료 시 확인할 기준</a></nav><p>지원 인력이 일주일간 운영 티켓 60개를 처리했지만 다음 주에 65건이 새로 들어왔다고 가정하자. 지원 기간을 늘려 미처리 건수를 줄이는 것과 장기적으로 팀의 업무 유입량이나 처리 시간을 개선하는 것은 서로 다르다.</p>
+<h2 id="s0">1. 미처리 업무와 유입량 계산</h2>
+<p>초기에 미처리 티켓 100건, 매일 신규 30건, 기존 팀의 하루 처리량 25건이라고 하자. 하루에 5건씩 더 쌓이는 상황이다. 지원 인력이 60건을 한꺼번에 처리하더라도 12근무일이 지나면 미처리 건수가 다시 100건이 된다.</p>
 <aside class="callout"><strong>숫자를 바꿔 보자</strong><label>하루 새 요청 <input type="number" min="1" value="30"></label><label>하루 처리 가능 건수 <input type="number" min="0" value="25"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>a>b?'매일 '+(a-b)+'건 증가 · 60건을 줄여도 '+Math.ceil(60/(a-b))+'일 뒤 원래 수준':a===b?'밀린 양이 그대로 남는다':'100건을 비우는 데 약 '+Math.ceil(100/(b-a))+'일')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
-<p>처리 시간이 모두 비슷하다고 단순화한 계산이다. 실제 티켓은 비밀번호 안내 한 건과 데이터 대조 한 건의 무게가 다르다. 유형별 건수와 소비 시간을 함께 적는다.</p>
-<h2 id="s1">2. 합류 첫날, 당직자 옆에서 보는 것</h2>
-<p>“무엇을 자동화할까요?”라고 물으면 이미 생각해 둔 큰 프로젝트가 나온다. 옆에서 한 건을 끝까지 따라가면 다른 장면이 보인다. 대시보드 날짜가 어제라서 원본을 다시 보고, 권한이 없어 동료를 부르고, 처리했다는 답을 세 채널에 붙인다.</p>
-<p>책은 지금 사람을 지치게 하는 일과 앞으로 큰 장애가 될 재료를 함께 찾는다. 한 명만 아는 복원 절차, 다음 플랫폼이 나오면 해결된다며 미뤄 둔 수작업, 스스로 정리되지 않는 새 기능이 후자다.</p>
+<p>모든 티켓의 처리 시간이 같다고 가정한 예시다. 비밀번호 안내와 정산 데이터 오류 조사는 건당 필요한 시간이 다르므로 실제로는 유형별 유입량과 처리 시간도 측정한다.</p>
+<h2 id="s1">2. 운영 과정을 직접 관찰한다</h2>
+<p>자동화할 일을 미리 고르기 전에 당직자 옆에서 문의 한 건을 처리하는 과정을 직접 본다. 대시보드 자료가 오래돼 원본을 찾아봐야 하거나 접근 권한이 없어 다른 사람을 호출하고, 결과를 여러 채널에 각각 공유하는 과정에서 개선할 곳을 발견할 수 있다.</p>
+<p>현재 반복되는 운영 업무 외에 규모가 늘면 위험해질 작업도 찾는다. 일부 사람만 아는 복원 절차, 새 플랫폼이 나오면 고치겠다고 미뤄 둔 작업, 계속 수작업이 필요하도록 출시하는 기능 등이 사례다.</p>
 <details><summary>왜 외부 사람이 직접 고쳐 버리지 않을까?</summary><div class="answer"><p>고쳐도 된다. 다만 그 사람만 실행할 수 있는 스크립트를 남기면 다음 장애의 연락처만 바뀐다. 기존 팀원이 함께 만들고 직접 고치거나 되돌릴 수 있어야 한다.</p></div></details>
-<h2 id="s2">3. 서비스 대신 팀의 지난 한 달을 회고한다</h2>
-<p>어떤 시점부터 계획한 개발이 밀렸는지 달력에 표시한다. 신규 센터 추가 뒤 파일 재처리 요청이 네 배가 됐고 담당자는 한 명이었다고 하자. 사람이 느려진 것처럼 보였던 현상이 서비스 규모와 함께 커지는 구조로 보인다.</p>
-<p>매번 같은 기준으로 파일을 찾아 다시 전달하는 일과, 서로 다른 금액이 왜 기록됐는지 조사하는 일은 분리한다. 앞쪽은 반복을 없앨 후보이고 뒤쪽은 판단에 필요한 증거를 모아 줄 후보다.</p>
-<h2 id="s3">4. 가장 작은 수정을 계산해 보자</h2>
-<p>하루 30건 중 12건이 완료 여부 문의다. 진행 상황을 공개해 그중 8건이 사라지면 유입은 22건이다. 처리량이 25건으로 유지되면 하루 3건씩 밀린 일을 줄일 수 있다. 이제 남은 일을 함께 치우는 일회성 지원도 오래 간다.</p>
-<details><summary>상태 화면을 만들 시간이 없다면?</summary><div class="answer"><p>지원자가 잠시 창구를 맡아 기존 팀원에게 구현 시간을 마련한다. 다음에는 역할을 바꿔 함께 운영한다. 절약된 시간을 곧바로 신규 기능 일정에 채우면 다음 개선은 다시 밀린다.</p></div></details>
-<h2 id="s4">5. 떠나는 날짜보다 중요한 종료 조건</h2>
-<p>지원자가 없는 교대에서도 대표적인 문의를 처리할 수 있는지 본다. 일주일간 새로 온 일과 끝낸 일, 가장 오래된 미해결 건, 실제 개선에 쓴 시간을 당사자들과 다시 확인한다.</p>
-<details><summary>어떤 질문으로 마무리할까?</summary><div class="answer"><p>“다음 달에 고객이 두 배로 늘면 이 중 어떤 일도 두 배가 되나요?” 그 답이 다음 개선 목록이다. 왜 이 일을 먼저 줄였는지 설명할 수 있어야 다음 우선순위도 팀이 스스로 정한다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 30장 · Embedding an SRE to Recover from Operational Overload. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-29.html">← 문의는 5분이면 끝나는데 코딩은 왜 하루 종일 밀릴까?</a></p><p><a href="/posts/sre-study-31.html">인수인계에 ‘정상화’라고 썼는데 다음 팀은 왜 되돌렸을까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<h2 id="s2">3. 업무 증가의 원인 파악</h2>
+<p>지난 한 달 중 예정한 개발 일정이 밀리기 시작한 시점을 확인한다. 가령 신규 센터를 세운 뒤 파일 재처리 요청이 네 배가 됐지만 담당자는 한 명이라면 개인의 작업 속도가 아니라 규모에 따라 같이 증가하는 업무 구조를 개선해야 한다.</p>
+<p>같은 기준으로 파일을 찾아 전달하는 업무와 금액 차이가 발생한 이유를 조사하는 업무를 구분한다. 전자는 자동화할 후보이며 후자는 판단할 때 필요한 정보를 더 쉽게 모을 방법을 연구할 후보다.</p>
+<h2 id="s3">4. 반복 문의를 없애는 작은 개선</h2>
+<p>신규 문의 하루 30건 중 12건이 파일 완료 여부에 관한 질문이고 진행 상황을 공개해 8건을 줄일 수 있다고 하자. 하루 유입량은 22건이 된다. 처리량이 25건으로 유지된다면 지원 인력을 철수해도 하루 3건씩 밀린 일을 줄일 수 있다.</p>
+<details><summary>상태 화면을 만들 시간이 없다면?</summary><div class="answer"><p>지원자가 잠시 문의 담당자가 되면 기존 팀원이 상태 조회 기능을 개발할 시간을 확보할 수 있다. 이후 역할을 바꿔 운영 방법을 공유한다. 새로 생긴 개발 시간을 모두 기능 출시 일정에 배정하면 후속 운영 개선이 어려워질 수 있다.</p></div></details>
+<h2 id="s4">5. 지원 종료 시 확인할 기준</h2>
+<p>지원 인력이 없는 교대에서도 대표적인 문의와 장애를 자체 처리하는지 확인한다. 신규 유입량, 처리량, 가장 오래된 미해결 건의 나이, 운영 개선에 투입한 시간을 함께 검토한다.</p>
+<details><summary>어떤 질문으로 마무리할까?</summary><div class="answer"><p>다음 달에 고객 수가 두 배가 됐을 때 두 배로 늘어날 운영 업무를 팀에 물어보자. 지원 중에 선택한 개선의 이유를 공유했으면 이후의 개선 순서도 기존 팀에서 판단할 수 있다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 30장 · Embedding an SRE to Recover from Operational Overload. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-29.html">← 운영 문의가 집중 시간을 줄이는 문제와 해결 방법</a></p><p><a href="/posts/sre-study-31.html">여러 시간대의 운영 협업: 인수인계와 운영 회의 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

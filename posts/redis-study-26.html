@@ -1,25 +1,24 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="오전 9시에 만든 연결은 정상이다. 10시에 인증서를 바꿨더니 11시에 새로 연결한 앱은 실패한다."><title>Redis 26 · 인증서를 바꾼 뒤 왜 새 연결만 실패할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-26.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 26 / 30 · 기초부터 읽기</p><h1>인증서를 바꾼 뒤 왜 새 연결만 실패할까?</h1><p class="lead">오전 9시에 만든 연결은 정상이다. 10시에 인증서를 바꿨더니 11시에 새로 연결한 앱은 실패한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">오전 9시에 Spring 애플리케이션 A가 Redis에 연결했다. 오전 10시에 Redis에 새 인증서를 적용했고, 오전 11시에 같은 애플리케이션의 복제본 B를 추가 배포했다. 이상한 일이 생겼다. A는 평소처럼 상품 정보를 조회하지만 B는 같은 Redis 주소와 비밀번호를 쓰는데도 접속하지 못한다.</p>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">심화 자료</a></nav><p>새로 배포한 B만 안 된다면 일단 비밀번호를 의심할 수 있다. 하지만 Redis 인증서를 바꿨다는 사실이 중요하다. 왜 기존 연결에는 문제가 없는데 새 연결만 실패하는지 이해하려면 먼저 애플리케이션이 Redis에 연결할 때 무슨 일이 일어나는지부터 살펴봐야 한다.</p>
-
-<h2 id="lesson-1">비밀번호를 보내기 전에 상대가 Redis인지 확인해야 한다</h2>
-<p>Spring 앱에서는 Redis 서버 주소로 연결한 뒤 사용자 이름이나 비밀번호가 필요하면 <code>AUTH</code> 등을 통해 인증한다. 단순히 이 과정만 있다고 가정해 보자. 네트워크에서 요청과 응답의 내용이 암호화되지 않고 그대로 이동한다면, 접근할 수 있는 다른 장치가 통신 내용을 읽거나 변조할 위험이 있다.</p>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버 인증서, CA, Java truststore를 이해하고 인증서 교체 뒤 기존 연결과 새 연결을 따로 검증한다."><title>Redis 26 · Redis TLS와 인증서: 새 연결이 실패할 때 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-26.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 26 / 30 · 기초부터 읽기</p><h1>Redis TLS와 인증서: 새 연결이 실패할 때</h1><p class="lead">서버 인증서, CA, Java truststore를 이해하고 인증서 교체 뒤 기존 연결과 새 연결을 따로 검증한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">오전 9시에 앱 A가 TLS 연결을 만들었다. 10시에 Redis의 인증서를 교체한 뒤 11시에 새로 배포한 앱 B만 연결에 실패했다. 기존 연결은 인증서가 바뀌었다고 바로 새 핸드셰이크를 하지 않을 수 있다. 새 연결에서 어떤 검증이 실패했는지 확인해야 한다.</p>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">TLS가 필요한 이유</h2>
+<p>Redis의 평문 연결에서 AUTH를 실행하는 것만으로는 전송 데이터가 보호되지 않는다. 네트워크 트래픽에 접근할 수 있다면 비밀번호와 명령 내용을 읽거나 변조할 위험이 있다.</p>
 <p>이 문제를 해결하기 위해 TLS(Transport Layer Security)를 사용한다. TLS는 네트워크 통신을 암호화할 뿐 아니라 연결하려는 서버의 신원을 확인하는 절차도 제공한다. 앱이 Redis 비밀번호를 내밀기 전에, 지금 자신과 연결하고 있는 상대가 믿을 수 있는 서버인지 확인하는 것이다.</p>
 <p>두 서버가 TLS를 처음 시작할 때 암호화에 필요한 조건을 협의하고 인증서를 검증한다. 이 초기 연결 절차를 <strong>핸드셰이크</strong>라고 부른다. 정상 연결이 완성된 뒤에 Redis의 실제 명령을 암호화된 연결에서 주고받는다.</p>
 
-<h2 id="lesson-2">인증서를 받았다고 상대를 믿을 수 있는 것은 아니다</h2>
-<p>앱이 <code>redis.internal.example</code>에 연결한다고 해 보자. 서버는 자신의 인증서를 보내는데, 그 안에는 이름과 공개키, 만료일 등의 정보가 들어 있다. 인증서에 적힌 이름을 직접 써 넣는 것만으로는 누구나 해당 서버인 척할 수 있으므로 인증기관(CA)이 인증서에 전자서명을 한다.</p>
+<h2 id="lesson-2">서버 인증서와 CA</h2>
+<p>앱이 redis.internal.example에 연결할 때 서버는 이름, 공개키, 유효 기간 등의 정보가 포함된 인증서를 보낸다. 이름을 누구나 적을 수 있기 때문에 인증기관(CA)의 서명 등을 검증해 인증서의 신뢰성을 확인한다.</p>
 <p><strong>CA</strong>는 인증서를 발급하거나 그 신원을 확인해 주는 기관이다. 기업 내부 CA를 쓰는 경우도 있다. 앱은 이미 신뢰하는 CA 정보를 가지고 있다. Redis의 인증서가 신뢰하는 CA에 연결되는 서명 경로를 갖고 있는지 검사한다. 서버는 인증서의 공개키에 대응하는 개인키를 실제로 보유하고 있다는 사실도 TLS 절차에서 증명한다. 개인키는 서버만 보관하고 공유하지 않는다.</p>
 <p>인증기관이 맞는지만 확인해서는 충분하지 않다. 예를 들어 Redis 대신 다른 서버가 같은 CA에서 발급받은 인증서를 보내도 앱이 속지 않도록, 실제 접속한 이름과 인증서에 허용된 이름도 비교한다. 일반적으로 SAN(Subject Alternative Name) 항목에 해당 호스트명이 들어 있는지 확인한다. 인증서의 유효기간 또한 검사한다.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">TLS 연결과 Redis 인증은 다른 단계</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">클라이언트 연결</span><span class="redis-diagram-value">서버 인증서 받기</span></li><li><span class="redis-diagram-label">TLS 확인</span><span class="redis-diagram-value">CA·접속 이름·유효기간 검증</span></li><li><span class="redis-diagram-label">암호화 연결 확립</span><span class="redis-diagram-value">통신 내용을 보호</span></li><li><span class="redis-diagram-label">Redis AUTH·ACL</span><span class="redis-diagram-value">Redis 사용자와 데이터 명령 권한 확인</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
 <p>따라서 서버에 정상적으로 도달했더라도 이 단계에서 검사가 실패하면 연결할 수 없다. 아직 Redis의 데이터 조회 명령을 실행해 보지도 않은 상태다.</p>
 
-<h2 id="lesson-3">오전 10시에 무엇이 바뀌었을까?</h2>
-<p>오전 9시에 A가 만든 연결로 돌아가 보자. 당시 Redis 인증서는 CA 1이 발급한 것이었고 A의 신뢰 설정에는 CA 1이 있었다. 그래서 A는 정상적으로 TLS 연결을 만들 수 있었다.</p>
+<h2 id="lesson-3">인증서 변경과 기존 연결</h2>
+<p>오전 9시에 CA 1이 발급한 인증서를 앱 A가 신뢰하는 상태에서 TLS 연결을 만들었다고 하자. CA 1을 신뢰하지 않는 클라이언트였다면 당시에도 정상 연결되지 않았을 것이다.</p>
 <p>10시에 적용한 서버 인증서가 이번에는 CA 2가 발급한 것이라고 가정하자. 새 인증서가 실제 새 연결에 사용되고 있는데 앱의 신뢰 설정에는 여전히 CA 1만 들어 있다. B는 11시에 처음 연결하면서 CA 2의 인증서를 받으므로 검증에 실패한다. 이 상황에서는 Redis 비밀번호를 다시 설정해도 문제가 해결되지 않는다.</p>
 <p>A는 왜 멀쩡한가? Spring Redis 클라이언트는 보통 연결을 재사용한다. A가 계속 9시에 만든 연결로 통신한다면 명령을 보낼 때마다 서버의 새 인증서를 처음부터 검증할 필요가 없다. 하지만 네트워크 문제 등으로 A도 연결이 끊겨 다시 시작하면 B와 같은 오류가 날 수 있다. 물론 인증서 교체가 Redis 재시작이나 기존 연결 종료를 수반했다면 A도 새로 연결해야 한다. 이 예시는 인증서가 바뀐 뒤에도 기존 연결이 유지된 상황이다.</p>
 
-<h2 id="lesson-4">새 연결이 실패한 위치를 좁힌다</h2>
-<p>Java 클라이언트는 서버의 인증서를 믿을 수 있는지 검사할 때 신뢰 저장소를 이용한다. 이것을 <strong>truststore</strong>라고 한다. JVM 또는 사용 중인 Redis 클라이언트의 TLS 설정이 신뢰하는 인증서·CA를 확인할 수 있어야 한다.</p>
+<h2 id="lesson-4">Java truststore와 TLS 오류</h2>
+<p>Java 클라이언트는 서버 인증서 검증에 사용하는 신뢰 저장소(truststore)를 둔다. JVM 기본 설정을 사용하는지 Redis 라이브러리에서 별도로 지정한 저장소를 사용하는지도 확인해야 한다.</p>
 <table>
 <thead><tr><th>확인할 위치</th><th>실패하는 가상의 예</th></tr></thead>
 <tbody>
@@ -34,14 +33,14 @@
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">인증서 문제를 나눠 진단하는 연습</h2><p class="redis-lab-link"><a href="#section-6">로컬 TLS 실습 환경 준비 →</a></p><p>26편의 심화 TLS 실습을 직접 구성한 로컬 서버가 있을 때만 적용한다. 인증서를 검증하지 않는 옵션으로 우회하지 않는다. 아래는 상황별 예상 관찰이다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>올바른 CA와 서버 이름으로 새 TLS 연결</code></div><p class="redis-lab-expected"><strong>예상: </strong>정상 연결과 PONG (필요 인증 별도)</p><p>서버 인증서와 클라이언트 신뢰가 맞을 때 연결 가능하다.</p></li><li><div class="redis-lab-command"><code>예시: 다른 CA를 신뢰하도록 한 테스트 클라이언트</code></div><p class="redis-lab-expected"><strong>예상: </strong>인증서 검증 오류</p><p>서버가 살아 있어도 신뢰하지 못하면 연결을 거절해야 한다.</p></li><li><div class="redis-lab-command"><code>예시: 인증서의 허용 이름 목록(SAN)에 없는 이름으로 테스트 접속</code></div><p class="redis-lab-expected"><strong>예상: </strong>호스트 이름 검증 오류 가능</p><p>인증서의 식별 이름과 앱 설정의 호스트가 맞아야 한다.</p></li><li><div class="redis-lab-command"><code>TLS 성공 이후 잘못된 Redis 계정으로 로그인하는 시험</code></div><p class="redis-lab-expected"><strong>예상: </strong>Redis 인증 오류</p><p>TLS 단계의 성공은 Redis 계정 권한의 성공과 다르다.</p></li></ol><div class="redis-lab-conclusion"><p>Spring에서 서버 이름·truststore/CA·인증서 체인·유효기간을 점검한다. 기존 연결만 보고 교체 성공을 판단하지 말고, 새 연결로 명령까지 보내 올바른 결과를 확인한다. 실제 CA와 개인키는 운영 저장소 밖으로 가져오지 않는다.</p></div></section>
 <p>위 항목들을 실제로 구분해 보려면 운영 서비스가 아니라 테스트 환경에서 한 가지 조건만 바꾼다. 예를 들어 신뢰 저장소만 바꿔 검증 오류가 나는지 확인한 뒤 원래대로 되돌린다. 인증서 검사를 끄는 방식으로는 어떤 조건이 맞지 않았는지 알 수 없다.</p>
 
-<h2 id="lesson-5">교체는 기존 연결이 아닌 새 연결로 확인한다</h2>
-<p>기존 서비스에 요청을 한 번 보냈더니 <code>GET</code>이 잘 된다는 사실만으로는 새 인증서가 정상이라는 증거가 되지 않는다. 새로운 연결을 만들고 새 인증서를 검증한 다음 AUTH와 필요한 Redis 명령까지 정상 동작하는지 확인한다. CA를 교체한다면 클라이언트들이 새 CA를 신뢰할 수 있도록 배포 순서를 잡고, 전환 중인 연결도 계획에 넣는다.</p>
+<h2 id="lesson-5">교체 후 새 연결 검증</h2>
+<p>기존 연결에서 GET이 성공했다는 사실만으로 새 인증서 검증에 성공했다고 말할 수 없다. 새 연결을 만들어 TLS, AUTH, 실제 명령을 차례로 확인한다. CA를 바꾸는 경우 앱이 새 CA를 신뢰할 수 있도록 배포 순서를 계획한다.</p>
 <p>Redis의 TLS 옵션은 연결 경로마다 검토해야 한다. TLS 포트를 열었다고 평문 포트가 자동으로 닫히는 것은 아니다. 앱에서 Redis로 가는 연결 외에도 복제 서버, Sentinel이나 Cluster 노드끼리 통신하는 경로가 있다. 실제 사용하는 Redis 버전의 설정과 연결 구성을 각각 확인해야 한다.</p>
-<p>처음의 상황으로 돌아오면 A는 계속 동작하고 B만 실패했다는 현상에서 알 수 있는 것은 두 앱의 접속 시점이 다르다는 사실이다. 실제로 어느 단계에서 실패했는지는 접속 오류와 서버가 새 연결에 제시하는 인증서를 확인해서 판단한다. 연결을 재사용하는 서비스에서는 새 연결 검증까지 마친 뒤 교체를 완료하는 것이 안전하다.</p><h2 class="lesson-check-heading">읽은 내용 확인하기</h2><pre><code>09시  기존 앱이 연결을 맺음
+<p>처음의 상황으로 돌아오면 A는 계속 동작하고 B만 실패했다는 현상에서 알 수 있는 것은 두 앱의 접속 시점이 다르다는 사실이다. 실제로 어느 단계에서 실패했는지는 접속 오류와 서버가 새 연결에 제시하는 인증서를 확인해서 판단한다. 연결을 재사용하는 서비스에서는 새 연결 검증까지 마친 뒤 교체를 완료하는 것이 안전하다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>09시  기존 앱이 연결을 맺음
 10시  서버 인증서 교체
-11시  새 앱이 처음 연결을 시도</code></pre><section class="try-it" id="lesson-check"><h3>기존 연결에서 조회가 되면 교체가 성공했다고 볼까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>새 연결도 정상인지 확인한다</summary><p><strong>맞습니다.</strong> 기존 연결은 교체 전의 인증서로 만들어졌을 수 있습니다.</p></details><details name="choice" class="choice"><summary>기존 연결 한 개로 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 교체된 인증서를 새 앱이 검증할 수 있는지는 아직 모릅니다.</p></details></section><a class="continue" href="/posts/redis-study-27.html">다음 글 · CPU 분석 화면의 40%를 응답 시간으로 읽어도 될까? →</a></section><details class="extension" id="lesson-reference"><summary>심화 자료와 면접 문답</summary><p>필요한 주제를 펼치면 세부 동작과 설정, 소스 코드, 면접 문답을 볼 수 있다.</p><p class="subtitle"><strong>인증서를 교체한 뒤 왜 새 연결만 실패할까?</strong></p>
+11시  새 앱이 처음 연결을 시도</code></pre><section class="try-it" id="lesson-check"><h3>기존 연결에서 조회가 되면 교체가 성공했다고 볼까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>새 연결도 정상인지 확인한다</summary><p><strong>맞습니다.</strong> 기존 연결은 교체 전의 인증서로 만들어졌을 수 있습니다.</p></details><details name="choice" class="choice"><summary>기존 연결 한 개로 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 교체된 인증서를 새 앱이 검증할 수 있는지는 아직 모릅니다.</p></details></section><a class="continue" href="/posts/redis-study-27.html">다음 글 · Redis CPU 프로파일링: Flame Graph 읽는 방법 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>인증서를 교체한 뒤 왜 새 연결만 실패할까?</strong></p>
 <p>새로 연결할 때 제시된 인증서를 클라이언트가 검증한다. 기존 연결이 계속 동작해도 새 인증서와 신뢰 설정은 새 연결로 확인해야 한다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-6">실습</a> · <a href="#worked-example">기존 연결에서 PING이 성공하면 교체를 마쳐도 될까?</a> · <a href="#section-9">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">오후에 추가한 앱만 접속하지 못했다</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-6">안전한 로컬 실습: 정상 검증과 실패 검증을 함께 하기</a> · <a href="#worked-example">기존 연결에서 PING이 성공하면 교체를 마쳐도 될까?</a> · <a href="#section-9">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">오후에 추가한 앱만 접속하지 못했다</a></li>
 <li><a href="#section-2">인증서, 공개키, 개인키, CA를 한 번에 이해하기</a></li>
 <li><a href="#section-3">Redis의 TLS 포트와 평문 포트</a></li>
 <li><a href="#section-4">서버 인증, mTLS, Redis ACL은 세 개의 문이다</a></li>
@@ -61,7 +60,7 @@
 <li><strong>무결성:</strong> 전달 중 데이터가 변조되었는지 탐지한다.</li>
 <li><strong>상대 인증:</strong> 접속한 서버가 의도한 서버인지 확인한다.</li>
 </ul>
-<p>TLS는 저장된 RDB나 AOF 파일을 암호화하는 기능이 아니다. 서버 프로세스 안에서는 명령과 값이 처리되므로 메모리 덤프, 애플리케이션 로그, 백업의 접근 제어는 별도로 필요하다. “전송 중 보호”라는 경계를 정확히 기억해야 한다.</p>
+<p>TLS는 네트워크 전송 중 데이터를 보호한다. RDB나 AOF 파일에 저장한 데이터까지 암호화해 주는 것은 아니다. 프로세스 메모리 덤프, 앱 로그와 백업 파일에도 별도의 접근 제어가 필요하다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">인증서, 공개키, 개인키, CA를 한 번에 이해하기</h2>
 </summary><div class="redis-topic-body"><h3>2.1 인증서는 비밀 파일이 아니다</h3>
 <p>인증서는 어떤 이름에 어떤 공개키가 연결되는지와 발급자·유효 기간 같은 정보를 담고 서명된 문서다. 공개키는 공개해도 되는 키이고, 개인키는 서버만 보호해야 하는 비밀이다. 인증서 파일을 공격자가 읽었다고 곧바로 서버로 위장할 수 있는 것은 아니지만 개인키가 유출되면 훨씬 심각하다.</p>
@@ -232,7 +231,7 @@ spring:
 </code></pre>
 <p>이 설정에는 신뢰 CA를 제공하는 구성이 생략되어 있다. 조직의 JVM trust store나 해당 버전의 SSL bundle/클라이언트 SSL 옵션으로 CA를 제공해야 한다.</p>
 <p>실제 프로젝트에서 쓰는 Spring Boot·Spring Data Redis·Lettuce의 버전을 함께 고정한다. 그 버전에 맞는 공식 설정 문서를 확인해 구성을 완성한다. 복사해서 바로 운영 적용할 수 있는 완결 설정이라고 오해하면 안 된다.</p>
-<p>테스트에서는 성공만 확인하지 않는다. 신뢰하지 않는 CA와 만료된 인증서를 각각 시험한다. 이름이 다른 인증서도 실패해야 한다. mTLS에서는 클라이언트 인증서가 빠졌을 때도 실패하는지 확인한다. 인증서 오류가 날 때 <code>trustAll</code>, <code>disablePeerVerification</code> 같은 우회 옵션을 넣는 것은 장애를 해결하는 것이 아니라 공격도 허용하는 동작이다.</p>
+<p>정상 인증서 연결뿐 아니라 신뢰하지 않는 CA, 만료된 인증서, 이름이 일치하지 않는 인증서에서 연결이 거부되는지 테스트한다. mTLS에서는 클라이언트 인증서가 빠졌을 때도 확인한다. 오류를 해결하기 위해 trustAll 또는 disablePeerVerification으로 검사를 끄면 올바르지 않은 서버나 클라이언트의 연결까지 허용할 수 있다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-8">인증서 교체와 성능을 운영 절차로 만들기</h2>
 </summary><div class="redis-topic-body"><p>인증서에는 만료일이 있다. 만료 당일 알림은 이미 늦다. 인증서를 발급하고 검증한 뒤 배포·재연결하는 데 필요한 시간을 고려해 충분히 일찍 알린다. 서버 인증서의 만료만 확인하면 안 된다.</p>
 <p>중간 CA와 클라이언트 인증서의 만료도 추적한다. 파일 교체 후 기존 TLS 연결이 살아 있다고 새 연결도 정상이라고 단정하지 않는다.</p>
@@ -240,7 +239,7 @@ spring:
 <p>mTLS라면 서버의 클라이언트 CA 신뢰도 함께 고려한다. 정확한 reload 지원 범위는 사용하는 Redis와 클라이언트 버전으로 확인한다.</p>
 <p>TLS 비용은 새 연결을 만드는 핸드셰이크 비용과 지속 연결에서 데이터를 암호화하는 비용으로 나누어 생각한다. 매 요청마다 연결하면 핸드셰이크가 과도해질 수 있다.</p>
 <p>연결 재사용, 적절한 파이프라이닝, 응답 크기 조절을 먼저 검토한다. TLS를 끄는 것을 첫 성능 해결책으로 삼지 않는다.</p>
-<p>Redis 8.0부터 TLS에서 I/O threading을 지원한다는 버전 경계가 공식 문서에 명시되어 있다. 따라서 오래된 “TLS에서는 I/O 스레드를 사용할 수 없다”는 설명을 모든 버전에 적용하면 안 된다.</p>
+<p>Redis 공식 문서는 8.0부터 TLS에서 I/O threading을 지원한다고 설명한다. 이전 버전 문서에 있는 제한을 최신 버전에도 그대로 적용하지 말고 배포한 Redis의 버전에 맞춰 확인한다.</p>
 <p>또한 I/O 스레드 지원은 모든 명령이 병렬 실행된다는 뜻이 아니다. 성능 비교는 같은 서버·클라이언트 버전, CPU, 연결 수, 값 크기, TLS 설정으로 수행해야 한다.</p>
 <h3>오류를 계층으로 분류하는 간단한 연습</h3>
 <p>연결 거부는 주소·포트·방화벽·프로세스 상태부터 확인한다. 신뢰할 수 없는 발급자 오류는 CA 배포와 중간 인증서 체인을 확인한다. 이름 불일치는 실제 접속 주소와 SAN을 비교한다.</p>
@@ -305,4 +304,4 @@ spring:
 </ul>
 <p>다음 장은 성능 저하를 추측으로 해결하지 않고 실제 CPU 사용 위치를 찾아가는 프로파일링을 다룬다.</p>
 <p>Spring 설정명은 <a href="https://docs.spring.io/spring-boot/appendix/application-properties/index.html">Spring Boot 공식 설정 목록</a>과 프로젝트에 고정된 버전의 메타데이터를 대조한다. <code>latest</code> 문서의 버전과 프로젝트 버전이 같다고 가정하지 않는다.</p>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-25.html">← 25 · 같은 GET인데 상품은 읽히고 주문은 거절되는 이유</a><a href="/posts/redis-study-27.html">27 · CPU 분석 화면의 40%를 응답 시간으로 읽어도 될까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-25.html">← 25 · Redis ACL 설정: 사용자별 명령과 키 권한</a><a href="/posts/redis-study-27.html">27 · Redis CPU 프로파일링: Flame Graph 읽는 방법 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

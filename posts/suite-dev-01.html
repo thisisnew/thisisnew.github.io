@@ -1,18 +1,21 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="여러 프로젝트를 심볼릭 링크로 모아 Claude Code가 같이 보게 한 사내 도구를 만들었다."><title>INBOUND-AI-SUITE 개발기 01 · 저장소 여러 개를 한 폴더에 모았다 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/suite-dev-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="심볼릭 링크로 저장소를 연결하고 한 작업에서 관련된 여러 프로젝트를 살펴보도록 만든 사내 도구."><title>INBOUND-AI-SUITE 개발기 01 · Claude Code로 여러 저장소를 함께 보기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/suite-dev-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="suite">
 <main class="dougle-story">
 <a class="series-home" href="/?category=suite#archive">INBOUND-AI-SUITE 개발기 · 전체 목록 →</a>
-<header><p class="meta">INBOUND-AI-SUITE 개발기 01 / 03</p><h1>저장소 여러 개를 한 폴더에 모았다</h1></header>
+<header><p class="meta">INBOUND-AI-SUITE 개발기 01 / 03</p><h1>Claude Code로 여러 저장소를 함께 보기</h1></header>
 <article>
-<p>회사에서 기능 하나를 고치다 보면 저장소 하나로 안 끝날 때가 많다. API 응답을 바꾸면 그걸 쓰는 프론트도 고쳐야 하고, 다른 서비스에서 같은 API를 부르고 있으면 거기도 봐야 한다. 그런데 Claude Code는 켜놓은 폴더를 중심으로 일한다. 백엔드 저장소에서 켜면 프론트 코드까지 같이 보게 하기가 번거롭다.</p>
-<p>그럼 저장소를 한 폴더에 모아놓고 거기서 켜면 되지 않을까 싶어서 만든 게 <a href="https://github.com/thisisnew/ai-suite">INBOUND-AI-SUITE</a>다. 첫 커밋이 2026년 1월 9일이니까 DOUGLAS보다 먼저다. 사내 도구라고 부르고는 있지만 앱은 아니고 셸 스크립트 하나에 Claude Code가 읽을 마크다운 파일 몇 개가 들어 있는 폴더다.</p>
-<p>저장소는 심볼릭 링크로 모았다. projects 폴더 안에 각 저장소로 가는 링크만 걸어두면 코드를 복사하지 않아도 Claude Code가 한 번에 다 볼 수 있다. 프론트랑 백엔드를 같이 고치는 것도 한 창에서 된다. 다만 링크라서 여기서 고치면 원본이 바로 바뀐다. 복사본인 줄 알고 막 고치면 큰일이라 원본이 바뀐다는 말을 CLAUDE.md와 README 양쪽에 적어뒀다.</p>
-<p>setup.sh는 링크를 손으로 걸기 귀찮아서 만든 스크립트다. 실행하면 추가할지 삭제할지 묻는데 추가를 고르고 저장소 경로를 붙여넣으면 된다. 삭제해도 링크만 없어지고 원본은 그대로 있다. 저장소를 어디에 받아뒀는지는 사람마다 다르니까 projects 폴더는 Git에 올리지 않았다.</p>
-<p>모아놓기만 한다고 AI가 알아서 같이 봐주지는 않는다. 그래서 CLAUDE.md에 일을 시작하기 전에 projects에 뭐가 있는지부터 보고, 프로젝트끼리 어떻게 연결되는지 파악하라고 적었다. 브랜치 정책이나 코딩 컨벤션은 저장소마다 달라서 각 저장소에 적힌 걸 따르라고 했다.</p>
+<p>기능 하나를 바꿀 때 저장소 하나만 보면 안 되는 일이 많다. 백엔드 API의 응답을 바꾸면 그 응답을 쓰는 프론트엔드 코드도 확인해야 한다. 같은 API를 부르는 다른 서비스가 있다면 그 코드도 함께 봐야 한다.</p>
+<p>그런데 Claude Code는 실행한 폴더를 중심으로 일한다. 백엔드 저장소에서 실행하면 프론트엔드나 다른 서비스 코드까지 함께 확인하도록 설정하기가 번거로웠다. 저장소 여러 개를 하나의 작업 폴더에서 함께 읽을 수 있게 하면 편할 거라 생각했다.</p>
+<p>그렇게 만든 게 <a href="https://github.com/thisisnew/ai-suite">INBOUND-AI-SUITE</a>다. 첫 커밋은 2026년 1월 9일로 DOUGLAS보다 앞선다. 사내 도구로 쓰고 있지만 설치형 앱은 아니다. 실행할 명령을 모아둔 셸 스크립트와 Claude Code가 참고할 Markdown 파일이 들어 있는 폴더다.</p>
+<h2>코드를 복사하지 않고 링크로 연결했다</h2>
+<p>각 저장소를 <code>projects</code> 폴더에 심볼릭 링크로 연결했다. 심볼릭 링크는 다른 위치의 파일이나 폴더를 가리키는 이름이다. 예를 들어 <code>projects/backend</code>가 실제 백엔드 저장소 경로를 가리킨다면, 원본을 복사할 필요 없이 그 경로에서 코드를 읽을 수 있다.</p>
+<p>다만 심볼릭 링크에 연결된 코드를 수정하면 원래 저장소의 파일이 바뀐다. 복사본을 만드는 방식이 아니다. 이 점을 <code>CLAUDE.md</code>와 <code>README</code>에 모두 적어뒀다.</p>
+<p>링크를 매번 수동으로 추가하기 번거로워 <code>setup.sh</code>라는 스크립트를 만들었다. 실행 후 추가를 선택하고 저장소 경로를 넣으면 링크를 만든다. 삭제를 선택할 때는 링크만 없애고 원본은 지우지 않는다. 사람마다 저장소를 받아둔 경로가 다르므로 <code>projects</code> 폴더는 Git에 올리지 않았다.</p>
+<p>폴더를 한곳에 모아둔다고 Claude Code가 관계된 저장소를 저절로 모두 확인해주는 것은 아니다. 그래서 <code>CLAUDE.md</code>에 작업을 시작하기 전 <code>projects</code>에서 저장소 목록을 보고 프로젝트 사이의 관계를 확인하라고 적었다. 브랜치 정책과 코딩 규칙은 저장소마다 다르므로 각 프로젝트의 기존 규칙을 따르게 했다.</p>
 </article>
-<nav class="dougle-nav" aria-label="INBOUND-AI-SUITE 개발기 연재 이동"><a href="/?category=suite#archive">연재 목록</a><a rel="next" href="/posts/suite-dev-02.html">02. 티켓부터 PR까지 명령어 하나로 →</a></nav>
+<nav class="dougle-nav" aria-label="INBOUND-AI-SUITE 개발기 연재 이동"><a href="/?category=suite#archive">연재 목록</a><a rel="next" href="/posts/suite-dev-02.html">02. 티켓부터 PR까지 이어지는 네 단계 →</a></nav>
 </main>
 </body>
 </html>

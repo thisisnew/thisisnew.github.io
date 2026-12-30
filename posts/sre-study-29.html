@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>문의는 5분이면 끝나는데 코딩은 왜 하루 종일 밀릴까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="긴급 호출과 일반 문의를 분리하고 작업 전환 비용을 기록하며 담당자의 개발 시간을 확보하는 방법."><title>운영 문의가 집중 시간을 줄이는 문제와 해결 방법 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,21 +11,21 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 29장</p><h1>문의는 5분이면 끝나는데 코딩은 왜 하루 종일 밀릴까?</h1></header><article><aside class="callout">긴급 호출과 일반 문의를 나누고 집중 시간을 확보하는 법</aside><nav class="toc"><a href="#s0">1. 질문 하나가 작업을 두 번 바꾼다</a><a href="#s1">2. 기다릴 수 있는 시간을 먼저 정한다</a><a href="#s2">3. 일정표에 처음부터 두 종류의 날을 만든다</a><a href="#s3">4. 금요일에는 답한 개수보다 질문 내용을 본다</a><a href="#s4">5. 내일 바로 해 볼 작은 실험</a></nav><p>오전 10시부터 코드를 고쳤다. 슬랙 질문 세 건에 답하고 권한 요청 두 건을 확인했다. 시계는 11시 반인데 테스트 한 줄이 그대로다. 답변 시간을 더하면 25분밖에 안 된다. 나머지는 어디로 갔을까?</p>
-<h2 id="s0">1. 질문 하나가 작업을 두 번 바꾼다</h2>
-<p>재고 차감이 두 번 일어나는 조건을 추적하던 중이었다. 세 개의 로그를 대조해 어떤 트랜잭션이 먼저 끝났는지 겨우 알아냈다. 그때 “어제 파일 다시 뽑아 주실래요?”가 온다.</p>
-<p>파일을 찾으러 갈 때 한 번, 돌아와 로그의 순서를 복원할 때 한 번 작업을 바꾼다. 복귀 비용은 매번 다르다. 아래 숫자는 직접 재 본 값으로 바꿔 보는 예시다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 29장</p><h1>운영 문의가 집중 시간을 줄이는 문제와 해결 방법</h1></header><article><aside class="callout">문의에 답하는 시간뿐 아니라 원래 작업으로 돌아가 진행 내용을 다시 파악하는 시간도 측정해 보자.</aside><nav class="toc"><a href="#s0">1. 문제 해결 중 작업을 전환하는 비용</a><a href="#s1">2. 문의의 긴급도와 처리 약속</a><a href="#s2">3. 운영 담당 시간과 개발 시간 구분</a><a href="#s3">4. 반복 문의를 줄일 기능 찾기</a><a href="#s4">5. 하루 단위로 운영 방식 시험하기</a></nav><p>개발 일정에 오전 두 시간을 비워 뒀지만 일반 문의와 권한 요청 다섯 건에 답하느라 코드를 거의 수정하지 못했다고 가정하자. 문의를 처리한 시간은 25분인데 실제 개발 시간은 그보다 훨씬 많이 줄어들 수 있다.</p>
+<h2 id="s0">1. 문제 해결 중 작업을 전환하는 비용</h2>
+<p>가령 재고 차감이 두 번 발생하는 조건을 조사하던 중에 일반 파일 발급 요청을 받는다. 지금까지 서로 다른 로그 세 개를 비교해 트랜잭션 순서를 확인한 상태였다.</p>
+<p>파일을 전달하는 작업으로 바꾼 뒤에는 로그 조사로 돌아와 확인하던 순서를 다시 떠올려야 한다. 이러한 작업 전환 비용은 경우마다 다르다. 아래 계산에서는 예시를 사용하고, 실제 시간을 기록해 같은 방식으로 비교해 보자.</p>
 <aside class="callout"><strong>숫자를 바꿔 보자</strong><label>서로 떨어진 문의 수 <input type="number" min="1" value="5"></label><label>한 번 복귀하는 데 걸린 분 <input type="number" min="0" value="13"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>'답변이 건당 5분이면 답변 '+5*a+'분 + 복귀 '+a*b+'분 = '+a*(5+b)+'분')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
-<p>같은 다섯 건을 한 번에 처리할 수 있다면 위 가정에서 25분과 복귀 한 번, 총 38분이다. 다만 기다려도 되는 일에만 가능한 계산이다.</p>
-<h2 id="s1">2. 기다릴 수 있는 시간을 먼저 정한다</h2>
-<p>결제 승인 후 주문이 생기지 않는다면 지금 당직자를 부른다. 다음 주 행사 전에 한도를 올리는 일은 담당자와 기한이 보이는 티켓으로 남긴다. 자동으로 회복됐고 나중에 추세만 볼 이벤트는 기록으로 보낸다.</p>
-<p>여기서 응답 약속과 해결 약속은 다르다. 오늘 중 접수한다는 말은 오늘 고친다는 뜻으로 들릴 수 있다. 첫 답에 “오늘 4시에 담당자를 정하고 내일 정오에 가능 일정을 알려드린다”고 쓰면 재문의할 이유가 줄어든다.</p>
+<p>미뤄도 되는 문의 다섯 건을 한 번에 처리하면 위 예시에서는 답변 25분과 복귀 13분, 총 38분에 끝난다. 긴급 장애까지 모아서 처리하자는 의미는 아니다.</p>
+<h2 id="s1">2. 문의의 긴급도와 처리 약속</h2>
+<p>결제 후 주문이 등록되지 않는 문제는 지금 당직자에게 전달한다. 다음 주 행사 전 한도 조정은 담당자와 일정이 남는 티켓으로 접수한다. 자동으로 회복됐고 추세만 확인할 이벤트는 기록해 둔다.</p>
+<p>최초 답변 시간과 해결 시간에는 서로 다른 약속이 필요하다. 오늘 중 접수한다는 답변은 오늘 해결한다는 뜻으로 오해받을 수 있다. 예를 들어 오늘 오후 4시까지 담당자를 정하고 내일 정오에 처리 일정을 알려 주겠다고 명시한다.</p>
 <details><summary>보낸 사람은 다 급하다고 한다면?</summary><div class="answer"><p>기다리는 동안 어떤 손실이 늘어나는지, 우회 방법이 있는지, 마지막으로 결정할 시각이 언제인지 묻는다. 배포 예정일이 오늘이어도 실제 고객 피해가 진행 중인 일과 순서가 다를 수 있다.</p></div></details>
-<h2 id="s2">3. 일정표에 처음부터 두 종류의 날을 만든다</h2>
-<p>책은 프로젝트에 몰입하는 시간과 요청을 받는 시간을 덩어리로 묶는다. 일주일 단위가 부담되면 반나절부터 시험할 수 있다. 그 시간에 누가 공용 채널을 보고 누가 백업하는지 공개한다.</p>
-<p>담당자에게 같은 분량의 개발 계획을 그대로 얹으면 야근으로 비용이 옮겨 간다. 당직과 일반 요청이 동시에 폭주할 때에는 일반 요청을 다른 사람에게 넘기는 조건도 정한다.</p>
-<h2 id="s3">4. 금요일에는 답한 개수보다 질문 내용을 본다</h2>
-<p>일주일치 티켓을 펼치니 40건 중 22건이 “파일이 언제 완성되나요?”다. 파일을 만드는 속도보다 진행 상태를 볼 방법이 없다는 점이 먼저 눈에 띈다. 완료 예정 시각과 최종 갱신 시각, 실패 시 연락처를 요청 화면에 붙인다.</p>
+<h2 id="s2">3. 운영 담당 시간과 개발 시간 구분</h2>
+<p>책에서는 프로젝트에 집중할 시간과 일반 요청을 처리할 시간을 따로 확보하는 방식을 소개한다. 반나절씩 역할을 나눠 시험할 수도 있다. 공용 문의를 보는 담당자와 지원할 예비 담당자를 팀에 알려 둔다.</p>
+<p>문의 담당자에게 다른 개발자와 동일한 분량의 개발 업무를 배정하면 일을 늦게까지 해야 할 수 있다. 긴급 대응과 일반 문의가 동시에 많아지면 일반 문의를 다른 담당자에게 넘길 조건도 정한다.</p>
+<h2 id="s3">4. 반복 문의를 줄일 기능 찾기</h2>
+<p>예를 들어 한 주의 문의 40건 중 22건이 파일 완료 시각을 묻는 것이었다고 하자. 파일 생성 성능 외에 진행 상황을 확인할 화면이 없는 문제를 개선할 수 있다. 완료 예정 시각, 마지막 갱신 시각, 실패 시 연락처를 조회할 수 있도록 한다.</p>
 <details><summary>문의가 줄었는데 일이 더 밀릴 수도 있나?</summary><div class="answer"><p>창구를 찾지 못해 포기했을 수 있다. 가장 오래 기다린 티켓, 첫 답까지 걸린 시간, 재문의와 개인 메시지 이동을 같이 본다.</p></div></details>
-<h2 id="s4">5. 내일 바로 해 볼 작은 실험</h2>
-<p>오전에는 한 명이 일반 문의를 모은다. 다른 사람은 하던 작업을 이어 간다. 오후에 역할을 바꾸면서 미해결 건마다 다음 행동과 시각을 남긴다. 그날 마지막에 긴급 요청이 늦어졌는지와 실제로 이어서 일할 수 있었던 시간을 각각 묻는다.</p></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 29장 · Dealing with Interrupts. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-28.html">← 첫 온콜 전날, 혼자 맡아도 되는지 어떻게 알까?</a></p><p><a href="/posts/sre-study-30.html">밀린 티켓을 다 지웠는데 다음 주에 또 쌓였다 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<h2 id="s4">5. 하루 단위로 운영 방식 시험하기</h2>
+<p>시험할 수 있는 방법은 오전에 일반 문의 담당자 한 명을 지정하는 것이다. 나머지는 계획한 개발을 이어 간다. 오후에 역할을 바꾸면서 미해결 문의의 다음 조치와 예정 시각을 기록한다. 당일 마지막에는 긴급 대응이 늦어졌는지, 실제로 확보한 개발 시간이 늘었는지 확인한다.</p></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 29장 · Dealing with Interrupts. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-28.html">← 온콜 교육: 처음 당직을 맡기기 전에 확인할 능력</a></p><p><a href="/posts/sre-study-30.html">운영 업무가 과부하된 팀에 SRE가 합류하는 방법 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>훈련 때 한 명이 빠지면 누가 그 자리를 채울까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="구조, 항공, 통신, 의료기기 사례를 참고해 역할 분담, 모의 훈련, 예비 자원과 독립 검사를 생각해 본다."><title>다른 산업에서 배우는 SRE 장애 대응 훈련 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,20 +11,20 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 33장</p><h1>훈련 때 한 명이 빠지면 누가 그 자리를 채울까?</h1></header><article><aside class="callout">구조 현장과 통신, 의료기기 개발 경험에서 배운 네 가지 질문</aside><nav class="toc"><a href="#s0">1. 사람 한 명이 자리를 비웠을 때</a><a href="#s1">2. 모의 훈련과 실제 전환을 고르는 기준</a><a href="#s2">3. 이동식 전화 교환국과 예비 서버</a><a href="#s3">4. 검사를 한 겹 더 둘 때 생기는 질문</a><a href="#s4">5. 결론을 알고 난 뒤 기준을 바꾸지 않기</a></nav><p>한 구조요원이 물에 들어갔다. 그러면 그 사람이 보고 있던 구역은 누가 지켜볼까? 책에서 구조요원과 훈련 담당자로 일했던 마이크 도허티가 소개하는 교육에는 동료가 어떻게 움직이는지도 들어 있다.</p>
-<h2 id="s0">1. 사람 한 명이 자리를 비웠을 때</h2>
-<p>당직자가 데이터 복구에 집중하는 동안 새 경보, 고객 안내, 다른 팀의 변경 요청은 계속 들어온다. 담당자 한 명이 복원 명령을 완벽하게 외워도 그 사이 다른 지역의 장애를 놓칠 수 있다.</p>
-<p>구조 현장은 같은 자격이 있어도 수영장과 호수, 바다에서 따로 현장 교육을 한다. 서비스도 공통 도구를 배운 뒤에야 해당 팀의 데이터 흐름과 중단 조건을 연습할 수 있다. 훈련 중 한 명이 빠졌을 때 남는 업무를 소리 내서 나눠 보자.</p>
-<h2 id="s1">2. 모의 훈련과 실제 전환을 고르는 기준</h2>
-<p>책의 항공 사례는 실제 장비와 관제 환경을 닮은 시뮬레이터를 다룬다. 통신 분야에서는 폭풍에 대비해 시설과 비상 전원까지 점검하는 훈련이 나온다. 연습 도중 실패했을 때 누가 어떤 피해를 입을 수 있는지에 따라 범위가 달라진다.</p>
-<p>예를 들어 결제 중복을 확인하려면 실제 고객에게 두 번 청구할 이유가 없다. 테스트 결제 경로에서 응답을 끊는다. 반면 야간 연락망을 검증하려면 연락처 목록을 읽는 것만으로 부족하다. 합의한 훈련 시간에 실제 수신 여부를 확인한다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 33장</p><h1>다른 산업에서 배우는 SRE 장애 대응 훈련</h1></header><article><aside class="callout">다른 분야의 사고 대응 경험에서 우리 서비스의 훈련에 적용할 방법을 찾는다.</aside><nav class="toc"><a href="#s0">1. 장애 대응자의 역할 분담</a><a href="#s1">2. 모의 훈련과 제한된 실제 훈련</a><a href="#s2">3. 예비 자원의 투입 시간</a><a href="#s3">4. 기존 확인 과정을 자동화할 때</a><a href="#s4">5. 훈련 전에 검증 기준 정하기</a></nav><p>책에는 구조요원과 훈련 담당자로 일했던 마이크 도허티의 교육 경험이 소개된다. 구조요원 한 명이 구조 활동에 들어가면 그동안 담당하던 구역을 다른 사람이 확인해야 한다. 시스템 장애 대응에서도 담당자 한 명이 다른 업무까지 계속 수행할 수 있다고 가정해서는 안 된다.</p>
+<h2 id="s0">1. 장애 대응자의 역할 분담</h2>
+<p>한 당직자가 데이터 복구 작업을 하는 동안에도 새로운 경보, 고객 안내와 다른 팀의 배포 요청은 계속 들어올 수 있다. 복원 절차만 잘 수행한다고 다른 장애의 확인과 고객 안내도 차질 없이 진행되는 것은 아니다.</p>
+<p>구조 분야의 공통 자격 외에 수영장, 호수, 바다처럼 현장별 교육이 있다. 시스템 운영에서도 공용 도구를 배운 뒤 자기 서비스의 데이터 흐름과 중단 기준을 연습해야 한다. 훈련에서는 한 사람이 자리를 비울 상황도 고려해 남은 역할의 담당자를 정해 보자.</p>
+<h2 id="s1">2. 모의 훈련과 제한된 실제 훈련</h2>
+<p>항공 분야의 실제 장비 및 관제 환경을 닮은 시뮬레이터, 통신 분야의 폭풍 대비 시설·비상 전원 훈련처럼 검증 대상에 따라 필요한 훈련 방법이 다르다. 훈련 중 오류가 발생하면 입을 수 있는 피해도 고려해 범위를 정한다.</p>
+<p>결제 중복을 테스트하기 위해 실제 고객에게 중복 청구할 필요는 없다. 시험용 결제 환경에서 응답을 유실시켜 재현할 수 있다. 야간 연락망의 경우 문서의 연락처 목록만 읽기보다 사전에 합의한 훈련 시간에 알림을 실제 수신할 수 있는지 확인한다.</p>
 <details><summary>훈련 전부를 모의 환경에서 하면 놓치는 것은?</summary><div class="answer"><p>운영 계정 권한, 실제 알림 전달, 평소와 다른 네트워크 경로가 빠질 수 있다. 어떤 가정이 아직 검증되지 않았는지 기록하고 작은 범위에서 확인할 방법을 별도로 정한다.</p></div></details>
-<h2 id="s2">3. 이동식 전화 교환국과 예비 서버</h2>
-<p>통신 분야에는 수요가 몰리는 장소에 옮겨 쓸 수 있는 교환 설비가 있다. 책의 SOW는 Switch on Wheels의 약자다. 중요한 질문은 창고에 몇 대가 있느냐에서 행사 시작 전 연결해 쓸 수 있느냐로 이어진다.</p>
-<p>서버도 같다. 행사까지 15분 남았는데 할당에 6분, 기동에 5분, 캐시 준비에 8분이 순서대로 걸리면 4분 늦는다. 준비 단계를 미리 실행하거나 동시에 해도 안전한 일을 찾아야 한다.</p>
-<h2 id="s3">4. 검사를 한 겹 더 둘 때 생기는 질문</h2>
-<p>의료기기 개발 경험과 여러 산업의 설계 이야기를 읽으며 주문 금액 검사를 생각해 보자. 결제 전후에 똑같은 할인 함수를 두 번 호출하면 그 함수의 버그도 두 번 반복한다. 결제사 승인액과 독립된 원장 합계를 비교하면 잡을 수 있는 오류가 달라진다.</p>
-<p>자동화할 때도 수동으로 하던 확인 중 무엇이 사라지는지 본다. 파일을 자동 전송하면서 사람이 보던 ‘어제보다 행이 지나치게 적다’는 단서를 잃었다면 전송 전에 그 조건을 검사할 수 있다.</p>
-<h2 id="s4">5. 결론을 알고 난 뒤 기준을 바꾸지 않기</h2>
-<p>전환 전에 예상 최대 부하, 관찰 지표, 중단 조건, 결정권자를 기록한다. 끝난 뒤에는 당시 어떤 단서를 볼 수 있었고 어떤 가정이 틀렸는지 확인한다. 운 좋게 피해가 없었던 경우에도 같은 질문을 한다.</p>
-<details><summary>다음 훈련에서 한 가지만 바꾸면?</summary><div class="answer"><p>복구 담당이 자리를 비우는 순간을 넣어 본다. 새 경보를 누가 확인했는지, 고객 공지가 이어졌는지, 복귀한 사람이 진행 상황을 찾았는지 시각을 남긴다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 33장 · Lessons Learned from Other Industries. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-part-05.html">← 장애 훈련을 잘했다는 건 무슨 뜻일까?</a></p><p><a href="/posts/sre-study-34.html">비행기가 커져도 조종석에는 왜 두 명이 앉을까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<h2 id="s2">3. 예비 자원의 투입 시간</h2>
+<p>통신 분야에는 수요가 많은 지역으로 이동할 수 있는 교환 설비가 있다. 책의 SOW는 Switch on Wheels의 약자다. 보유 대수뿐 아니라 사용할 곳에 설비를 연결해 실제 사용할 수 있게 되기까지 필요한 시간도 측정해야 한다.</p>
+<p>행사까지 15분 남은 상황에서 서버 할당 6분, 기동 5분, 캐시 준비 8분을 순서대로 완료해야 한다면 총 19분이 걸린다. 필요한 자원을 미리 준비하거나 독립적으로 실행해도 안전한 단계들을 병렬 처리할 수 있는지 검토한다.</p>
+<h2 id="s3">4. 기존 확인 과정을 자동화할 때</h2>
+<p>의료기기 개발 등 여러 산업의 사례를 참고해 결제 금액 검사를 생각해 보자. 같은 할인 함수를 두 번 호출하는 검사는 함수 자체의 오류를 찾지 못할 수 있다. 결제사의 승인 금액과 별도로 계산한 원장 합계를 서로 비교하면 다른 종류의 오류를 찾을 수 있다.</p>
+<p>운영 업무를 자동화할 때 사람이 수동으로 확인하던 조건도 다시 살펴야 한다. 예를 들어 파일을 자동으로 전송하면서 사람이 행 수가 평소보다 적다고 판단하던 검사가 빠졌다면 전송 전에 자동으로 행 수를 확인하는 방법을 고려한다.</p>
+<h2 id="s4">5. 훈련 전에 검증 기준 정하기</h2>
+<p>훈련 전에 예상 부하, 확인할 지표, 중단 기준과 책임자를 기록한다. 훈련 후에는 당시에 실제로 확인할 수 있었던 정보와 틀린 가정을 검토한다. 운 좋게 피해가 없었던 경우도 평가 기준을 바꾸지 않는다.</p>
+<details><summary>다음 훈련에서 한 가지만 바꾸면?</summary><div class="answer"><p>복구 담당이 자리를 비우는 순간을 넣어 본다. 새 경보를 누가 확인했는지, 고객 공지가 이어졌는지, 복귀한 사람이 진행 상황을 찾았는지 시각을 남긴다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 33장 · Lessons Learned from Other Industries. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-part-05.html">← SRE 학습 마무리: 장애 훈련과 자동화의 방향</a></p><p><a href="/posts/sre-study-34.html">SRE의 목표: 서비스 규모가 커져도 운영 부담을 줄이는 설계 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

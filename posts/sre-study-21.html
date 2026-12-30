@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>바쁜 서버가 요청을 거절하느라 더 바빠졌다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="거절에도 자원이 필요하다는 점에서 출발해 요청 비용, 클라이언트 제한 확률과 중요도 정책을 설명한다."><title>과부하 제어: 고객별 한도와 요청 거절 정책 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,22 +11,22 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 21장</p><h1>바쁜 서버가 요청을 거절하느라 더 바빠졌다</h1></header><article><aside class="callout">요청 비용, 고객별 한도, 중요도와 클라이언트의 거절 확률</aside><nav class="toc"><a href="#s0">1. 거절 한 번에도 드는 비용</a><a href="#s1">2. 고객마다 100건씩 주면 공평할까</a><a href="#s2">3. 요청을 보내기도 전에 포기하는 계산</a><a href="#s3">4. 급한 일은 어디에서 구분할까</a><a href="#s4">5. 거절을 받은 다음 줄에서 생기는 버그</a></nav><p>재고 서버는 초당 1만 건을 거절하고 있다. 성공한 조회는 거의 없는데 CPU는 100%다. 입구에서 바로 돌려보냈는데 어디에 시간을 썼을까?</p>
-<h2 id="s0">1. 거절 한 번에도 드는 비용</h2>
-<p>연결을 받고 요청을 해석하고 고객을 식별하고 한도를 조회한 뒤 거절 응답을 만든다. 가령 이 과정이 CPU 0.1ms라면 1만 건에 코어 하나를 다 쓴다. 상세 오류 로그까지 매번 쓰면 상황이 더 나빠진다.</p>
-<p>호출하는 쪽에서 최근 거절이 많다는 사실을 알고 일부를 보내지 않으면 서버는 그만큼 일을 던다. 이를 이해하려면 먼저 무엇을 얼마나 받을 수 있는지 정해야 한다.</p>
-<h2 id="s1">2. 고객마다 100건씩 주면 공평할까</h2>
-<p>갑은 상품 하나를 보고 을은 상품 500개를 한 번에 본다. 건당 CPU 사용 시간이 1ms와 20ms라면 초당 100건씩 받아도 갑은 코어 0.1개, 을은 2개를 쓴다. QPS는 초당 요청 수다. 비용이 다른 일을 한 줄에 세면 이런 차이가 사라진다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 21장</p><h1>과부하 제어: 고객별 한도와 요청 거절 정책</h1></header><article><aside class="callout">과부하가 발생하면 서버가 처리할 수 없는 요청을 아예 보내지 않게 하거나 중요도가 낮은 요청부터 줄인다.</aside><nav class="toc"><a href="#s0">1. 요청 거절도 서버 작업이다</a><a href="#s1">2. 고객별 사용량 한도</a><a href="#s2">3. 클라이언트에서 전송 제한하기</a><a href="#s3">4. 요청의 중요도 구분</a><a href="#s4">5. 재시도 여부와 확인할 지표</a></nav><p>재고 서버가 초당 1만 건의 요청을 거절하는데도 CPU는 100%라고 가정하자. 요청을 받아 판단하고 오류 응답을 만드는 작업에도 CPU 시간이 든다. 과부하 제어는 실패율만 보지 않고 어디에서 일을 줄일 수 있는지 확인하는 작업이다.</p>
+<h2 id="s0">1. 요청 거절도 서버 작업이다</h2>
+<p>서버는 연결과 요청을 해석한 뒤 고객의 한도를 조회하고 거절 응답을 만들어야 한다. 이 과정에 CPU 0.1ms가 필요하다고 가정하면 초당 1만 건을 거절하는 데 코어 하나의 CPU 시간이 필요하다. 오류마다 로그를 남기면 비용은 더 늘어난다.</p>
+<p>클라이언트가 최근 거절 추세를 보고 일부 요청을 자체적으로 제한하면 서버는 그 요청을 해석할 필요가 없다. 먼저 고객별 한도와 전체 서버 용량에 관한 정책을 정해야 한다.</p>
+<h2 id="s1">2. 고객별 사용량 한도</h2>
+<p>갑 고객은 상품 하나, 을 고객은 상품 500개를 한 번에 조회한다고 하자. 요청당 CPU 시간이 각각 1ms와 20ms라면 두 고객의 요청 수를 초당 100건으로 제한해도 필요한 CPU는 0.1코어와 2코어로 다르다. QPS(초당 요청 수)만으로는 이 차이를 반영할 수 없다.</p>
 <p>책에서는 CPU 시간을 기준으로 고객별 소비를 살핀다. 우리 서비스에서 먼저 바닥나는 것이 DB 연결이라면 점유 시간도 봐야 한다. 전체 한도만 두면 먼저 도착한 대량 작업이 다른 고객 몫까지 차지한다.</p>
 <details><summary>고객과 중요도는 같은 뜻일까?</summary><div class="answer"><p>같은 쇼핑몰도 결제 직전 재고 확인과 내일 추천을 위한 미리 읽기를 함께 보낸다. 누가 얼마나 쓰는지와 혼잡할 때 어느 일을 먼저 포기할지는 따로 정한다.</p></div></details>
-<h2 id="s2">3. 요청을 보내기도 전에 포기하는 계산</h2>
-<p>최근 구간에 앱이 시도한 횟수를 R, 서버가 받아들인 횟수를 A라고 하자. R에는 클라이언트가 스스로 막은 시도도 포함한다. 책의 예에서 배수 K를 2로 두면 거절 확률은 (R − 2A) ÷ (R + 1)이고 음수면 0이다.</p>
+<h2 id="s2">3. 클라이언트에서 전송 제한하기</h2>
+<p>최근 측정 구간의 총 요청 시도 횟수를 R, 서버가 수락한 횟수를 A라고 하자. R에는 클라이언트에서 자체 차단한 시도도 포함한다. 책의 예처럼 허용 배수 K=2를 사용하면 차단 확률은 max(0, (R − 2A) ÷ (R + 1))이다.</p>
 <aside class="callout"><strong>숫자를 바꿔 보자</strong><label>최근 시도 R <input type="number" min="1" value="1000"></label><label>서버가 받아들인 A <input type="number" min="0" value="300"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>b>a?'같은 구간의 수를 입력하자':'다음 시도를 현지에서 거절할 확률 '+(100*Math.max(0,(a-2*b)/(a+1))).toFixed(2)+'%')(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
-<p>1,000건 중 300건을 받아 줬다면 분자는 400, 분모는 1,001이다. 다음 시도를 약 40% 확률로 막는다. 지금부터 정확히 400건을 버리라는 예약은 아니다. 이후 성공이 늘면 새 관측 구간의 확률도 내려간다.</p>
+<p>1,000건 시도 중 300건이 수락됐다면 차단 확률은 400 ÷ 1,001, 약 40%다. 앞으로 정확히 400건을 막는다는 뜻은 아니다. 관측 구간의 수락률이 올라가면 차단 확률도 다시 낮아진다.</p>
 <details><summary>왜 1을 더할까?</summary><div class="answer"><p>아무 시도도 없는 첫 구간에 0으로 나누지 않는다. 수락이 0이어도 유한한 시도 수에서는 조금씩 서버를 다시 확인할 여지가 생긴다.</p></div></details>
-<h2 id="s3">4. 급한 일은 어디에서 구분할까</h2>
-<p>책의 네 단계 중 SHEDDABLE은 먼저 줄일 수 있는 일이고 CRITICAL_PLUS는 가장 오래 지킬 일이다. 그 사이에 SHEDDABLE_PLUS와 CRITICAL이 있다. 호출이 재고, 가격, 배송으로 이어지더라도 원래 작업의 중요도를 전달해야 한다.</p>
+<h2 id="s3">4. 요청의 중요도 구분</h2>
+<p>책에서는 중요도를 네 가지로 나눈다. 낮은 단계인 SHEDDABLE, SHEDDABLE_PLUS부터 줄이고, 높은 단계인 CRITICAL, CRITICAL_PLUS는 더 오래 유지한다. 재고나 가격처럼 다음에 호출할 서비스에도 원래 요청의 중요도를 전달한다.</p>
 <p>배치가 모든 하위 요청을 최고 등급으로 바꾸면 결제와 경쟁한다. 반대로 결제를 위해 꼭 필요한 재고 확인을 낮게 두면 결제 서버만 살아남는다. 어떤 기능을 빼도 고객이 목적을 달성할 수 있는지 먼저 적어 본다.</p>
-<h2 id="s4">5. 거절을 받은 다음 줄에서 생기는 버그</h2>
-<p>한 서버만 포화라면 여유 있는 다른 서버로 한 번 더 보낼 여지가 있다. 고객 한도를 다 쓴 경우에는 다른 서버도 같은 한도를 적용한다. 이때 즉시 반복하면 거절 비용만 늘어난다.</p>
-<details><summary>실무에서 먼저 볼 그래프는?</summary><div class="answer"><p>시도, 실제 전송, 서버 수락, 기한 내 성공을 나눠 그린다. 전송이 줄고 기한 내 성공이 유지되면 불필요한 일을 덜어낸 것이다. 둘이 함께 줄면 지나치게 막았을 수 있다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 21장 · Handling Overload. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-20.html">← 요청을 반씩 줬는데 한 서버만 바쁘다</a></p><p><a href="/posts/sre-study-22.html">서버 한 대가 멈췄는데 왜 전부 쓰러질까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<h2 id="s4">5. 재시도 여부와 확인할 지표</h2>
+<p>한 서버의 용량 부족으로 거절됐다면 다른 서버에서 다시 시도할 수 있다. 고객별 한도를 소진한 경우에는 다른 서버도 그 한도를 적용하므로 바로 재시도해도 실패한다. 오류의 종류에 따라 재시도를 구분하자.</p>
+<details><summary>실무에서 먼저 볼 그래프는?</summary><div class="answer"><p>최초 시도, 실제 전송, 서버 수락, 제한 시간 내 성공을 각각 집계한다. 전송 수가 줄면서 성공 수가 유지되면 불필요한 부하를 줄인 것이다. 전송과 성공이 모두 줄었다면 제한을 과도하게 적용한 것은 아닌지 확인한다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 21장 · Handling Overload. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-20.html">← 센터 내부 로드 밸런싱: 요청 무게와 처리 여력</a></p><p><a href="/posts/sre-study-22.html">연쇄 장애를 막는 방법: 재시도, 대기열, 캐시 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

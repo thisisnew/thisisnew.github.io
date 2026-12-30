@@ -1,13 +1,14 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서킷 브레이커는 실패 중인 호출을 잠시 막고, 벌크헤드는 그 호출이 소모할 자원을 제한한다. 둘을 Spring의 결제·조회 경로에 각각 적용한다."><title>시스템 디자인 23 · 느린 결제사가 주문 서버 전체를 멈추지 않게 하려면? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-23.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
-<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 학습 지도</a><header><p class="meta">SYSTEM DESIGN 23 / 25</p><h1>느린 결제사가 주문 서버 전체를 멈추지 않게 하려면?</h1><p class="lead">서킷 브레이커는 실패 중인 호출을 잠시 막고, 벌크헤드는 그 호출이 소모할 자원을 제한한다. 둘을 Spring의 결제·조회 경로에 각각 적용한다.</p></header><article>
-<section><h2>결제사만 느린데 상품 조회까지 늦어진다</h2>
-<p>주문 애플리케이션이 결제 API를 부른다. 평소 100ms에 끝나던 호출이 2초 넘게 걸리기 시작했다. 요청 스레드는 응답을 기다린 채 반환되지 않는다. HTTP 커넥션 풀이 꽉 차면 아직 결제사에 요청을 보내지도 못한 일이 기다린다. 같은 서버나 풀이 일반 주문 조회에도 필요하면, 결제사에 전화하지 않는 기능까지 느려진다.</p>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="타임아웃, 서킷 브레이커, 실행 자원 분리를 서로 다른 목적으로 쓰고 결제 API 장애 테스트를 설계한다."><title>시스템 디자인 23 · 서킷 브레이커와 벌크헤드: 외부 API 장애 격리 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-23.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
+<body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 공부 순서와 실습 안내</a><header><p class="meta">SYSTEM DESIGN 23 / 25</p><h1>서킷 브레이커와 벌크헤드: 외부 API 장애 격리</h1><p class="lead">타임아웃, 서킷 브레이커, 실행 자원 분리를 서로 다른 목적으로 쓰고 결제 API 장애 테스트를 설계한다.</p></header><article>
+<section><h2>외부 API 지연과 공용 자원 고갈</h2>
+<p>결제 API 호출이 평소 100ms 걸리던 것이 2초를 넘겼다고 가정한다. 블로킹 방식의 요청 스레드는 응답을 받기 전까지 반환되지 않는다. HTTP 커넥션 풀도 꽉 차면 뒤에 들어온 호출은 결제사에 요청을 보내기 전에 기다린다. 일반 주문 조회까지 같은 스레드나 연결 풀을 이용한다면 결제를 호출하지 않는 기능도 느려질 수 있다.</p>
 <pre><code>결제 요청 → [서킷: 지금 시도할까?] → [결제 전용 슬롯] → [타임아웃] → 결제사
 조회 요청 ────────────────────────→ [조회 경로] ────────────→ DB</code></pre>
-<p>세 상자는 서로 대체할 수 없다. 타임아웃은 호출 하나를 얼마나 기다릴지 결정한다. 벌크헤드(격벽)는 동시에 몇 개까지 그 호출에 자원을 쓰게 할지 결정한다. 서킷 브레이커는 최근 결과를 보고 새 호출을 시도할지 결정한다. 타임아웃이 1초여도 1초에 수백 건이 들어오면 슬롯 없이 자원이 먼저 고갈될 수 있고, 서킷을 두어도 아직 실패 표본이 모이지 않은 첫 순간의 동시 실행은 제한되지 않는다.</p></section>
-<section><h2>최근 실패가 충분할 때만 회로를 연다</h2>
-<p>Resilience4j에서 <code>CLOSED</code>는 통과시키는 상태다. 실패율이나 느린 호출 비율이 설정한 기준에 도달하면 <code>OPEN</code>으로 옮겨 새 요청을 빠르게 거절한다. 기다린 뒤 <code>HALF_OPEN</code>으로 들어가 제한된 요청만 보내 보고, 결과에 따라 다시 통과시키거나 차단한다. 프로세스마다 인스턴스를 만든 일반적인 설정에서는 상태도 인스턴스별이다. 여러 태스크가 같은 순간에 복구를 탐색할 수 있다는 점까지 용량에 반영한다.</p>
+<p>서로 다른 문제가 세 곳에 있다. 타임아웃은 각각의 호출을 얼마 동안 기다릴지 정한다. 벌크헤드(Bulkhead)는 동시 실행 수나 전용 자원을 제한해 특정 의존성의 호출이 다른 기능을 막지 않도록 한다. 서킷 브레이커(Circuit Breaker)는 최근의 실패 및 응답 시간에 따라 새 호출을 통과시킬지 결정한다.</p>
+<p>서킷이 아직 열리지 않은 초기에도 호출이 몰리므로 실행 자원 제한이 필요할 수 있다. 1초 타임아웃 동안 수백 건이 들어오면 제한된 슬롯이나 풀이 포화될 수 있다. 서킷이 열리기 위한 실패 표본이 충분하지 않은 시점에도 동시 실행을 제한할 필요가 있다.</p></section>
+<section><h2>Resilience4j의 회로 상태와 실패 기준</h2>
+<p>Resilience4j의 서킷 브레이커는 정상 상태 CLOSED에서 요청을 통과시킨다. 측정한 실패율 또는 느린 호출 비율이 설정한 기준 이상이면 OPEN이 되어 새 요청을 차단한다. 정해진 시간이 지나면 HALF_OPEN에서 제한된 요청으로 회복 여부를 검사하고 다시 통과시킬지 결정한다. 일반적인 프로세스 내부 구현에서는 인스턴스마다 상태가 다를 수 있으므로 여러 태스크의 회복 요청이 동시에 외부 API에 도착하는 경우도 고려한다.</p>
 <pre><code>resilience4j:
   circuitbreaker:
     instances:
@@ -25,13 +26,14 @@
       payment:
         maxConcurrentCalls: 8
         maxWaitDuration: 0ms</code></pre>
-<p>이 값은 테스트용이다. 9번 모두 실패했더라도 최소 표본이 10개이면 실패율로 회로가 열리지 않는다. 10번 가운데 5번을 실패로 기록했다면 50% 기준에 도달한다. 느린 호출 기준 800ms는 호출을 중단시키는 시간이 아니라 집계 문턱이다. 실제 연결과 응답 제한, 풀에서 커넥션을 기다리는 제한은 사용하는 HTTP 클라이언트 쪽에 둔다. 회로 정책은 SDK의 오류 표현에 맞춰야 한다. 503이 반환 객체에 들어오고 예외가 발생하지 않는다면 원하는 결과를 실패로 기록하도록 설정해야 한다. 카드가 정상적으로 거절된 응답이나 입력 오류는 보통 결제사 장애와 구분한다.</p></section>
-<section><h2>실제 요청 경로에서 어디에 붙일까?</h2>
-<p>모든 외부 API를 하나의 회로에 묶지 않는다. 결제 승인과 상태 조회가 다른 의존성이나 장애 특성을 가지면 따로 관찰하고, 많이 밀리는 호출의 접속 풀과 동시 실행 수를 분리한다. 하나의 HTTP 클라이언트 풀을 같이 쓰면서 이름만 다른 벌크헤드를 달면, 내부 풀이나 공용 실행기에서 다시 서로 기다릴 수 있다.</p>
-<p>예시에서는 코드에서 회로의 허가를 먼저 확인하고 결제 슬롯으로 들어가는 순서를 명시한다. 슬롯이 없어서 바로 거절된 결과는 결제사 오류율과 따로 센다. Spring AOP에서 여러 애너테이션을 끼우면 구성에 따라 실행 순서가 달라질 수 있으니, 테스트에서 실제로 upstream까지 몇 번 갔는지 확인한다. 타임아웃 후에도 실제 네트워크 작업이 계속되는 클라이언트라면 외부에 보이는 시간만 줄었을 뿐 자원 해제는 늦을 수 있다.</p>
-<p>결제가 성공했는지 모르는 타임아웃을 단순한 실패로 저장하거나 성공 화면으로 바꾸면 안 된다. 승인 요청에 썼던 식별자를 보관하고 <strong>확인 중</strong>으로 남긴 다음 상태 조회나 대사로 확인한다. 같은 요청을 무턱대고 다시 보내지 않는다. 결과를 캐시로 돌려줄 수 있는 읽기와 결제처럼 돈이 움직이는 쓰기는 대체 응답의 의미가 다르다.</p></section>
-<section><h2>스테이징에서 세 가지 실패를 따로 만든다</h2>
-<ol><li>가짜 결제 서비스가 503을 돌려주도록 하고 순차 호출한다. 장애 기준이 충족되기 전·후에 가짜 서비스의 요청 카운터를 비교한다. 회로가 열린 뒤 애플리케이션의 거절은 늘되 실제 발신은 늘지 않아야 한다.</li><li>가짜 서비스에서 호출 8개를 보류한다. 9번째가 빠르게 거절되고 일반 조회는 계속 응답하는지 확인한다. 정상 조회까지 느려지면 공용 스레드나 DB 연결을 점검한다.</li><li>대기 시간을 지난 뒤 탐색 호출만 정상으로 돌린다. <code>HALF_OPEN</code>에서 설정한 수만큼 시험 호출을 처리한 뒤 상태가 회복되는지 확인한다. 회복하더라도 이전에 결과가 불확실했던 주문이 자동으로 끝난 것은 아니다.</li></ol>
+<p>설정값은 학습용이다. 최소 호출 수가 10개라면 최근 9번의 호출이 모두 실패해도 아직 실패율 판단을 시작하지 않는다. 10번 중 5번 실패했다면 실패율 50% 기준에 도달한다. 800ms는 느린 호출의 판정 기준이지 HTTP 요청을 800ms 뒤 강제 취소하는 타임아웃은 아니다.</p>
+<p>실제 연결 타임아웃, 응답 대기, 풀의 연결 획득 시간 제한은 HTTP 클라이언트에서 설정한다. SDK에서 503을 예외가 아닌 반환 값으로 표현한다면 그 값을 실패로 기록할 규칙을 정한다. 카드 거절이나 잘못된 입력은 일반적으로 결제사 장애와 구분한다.</p></section>
+<section><h2>결제와 조회의 자원 분리</h2>
+<p>결제 승인과 상태 조회처럼 서로 다른 외부 API는 실패율, 연결 풀 사용량, 동시 실행 수를 따로 확인한다. 이름만 다른 벌크헤드를 두더라도 내부 HTTP 풀과 실행기를 공유하면 다시 같은 병목을 겪을 수 있다. 실제로 공유하는 자원을 찾아 분리한다.</p>
+<p>예시에서는 서킷 호출 허가를 먼저 확인하고 결제 전용 실행 슬롯에 진입한다. 슬롯이 부족해 거절한 호출은 결제사의 실제 오류와 구분한다. 여러 Spring AOP 애너테이션을 적용하면 실행 순서가 설정에 따라 달라질 수 있으므로 모의 결제 API에서 실제 발신 횟수를 확인한다. 타임아웃 뒤에도 네트워크 작업이 계속되는 구현이라면 자원이 즉시 해제되지 않을 수 있다.</p>
+<p>결제 타임아웃은 실제 승인 결과를 확정할 수 없는 상태다. 승인 요청의 식별자를 보관하고 확인 중 상태로 남겨 조회나 대사로 최종 결과를 확인한다. 같은 승인 요청을 바로 다시 보내거나 화면에 성공을 꾸며내면 안 된다. 조회 API의 캐시 응답과 금전 거래의 대체 응답에는 같은 성공 기준을 적용할 수 없다. 읽기 요청에는 캐시를 대체 응답으로 사용하기도 하지만 승인처럼 돈이 이동하는 작업에 같은 성공 의미를 적용할 수는 없다.</p></section>
+<section><h2>외부 장애 및 회복 테스트</h2>
+<ol><li>가짜 결제 서비스가 503을 돌려주도록 하고 순차 호출한다. 장애 기준이 충족되기 전·후에 가짜 서비스의 요청 카운터를 비교한다. 회로가 열린 뒤 애플리케이션의 거절은 늘되 실제 외부 API 호출 수는 늘지 않아야 한다.</li><li>가짜 서비스에서 호출 8개를 보류한다. 9번째가 빠르게 거절되고 일반 조회는 계속 응답하는지 확인한다. 정상 조회까지 느려지면 공용 스레드나 DB 연결을 점검한다.</li><li>대기 시간을 지난 뒤 탐색 호출만 정상으로 돌린다. <code>HALF_OPEN</code>에서 설정한 수만큼 시험 호출을 처리한 뒤 상태가 회복되는지 확인한다. 회복하더라도 이전에 결과가 불확실했던 주문이 자동으로 끝난 것은 아니다.</li></ol>
 <details><summary>회로가 열리고 API 성공률이 올랐다면?</summary><p>대체 응답을 성공으로 세었을 수 있다. 결제 실제 승인, 확인 중, 슬롯 거절, 회로 거절과 결제사 5xx를 구분해 본다.</p></details></section>
 <section><h2>공식 문서</h2><ul><li><a href="https://resilience4j.readme.io/docs/circuitbreaker">Resilience4j CircuitBreaker</a></li><li><a href="https://resilience4j.readme.io/docs/bulkhead">Resilience4j Bulkhead</a></li><li><a href="https://resilience4j.readme.io/docs/getting-started-3">Resilience4j Spring Boot 설정과 관측</a></li></ul></section>
 

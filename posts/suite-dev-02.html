@@ -1,18 +1,25 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="티켓 분석부터 PR까지 네 단계를 명령어 하나로 이어서 진행하게 했다."><title>INBOUND-AI-SUITE 개발기 02 · 티켓부터 PR까지 명령어 하나로 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/suite-dev-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="한 명령으로 티켓 분석, 관련 코드 조사, 구현, 빌드와 PR 작업을 단계별로 진행하게 했다."><title>INBOUND-AI-SUITE 개발기 02 · 티켓부터 PR까지 이어지는 네 단계 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/suite-dev-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="suite">
 <main class="dougle-story">
 <a class="series-home" href="/?category=suite#archive">INBOUND-AI-SUITE 개발기 · 전체 목록 →</a>
-<header><p class="meta">INBOUND-AI-SUITE 개발기 02 / 03</p><h1>티켓부터 PR까지 명령어 하나로</h1></header>
+<header><p class="meta">INBOUND-AI-SUITE 개발기 02 / 03</p><h1>티켓부터 PR까지 이어지는 네 단계</h1></header>
 <article>
-<p>저장소를 모은 다음에는 일하는 순서를 정리했다. 티켓을 읽고, 관련된 코드를 찾고, 구현하고, 빌드해서 PR을 올린다. 내용은 매번 달라도 순서는 거의 같아서 <code>/work</code> 뒤에 티켓 번호만 적으면 이 네 단계를 차례로 하게 만들었다.</p>
-<p>티켓을 잘못 이해한 채로 구현까지 가버리면 되돌리기가 더 힘들다. 그래서 AI가 처음부터 끝까지 혼자 가게 두지 않고 한 단계가 끝날 때마다 멈춰서 다음으로 갈지, 고칠지, 여기서 나갈지를 물어보게 했다. 커밋하고 PR을 올리거나 Jira 상태를 바꾸고 댓글을 다는 일도 다른 사람한테 바로 보이니까 내가 확인해야 한다. 티켓이나 코드를 읽고 분석 파일을 쓰는 건 틀려도 나만 보니까 묻지 않고 해도 된다.</p>
-<p>네 단계를 한 대화에서 다 하면 대화가 너무 길어져서 구현할 때쯤이면 앞에서 티켓을 읽던 내용이 잔뜩 쌓여 있다. 단계를 넘어갈 때 <code>/compact</code>로 앞 대화를 줄이고, 분석한 내용은 티켓별로 파일에 남겨뒀다. 파일이 있으니 중간에 나갔다가 다음 날 와도 구현부터 이어서 할 수 있다. 분석을 끝낸 Jira 티켓에는 라벨을 달아서 같은 티켓을 또 분석하지 않는다.</p>
-<p>단계마다 담당 에이전트를 따로 정하고 성격도 붙여줬다. 티켓을 읽는 쪽은 ‘요구사항의 모호함을 참지 못합니다’라고 적힌 꼼꼼한 BA다. PR을 맡은 릴리스 매니저는 ‘빌드부터 확인하죠’라고 말한다.</p>
-<p>일하면서 알게 된 용어나 업무 규칙을 모아두는 지식 폴더도 만들었다. <code>/work</code>를 쓰다 보면 자동으로 채워진다고 적어두긴 했는데 용어집에는 네 줄 정도 들어갔고 약어 표는 끝까지 빈칸이었다. 그렇게 이것저것 붙이다 보니 마크다운과 설정 파일이 26개, 3,532줄까지 늘었다.</p>
+<p>저장소를 모은 뒤에는 개발 업무의 순서를 정리했다. 티켓마다 내용은 다르지만 대체로 티켓을 읽고 관련 코드를 찾은 뒤 구현을 시작한다. 마지막에는 빌드해서 PR(Pull Request)을 올리고 코드 검토를 요청한다.</p>
+<p><code>/work</code> 뒤에 티켓 번호를 입력하면 네 단계를 차례대로 진행하도록 만들었다.</p>
+<ol>
+<li>티켓의 요구사항을 읽고 분석한다.</li>
+<li>관련 코드와 영향을 받는 저장소를 찾는다.</li>
+<li>분석한 내용을 바탕으로 코드를 구현한다.</li>
+<li>빌드하고 PR을 올릴 준비를 한다.</li>
+</ol>
+<p>티켓을 잘못 이해하고 구현을 시작하면 이미 수정한 코드를 되돌려야 한다. 한 단계가 끝날 때마다 다음으로 넘어갈지, 현재 내용을 수정할지, 작업을 그만둘지 물어보게 했다. 커밋과 PR 생성, Jira 상태 변경 및 댓글 작성도 다른 사람이 볼 수 있는 일이므로 내가 먼저 확인한다. 티켓과 코드를 읽고 분석 파일을 만드는 일은 별도 확인 없이 진행할 수 있도록 했다.</p>
+<p>네 단계를 모두 같은 대화에서 처리하니 구현 단계에서는 앞서 분석한 긴 대화 내용까지 쌓였다. 단계를 넘어갈 때 <code>/compact</code>로 앞 대화의 분량을 줄이고 분석 결과는 티켓별 파일로 저장했다. 파일이 있으니 중간에 작업을 멈췄다가 다음 날 구현부터 이어갈 수 있었다. 분석을 마친 Jira 티켓에는 라벨을 달아 같은 티켓을 다시 분석하지 않도록 했다.</p>
+<p>각 단계에는 담당 에이전트도 따로 정했다. 업무 분석 담당 BA에는 ‘요구사항의 모호함을 참지 못합니다’라는 성격을 붙였다. PR을 맡은 릴리스 매니저는 ‘빌드부터 확인하죠’라고 말한다.</p>
+<p>업무 용어와 규칙을 모을 지식 폴더도 만들었다. <code>/work</code>를 쓰다 보면 자동으로 채워지도록 적어 뒀는데 용어집은 네 줄 정도만 채워졌고 약어 표는 끝까지 비어 있었다. 기능을 하나씩 추가하면서 Markdown과 설정 파일은 26개, 총 3,532줄까지 늘었다.</p>
 </article>
-<nav class="dougle-nav" aria-label="INBOUND-AI-SUITE 개발기 연재 이동"><a rel="prev" href="/posts/suite-dev-01.html">← 01. 저장소 여러 개를 한 폴더에 모았다</a><a href="/?category=suite#archive">연재 목록</a><a rel="next" href="/posts/suite-dev-03.html">03. 3,532줄을 1,217줄로 줄였다 →</a></nav>
+<nav class="dougle-nav" aria-label="INBOUND-AI-SUITE 개발기 연재 이동"><a rel="prev" href="/posts/suite-dev-01.html">← 01. Claude Code로 여러 저장소를 함께 보기</a><a href="/?category=suite#archive">연재 목록</a><a rel="next" href="/posts/suite-dev-03.html">03. 3,532줄을 1,217줄로 줄인 이유 →</a></nav>
 </main>
 </body>
 </html>

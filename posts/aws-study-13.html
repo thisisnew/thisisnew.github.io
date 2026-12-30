@@ -1,29 +1,23 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="행사 날 결제가 느렸습니다. 다음 행사에는 서버를 4대에서 8대로 늘리자는 제안이 나왔습니다. AWS의 설계 검토 기준 여섯 가지를 이 결정에 써 봅시다."><title>AWS 13 · 서버를 두 배로 늘리면 좋은 설계일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 13 / 22 · 기초부터 읽기</p><h1>서버를 두 배로 늘리면 좋은 설계일까?</h1><p class="lead">행사 날 결제가 느렸습니다. 다음 행사에는 서버를 4대에서 8대로 늘리자는 제안이 나왔습니다. AWS의 설계 검토 기준 여섯 가지를 이 결정에 써 봅시다.</p></header><article><section class="walk beginner"><pre><code>평소  서버 4대
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버를 늘리는 결정을 성능, 신뢰성, 보안, 운영, 비용, 지속 가능성 관점으로 검토합니다."><title>AWS 13 · AWS Well-Architected: 여섯 가지 아키텍처 검토 기준 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 13 / 22 · 기초부터 읽기</p><h1>AWS Well-Architected: 여섯 가지 아키텍처 검토 기준</h1><p class="lead">서버를 늘리는 결정을 성능, 신뢰성, 보안, 운영, 비용, 지속 가능성 관점으로 검토합니다.</p></header><article><section class="walk beginner"><pre><code>평소  서버 4대
 행사  주문량 2배
-제안  서버 8대를 한 달 내내 유지</code></pre><h3><span class="seq">1</span> 실제로 빨라지고 장애도 견딜까요?</h3><p>성능을 보려면 같은 주문량으로 4대와 8대를 비교합니다. DB 연결을 기다리는 게 문제라면 서버만 늘려도 비슷할 수 있습니다.</p>
-<p>신뢰성을 보려면 행사 중 일부 서버가 꺼졌을 때 나머지가 주문을 받는지도 봅니다.</p>
-<h3><span class="seq">2</span> 운영 중에 누가 어떻게 다룰까요?</h3><p>운영 측면에서는 새 서버가 잘못됐을 때 이전 버전으로 되돌리는 과정을 시험합니다. 보안 측면에서는 추가된 서버도 필요한 주문 정보에만 접근하는지 봅니다.</p>
-<p>서버가 늘 때마다 사람이 권한을 따로 넣는다면 누락이 생기기 쉽습니다.</p>
-<h3><span class="seq">3</span> 평소에 얼마만큼 남을까요?</h3><p>비용은 행사 시간에만 4대를 추가한 경우와 한 달 내내 둔 경우를 비교합니다. 지속 가능성 관점에서는 같은 수의 주문을 처리하는 데 얼마나 많은 컴퓨팅 자원이 놀고 있는지도 봅니다.</p>
-<p>이 여섯 관점이 Well-Architected 검토의 출발점입니다.</p><section class="try-it"><h3>서버를 늘려도 응답 시간이 그대로라면 다음에 무엇을 볼까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>한 요청이 어디서 기다리는지 본다</summary><p><strong>맞습니다.</strong> DB나 외부 결제가 대부분을 차지하는지 확인해야 다음 실험을 고를 수 있습니다.</p></details><details name="choice" class="choice"><summary>주문량에 맞춰 무조건 더 늘린다</summary><p><strong>다시 생각해 보세요.</strong> 추가 서버가 실제로 대기 시간을 줄이는지 아직 확인되지 않았습니다.</p></details></section><a class="continue" href="/posts/aws-study-14.html">다음 글 · 개발팀이 운영 로그만 잠깐 읽게 하려면? →</a></section><details class="extension"><summary>더 공부하기 · Well-Architected 여섯 원칙: 좋은 설계를 질문으로 검증하기</summary><p class="subtitle"><strong>검수 API가 두 배 빨라졌는데 설계 리뷰에서 왜 보류됐을까?</strong></p>
+제안  서버 8대를 한 달 내내 유지</code></pre><h3><span class="seq">1</span> 성능과 장애 대응</h3><p>행사 날 결제가 느려 서버 4대를 8대로 증설하자는 가상의 제안이라고 합시다. 같은 주문량으로 증설 전후 응답 시간과 처리량을 비교합니다. DB 연결이 병목이라면 앱 서버만 늘려도 개선되지 않을 수 있습니다.</p><p>일부 서버가 멈췄을 때 남은 서버가 주문을 처리할 수 있는지도 별도로 시험합니다.</p><h3><span class="seq">2</span> 운영과 접근 권한</h3><p>추가 서버의 새 코드에 문제가 생겼을 때 이전 버전으로 되돌리는 절차를 확인합니다. 늘어난 서버에도 필요한 주문 데이터에만 접근하도록 권한이 설정됐는지 봅니다.</p><p>서버를 추가할 때마다 사람이 권한을 따로 수정해야 하면 누락되거나 잘못 설정될 가능성이 있습니다.</p><h3><span class="seq">3</span> 비용과 자원 사용량</h3><p>행사 때만 서버 4대를 추가하는 경우와 한 달 내내 켜 두는 경우를 비교하면 비용 차이를 확인할 수 있습니다.</p><p>지속 가능성 관점에서는 같은 수의 주문을 처리할 때 놀고 있는 자원을 줄일 수 있는지도 봅니다. 이 여섯 가지가 Well-Architected 검토 기준입니다.</p><section class="try-it"><h3>서버를 늘려도 응답 시간이 그대로라면 다음에 무엇을 볼까요?</h3><details name="choice" class="choice"><summary>한 요청이 어디서 기다리는지 본다</summary><p><strong>맞습니다.</strong> DB나 외부 결제가 대부분을 차지하는지 확인해야 다음 실험을 고를 수 있습니다.</p></details><details name="choice" class="choice"><summary>주문량에 맞춰 무조건 더 늘린다</summary><p><strong>다시 생각해 보세요.</strong> 추가 서버가 실제로 대기 시간을 줄이는지 아직 확인되지 않았습니다.</p></details></section><a class="continue" href="/posts/aws-study-14.html">다음 글 · AWS 보안 설계: IAM 역할과 최소 권한 (SEC 1~3) →</a></section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>검수 API가 두 배 빨라졌는데 설계 리뷰에서 왜 보류됐을까?</strong></p>
 <p>응답을 먼저 보내도록 코드를 옮겼다면 그때까지 무엇을 저장했는지 봐야 합니다. 사용자가 완료로 믿은 작업이 재시작 후 사라진다면 응답 시간만으로 개선을 판단하기 어렵습니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">회의에서 바로 시험할 질문</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">800ms를 400ms로 줄인 변경</a></li>
-<li><a href="#section-2">여섯 원칙을 증거와 연결하기</a></li>
-<li><a href="#section-3">운영 우수성: 조직·준비·운영·개선</a></li>
-<li><a href="#section-4">보안과 신뢰성: 서로 도와주기도 충돌하기도 한다</a></li>
-<li><a href="#section-5">성능 효율과 비용: 측정 없이는 둘 다 어렵다</a></li>
-<li><a href="#section-6">지속 가능성: 전력량을 추측해 단정하지 않기</a></li>
-<li><a href="#section-7">검토는 감사 점수보다 개선 대화</a></li>
-<li><a href="#section-8">통합 사고 실험: 입고 사진 분석 서비스</a></li>
-<li><a href="#worked-example">회의에서 바로 시험할 질문</a></li>
+<aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">검토 회의에서 확인할 내용</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">요청 지연 개선 전후 비교</a></li>
+<li><a href="#section-2">Well-Architected 여섯 원칙</a></li>
+<li><a href="#section-3">운영 우수성</a></li>
+<li><a href="#section-4">보안과 신뢰성</a></li>
+<li><a href="#section-5">성능 효율과 비용 최적화</a></li>
+<li><a href="#section-6">지속 가능성</a></li>
+<li><a href="#section-7">아키텍처 검토 결과 정리</a></li>
+<li><a href="#section-8">예시: 입고 사진 분석 서비스</a></li>
+<li><a href="#worked-example">검토 회의에서 확인할 내용</a></li>
 <li><a href="#section-9">면접 질문과 답변</a></li>
-<li><a href="#section-10">여섯 원칙을 하나의 설계 회의에 적용하기</a></li>
-<li><a href="#section-11">좋은 설계에 정답 하나가 없는 이유</a></li>
-<li><a href="#section-12">리뷰 결과를 실행 가능한 작업으로 만들기</a></li>
-<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">800ms를 400ms로 줄인 변경</h2>
-<p>기존 API는 DB에 검수 결과를 저장하고 문자까지 보낸 뒤 응답했습니다. 새 버전은 문자를 나중에 보내기로 했습니다. 담당자가 기다리는 시간은 짧아졌는데, 발송할 목록은 서버 메모리에만 있습니다.</p>
-<p>응답 직후 배포로 서버가 교체되면 어떤 문자를 보내야 했는지 알 수 없습니다. 이때 리뷰 대상에는 API와 DB, 발송 작업자, 누락 여부를 확인하는 운영 절차까지 들어갑니다. AWS 문서에서는 이렇게 업무를 함께 수행하는 구성 요소를 워크로드라고 부릅니다.</p>
-<h2 id="section-2">여섯 원칙을 증거와 연결하기</h2>
+<li><a href="#section-10">여섯 원칙에 따른 설계 검토</a></li>
+<li><a href="#section-11">요구사항별 설계 선택</a></li>
+<li><a href="#section-12">검토 결과와 개선 작업</a></li>
+<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">요청 지연 개선 전후 비교</h2>
+<p>원래 API는 DB에 검수 결과를 저장한 뒤 문자까지 보내고 응답합니다. 새 버전이 문자 발송을 나중으로 미루자 800ms에서 400ms로 응답 시간이 줄었다고 가정합니다. 다만 문자 발송 대상 정보는 서버 메모리에만 남아 있습니다.</p><p>응답 직후 서버가 교체되면 어떤 문자를 보내야 했는지 알 수 없을 수도 있습니다. 검토할 범위에는 API, DB, 문자 작업자와 발송 누락을 확인하는 운영 절차까지 포함합니다. AWS 문서에서는 함께 사업 기능을 수행하는 이런 구성 요소를 워크로드라고 부릅니다.</p><h2 id="section-2">Well-Architected 여섯 원칙</h2>
 <table>
 <thead>
 <tr>
@@ -63,34 +57,33 @@
 <td>사용량·데이터 이동·유휴 제거 지표</td>
 </tr>
 </tbody></table>
-<p>“Multi-AZ를 사용한다”는 설정 사실은 신뢰성 증거의 일부입니다. 실제로 한 AZ가 없어도 주문을 처리했는지, 복구가 얼마나 걸렸는지는 별도의 증거입니다. 검토 표에 체크한 것과 검증된 것은 다릅니다.</p>
-<h2 id="section-3">운영 우수성: 조직·준비·운영·개선</h2>
+<p>Multi-AZ를 선택했다는 설정은 신뢰성에 영향을 주는 구성 중 하나입니다. 그러나 실제로 한 AZ가 중단된 상황에서 나머지 자원으로 주문을 계속 처리할 수 있었는지, 업무 복구에 얼마나 걸리는지는 따로 확인해야 합니다.</p><p>검토 표에 해당 구성이 있다고 표시한 것만으로 장애 복구 시험까지 성공했다는 결론은 내릴 수 없습니다.</p><h2 id="section-3">운영 우수성</h2>
 <p>조직 단계에서는 비즈니스 우선순위와 소유자를 정합니다. 준비 단계에서는 관찰성·배포·운영 준비도를 확인합니다. 운영 단계에서는 정상 상태를 지표로 정의하고 사건에 대응합니다.</p>
 <p>개선 단계에서는 실패와 성공을 다음 작업에 반영합니다. 작은 변경·자동화·자주 검증하는 배포는 문제의 영향과 되돌림 비용을 줄입니다.</p>
 <p>런북은 알려진 작업을 하는 절차, 플레이북은 아직 원인을 모르는 문제를 조사하는 절차에 가깝습니다. “서비스가 느리면 재시작”만 적은 문서는 조사도 복구도 불충분합니다.</p>
 <p>조건·영향·확인 항목·조치·성공 기준·중단 조건을 적고 실제로 수행할 수 있어야 합니다. 운영 책임을 특정 퇴사자나 베테랑의 기억에만 두지 않는 것도 아키텍처 품질입니다.</p>
-<h2 id="section-4">보안과 신뢰성: 서로 도와주기도 충돌하기도 한다</h2>
+<h2 id="section-4">보안과 신뢰성</h2>
 <p>보안은 강한 신원 기반·추적 가능성·다층 방어·자동화·데이터 보호·사고 준비를 포함합니다. 신뢰성은 할당량·네트워크·분산 상호작용·변경·백업·장애 격리·DR을 포함합니다. 백업을 별도 계정에 보관하면 침해와 실수의 영향 범위를 줄이면서 복구 능력을 높일 수 있습니다.</p>
 <p>그러나 모든 보안 제한이 복구에 자동으로 유리한 것은 아닙니다. 긴급 상황에 필요한 role이나 키 권한을 전혀 준비하지 않으면 복구가 지연됩니다. 반대로 긴급 계정을 상시 무제한으로 열어 두면 침해 위험이 커집니다.</p>
 <p>사전 정의된 break-glass 절차와 승인·감사·사후 회수·정기 테스트로 두 요구를 맞춥니다.</p>
-<h2 id="section-5">성능 효율과 비용: 측정 없이는 둘 다 어렵다</h2>
+<h2 id="section-5">성능 효율과 비용 최적화</h2>
 <p>적절한 컴퓨팅·저장소·DB·네트워크 선택을 실제 부하로 검증합니다. 처리량이 높아져도 p99가 나빠지면 사용자 경험은 악화될 수 있습니다. 서버를 늘리는 것보다 N+1 조회 제거가 더 좋은 결과를 만들 수 있고 너무 공격적인 자원 축소는 장애 여유를 없앨 수 있습니다.</p>
-<p>비용 원칙은 클라우드 재무 관리, 지출 인식, 자원 선택, 수요와 공급, 지속 개선으로 나뉩니다. 구매 할인만의 문제가 아닙니다. 원가를 업무 성과와 연결하고 소유자가 없는 자원을 정리해야 합니다. 큰 약정을 사기 전에 구조와 수요를 최적화하는 순서가 중요한 이유입니다.</p>
-<h2 id="section-6">지속 가능성: 전력량을 추측해 단정하지 않기</h2>
+<p>비용 원칙은 클라우드 재무 관리, 지출 인식, 자원 선택, 수요와 공급, 지속 개선으로 나뉩니다. 구매 할인만의 문제가 아닙니다. 원가를 업무 성과와 연결하고 소유자가 없는 자원을 정리해야 합니다.</p>
+<p>큰 약정을 사기 전에 구조와 수요를 최적화하는 순서가 중요한 이유입니다.</p><h2 id="section-6">지속 가능성</h2>
 <p>지속 가능성은 같은 업무 결과를 위해 필요한 자원과 낭비를 줄이는 관점입니다. 리전 선택, 수요에 맞춘 용량, 효율적인 소프트웨어, 데이터 수명주기, 적절한 하드웨어·관리형 서비스, 개발 프로세스를 함께 봅니다.</p>
 <p>유휴 개발 환경과 무의미한 로그를 줄이는 일은 비용과 자원 사용을 동시에 개선할 수 있습니다.</p>
 <p>하지만 “비용이 30% 줄었으니 탄소도 정확히 30% 감소했다”는 결론은 근거가 부족합니다. 가격과 에너지·배출은 동일한 측정치가 아닙니다. 거래당 CPU 시간·저장량·전송량 등 관찰 가능한 지표를 먼저 사용하고 환경 영향 추정에는 가정과 한계를 표시합니다.</p>
 <p>데이터 보존을 줄일 때도 규정·복구 요구를 먼저 만족해야 합니다. 필요한 원본을 삭제해 다시 만드는 작업이 더 비싸고 위험할 수 있습니다.</p>
-<h2 id="section-7">검토는 감사 점수보다 개선 대화</h2>
+<h2 id="section-7">아키텍처 검토 결과 정리</h2>
 <p>원문은 잘잘못을 따지는 형식보다 구체적인 위험과 개선을 찾는 대화를 강조합니다. 설계 초기에 되돌리기 어려운 선택을 먼저 검토합니다. 예를 들어 전 조직의 겹치는 IP 대역이나 고객 데이터의 지역 이동은 나중에 바꾸기 어렵습니다.</p>
 <p>인스턴스 크기처럼 상대적으로 쉽게 되돌릴 수 있는 선택은 작은 실험으로 빠르게 배울 수 있습니다.</p>
 <p>검토 결과에는 위험, 근거, 영향, 개선안, 담당자, 기한을 남깁니다. “보안 개선” 같은 모호한 작업 대신 “운영 role의 미사용 S3 삭제 권한을 검토하고 테스트 후 제거”처럼 실행 가능하게 만듭니다. 시스템이 변하면 검토도 갱신해야 하며 일회성 인증서처럼 취급하지 않습니다.</p>
-<h2 id="section-8">통합 사고 실험: 입고 사진 분석 서비스</h2>
+<h2 id="section-8">예시: 입고 사진 분석 서비스</h2>
 <p>사진을 S3에 두고 SQS로 분석을 전달하는 구성에서 여섯 질문을 던져 보세요. 운영 측면에서는 큐의 대기 시간과 실패한 작업을 볼 수 있는지 확인합니다.</p>
 <p>보안 측면에서는 앱이 자기 prefix에만 쓰고, 분석기가 필요한 객체만 읽는지 봅니다. 신뢰성을 확인하려면 DB 커밋 후 메시지를 삭제하기 전에 장애가 나도 멱등하게 처리되는지 살펴봅니다.</p>
 <p>성능 측면에서는 큰 사진이 소비자의 메모리를 과도하게 쓰는지 확인합니다. 비용을 검토할 때는 썸네일 재생성과 수명주기를 고려합니다. 지속 가능성 측면에서는 같은 사진을 불필요하게 여러 번 분석하거나 전송하지 않는지 봅니다</p>
 <p>하나의 아키텍처에서도 답은 여섯 방향으로 다릅니다. 캐시는 성능·비용·자원 사용을 개선할 수 있지만 오래된 값과 무효화 복잡성을 늘립니다. 트레이드오프는 결함을 숨기는 말이 아니라, 무엇을 얻고 어떤 위험을 받아들이는지 명시하는 작업입니다.</p>
-<h2 id="worked-example">회의에서 바로 시험할 질문</h2>
+<h2 id="worked-example">검토 회의에서 확인할 내용</h2>
 <p>검수 기록을 커밋한 직후 작업자를 중단해 봅니다. 다시 시작했을 때 누락된 발송을 찾을 수 있는지, 발송사가 이미 접수한 문자를 또 보내지는 않는지 확인합니다. 이 결과로 성능과 신뢰성을 함께 판단할 수 있습니다.</p>
 <table><thead><tr><th scope="col">리뷰 질문</th><th scope="col">직접 확인할 자료</th></tr></thead><tbody><tr><td>얼마나 빨라졌나</td><td>같은 요청과 부하에서 측정한 지연 분포</td></tr>
 <tr><td>누락 없이 다시 보낼 수 있나</td><td>작업자 재시작 전후 접수 ID와 발송 결과</td></tr>
@@ -102,7 +95,7 @@
 <details class="question"><summary>운영 우수성과 신뢰성은 같은 것 아닌가요?</summary><div class="answer"><p>운영 우수성은 운영·변경·학습 과정의 품질에, 신뢰성은 장애와 변화 속에서 기능을 유지하고 복구하는 능력에 초점이 있습니다. 좋은 운영이 신뢰성을 높이지만 두 영역의 증거와 질문은 다릅니다. 배포 절차가 있어도 복구 테스트가 없을 수 있습니다.</p></div></details>
 <details class="question"><summary>검토에서 위험이 많이 나오면 설계가 나쁜 건가요?</summary><div class="answer"><p>위험을 드러내는 것이 검토 목적입니다. 알려진 위험에 우선순위와 개선 계획을 붙이는 편이 숨긴 위험보다 관리하기 좋습니다. 숫자 자체보다 고객 영향이 큰 위험을 실제로 줄였는지 평가해야 합니다.</p></div></details>
 
-<h2 id="section-10">여섯 원칙을 하나의 설계 회의에 적용하기</h2>
+<h2 id="section-10">여섯 원칙에 따른 설계 검토</h2>
 <h3>사진 분석 기능 하나로 여섯 원칙을 검토하면</h3>
 <p>분석이 멈추면 누가 알람을 받고 어떤 조치를 할까요? 운영 우수성에 해당하는 질문입니다. 누가 원본을 볼 수 있는지는 보안, 작업자가 중단돼도 이어서 처리할 수 있는지는 신뢰성 문제입니다.</p>
 <p>같은 처리 기한에서 필요한 CPU와 메모리를 재면 성능 효율을, 사진 한 장당 지출을 비교하면 비용을 평가할 수 있습니다. 이미 분석한 사진을 매번 다시 처리하는 낭비를 줄이는 일은 지속 가능성과도 연결됩니다.</p>
@@ -114,8 +107,8 @@
 <h3>정량 목표를 먼저 합의하기</h3>
 <p>가상 요구로 접수 API는 p95 300ms 이내, 분석 결과는 5분 이내, 장애 시 최대 30분 내 복구, 손실 허용 범위는 업무별 별도 정의라고 적을 수 있습니다.</p>
 <p>이 수치는 예시이며 권장 기본값이 아닙니다. “빠르게”, “안전하게”, “저렴하게”라는 말만으로는 상충하는 선택을 평가하기 어렵습니다.</p>
-<p>RTO와 RPO는 담당 엔지니어가 임의로 정하는 인프라 숫자가 아닙니다. 업무 중단과 데이터 손실의 영향을 사업 담당자와 합의해야 합니다. 모든 데이터를 같은 중요도로 다루면 지나치게 비싸지거나 핵심 데이터를 충분히 보호하지 못할 수 있습니다. 원본 사진·재생성 가능한 썸네일·검수 완료 기록은 복구 우선순위가 다릅니다.</p>
-<h3>위험을 개선 작업으로 바꾸기</h3>
+<p>RTO와 RPO는 담당 엔지니어가 임의로 정하는 인프라 숫자가 아닙니다. 업무 중단과 데이터 손실의 영향을 사업 담당자와 합의해야 합니다. 모든 데이터를 같은 중요도로 다루면 지나치게 비싸지거나 핵심 데이터를 충분히 보호하지 못할 수 있습니다.</p>
+<p>원본 사진·재생성 가능한 썸네일·검수 완료 기록은 복구 우선순위가 다릅니다.</p><h3>위험을 개선 작업으로 바꾸기</h3>
 <table>
 <thead>
 <tr>
@@ -155,13 +148,13 @@
 <p>서버를 줄였다고 곧바로 특정 탄소 배출량을 줄였다고 계산할 수는 없습니다. 전력·장비·서비스 배분·리전 등 필요한 정보와 추정 범위를 확인해야 합니다. 이 연재에서는 측정 근거 없는 탄소 수치를 제시하지 않습니다.</p>
 <p>대신 중복 처리 제거, 불필요한 데이터 이동·보존 감소, 수요에 맞춘 용량 같은 직접 통제 가능한 작업을 검토합니다.</p>
 <p>더 오래 실행되는 작은 서버가 더 짧게 끝나는 큰 서버보다 항상 효율적인 것도 아닙니다. 전체 작업량·자원 사용 시간·품질을 비교해야 합니다. 비용 감소와 자원 효율 개선이 같은 방향일 수 있지만 항상 완전히 같은 지표는 아닙니다.</p>
-<h2 id="section-11">좋은 설계에 정답 하나가 없는 이유</h2>
+<h2 id="section-11">요구사항별 설계 선택</h2>
 <details class="question"><summary>Well-Architected 검토를 통과하면 장애가 안 나나요?</summary><div class="answer"><p>위험을 식별하고 개선하는 체계이지 장애가 없다는 보증이 아닙니다. 실제 트래픽·배포·조직·의존성이 바뀌면 과거 검토의 가정도 달라집니다. 반복 검토와 실험, 사고 후 학습이 필요합니다.</p><p><strong>증거:</strong> “다중 AZ 사용”이라는 답보다 한 AZ 손실 시 남는 용량과 실제 복구 시험 결과가 더 구체적입니다. 구성 여부와 요구 충족 여부를 나눕니다.</p></div></details>
 <details class="question"><summary>비용과 신뢰성이 충돌하면 무엇을 우선하나요?</summary><div class="answer"><p>먼저 반드시 지켜야 할 업무 목표를 정하고 그 범위 안에서 비용을 줄입니다. 중요한 거래 기록의 복구 목표를 깨면서 비용을 낮추는 것은 같은 서비스를 더 효율적으로 운영한 것이 아닙니다.</p><p><strong>대안:</strong> 모든 기능에 최고 가용성을 적용하는 대신 중요 기능과 지연 가능한 기능을 분리합니다. 핵심은 남기고 비핵심 작업을 늦추는 방식으로 같은 예산 안에서 요구를 맞출 수 있습니다.</p></div></details>
 <details class="question"><summary>관리형 서비스를 쓰는 것이 항상 운영 우수성에 유리한가요?</summary><div class="answer"><p>반복적인 인프라 운영을 줄이는 장점이 있지만 팀의 관측·장애 대응·비용 관리와 기능 제약 이해가 필요합니다. 관리형 경계 밖의 앱과 데이터 문제는 그대로 남습니다.</p><p><strong>판단:</strong> 직접 운영할 이유가 무엇인지와 맡겼을 때 잃는 제어·얻는 효율을 구체적으로 비교합니다. 익숙하다는 이유만으로 직접 운영하거나 유행한다는 이유만으로 이전하지 않습니다.</p></div></details>
 <details class="question"><summary>아키텍처 리뷰에서 가장 먼저 가져갈 자료는 무엇인가요?</summary><div class="answer"><p>업무 목표, 데이터 흐름과 소유자, 핵심 의존성, 정상·피크 트래픽, 장애·복구 목표, 현재 지표가 필요합니다. 서비스 아이콘만 있는 그림은 왜 그런 선택을 했는지 보여주지 못합니다.</p><p><strong>실무 팁:</strong> 중요한 선택마다 가정·대안·선택 이유·재검토 조건을 남깁니다. 나중에 트래픽이 바뀌었을 때 과거 결정을 비난하기보다 어떤 가정이 달라졌는지 확인할 수 있습니다.</p></div></details>
 
-<h2 id="section-12">리뷰 결과를 실행 가능한 작업으로 만들기</h2>
+<h2 id="section-12">검토 결과와 개선 작업</h2>
 <p>설계 리뷰에서 “보안 강화, 가용성 개선, 비용 최적화가 필요하다”는 결론이 나왔습니다. 이대로는 다음 회의에서도 같은 이야기를 반복할 가능성이 큽니다. 입고 서비스의 실제 작업 세 개로 바꾸어 보세요.</p>
 <details class="question"><summary>풀이와 조건이 바뀌었을 때의 답</summary><div class="answer"><p><strong>보안:</strong> 운영 사진 접근 role의 자원 범위를 확인하고 다른 업무 prefix 읽기가 거부되는 테스트를 추가합니다. 담당자·검토 기한·정상 및 거부 테스트 결과를 완료 증거로 둡니다.</p><p><strong>신뢰성:</strong> 지정한 백업에서 격리 환경으로 복원하고 핵심 주문·사진 참조를 검증하며 실제 복구 시간을 기록합니다. 백업 존재가 아니라 업무 복원 성공을 완료 기준으로 정합니다.</p><p><strong>비용:</strong> 성공한 고유 사진 처리 건수를 분모로 단위 비용을 계산하고 상위 사용량 항목 하나의 개선 실험합니다. 지연·오류 목표를 유지하는지 함께 봅니다.</p><p><strong>우선순위:</strong> 세 작업을 무조건 동시에 진행하지 않고 피해·발생 가능성·의존성·비용으로 순서를 합의합니다. 추상적인 원칙을 측정 가능한 작업으로 바꾸는 것이 리뷰의 실질적인 결과입니다.</p></div></details>
 
@@ -172,4 +165,4 @@
 <li><a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/definitions.html">프레임워크 정의와 구조</a></li>
 <li><a href="https://docs.aws.amazon.com/wellarchitected/latest/sustainability-pillar/cloud-sustainability.html">지속 가능성 원칙</a></li>
 </ul>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-12.html">← 12 · 오늘 많이 본 상품과 지난달 많이 본 상품은 어떻게 집계할까?</a><a href="/posts/aws-study-14.html">14 · 개발팀이 운영 로그만 잠깐 읽게 하려면? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-12.html">← 12 · AWS 데이터 분석: 스트림 처리와 SQL 집계</a><a href="/posts/aws-study-14.html">14 · AWS 보안 설계: IAM 역할과 최소 권한 (SEC 1~3) →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

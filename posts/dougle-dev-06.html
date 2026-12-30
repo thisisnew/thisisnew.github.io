@@ -1,18 +1,20 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Claude 한도에 걸리면 막힌 단계부터 Codex가 이어받게 했다."><title>DOUGLE 개발기 06 · Claude 한도 걸리면 처음부터 다시 해야 되나 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="자료 검색과 답변 작성을 따로 이어받고 Slack 발송이 불확실할 때 자동 재시도를 막았다."><title>DOUGLE 개발기 06 · Claude가 멈추면 Codex로 이어서 실행하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="project">
 <main class="dougle-story">
 <a class="series-home" href="/?category=project#archive">DOUGLE 개발기 · 전체 목록 →</a>
-<header><p class="meta">DOUGLE 개발기 06 / 06</p><h1>Claude 한도 걸리면 처음부터 다시 해야 되나</h1></header>
+<header><p class="meta">DOUGLE 개발기 06 / 06</p><h1>Claude가 멈추면 Codex로 이어서 실행하기</h1></header>
 <article>
-<p>더글은 자료를 먼저 찾고 그다음에 답을 쓴다. 그런데 자료를 다 찾아놓고 답을 쓰려는 순간 Claude 사용 한도에 걸리면 허무하다. 한도가 풀릴 때까지 기다리거나 Codex로 바꿔서 처음부터 다시 물어봐야 한다.</p>
-<p>자료를 찾다가 막혔으면 Codex가 자료부터 찾아야 하지만, 자료는 다 찾았고 답을 정리하다 막힌 거라면 찾아둔 걸 넘겨주면 처음부터 다시 할 필요가 없다. 한도에 걸리면 막힌 단계부터 Codex가 이어받게 <a href="https://github.com/thisisnew/dougle/pull/80">PR #80</a>에서 바꿨다. 지금은 내 PC에서 띄운 브라우저 화면으로 질문할 때 동작한다. Claude가 하던 대화를 통째로 옮기는 건 아니고 단계마다 나온 결과만 넘긴다.</p>
-<p>Slack으로 답을 보내다가 응답이 끊기면, 메시지가 안 간 건지 갔는데 응답만 못 받은 건지 알 수가 없다. 여기서 Codex가 이어받아 또 보내면 같은 답이 두 번 올라갈 수 있다. 그래서 보내기 시작한 다음에는 자동으로 다시 시도하지 않는다.</p>
-<p>이렇게 바꾸고 나니 답을 누가 썼는지도 헷갈린다. 화면에는 마지막에 처리한 에이전트가 나오는데, Codex라고 떠도 자료는 Claude가 찾았을 수 있다. <a href="https://github.com/thisisnew/dougle/pull/81">왼쪽 아래에 에이전트와 모델을 보여주는 표시</a>도 넣었지만 이건 지금 설정이 뭔지 보고 바꾸는 곳이다. 예전 답을 어느 모델이 썼는지는 여기서 알 수 없다.</p>
-<p>12월 21일에 올린 <a href="https://github.com/thisisnew/dougle/pull/82">0.8.104</a>에서도 내 PC가 꺼지면 더글도 같이 꺼진다. <a href="https://github.com/thisisnew/dougle/blob/main/docs/server/README.md">서버로 옮기는 방법</a>은 설계만 해뒀고 아직 시작은 안 했다.</p>
+<p>더글은 먼저 답에 필요한 자료를 찾고 그다음에 답변을 작성한다. 자료를 다 찾은 다음 Claude 사용 한도에 걸리면 이미 해놓은 일도 다시 해야 할 때가 있었다. 한도가 풀릴 때까지 기다리거나 Codex로 처음부터 질문하는 건 번거롭다.</p>
+<p><a href="https://github.com/thisisnew/dougle/pull/80">PR #80</a>에서 Claude가 멈춘 단계부터 Codex가 이어받게 했다. 당시 내 PC에서 띄운 브라우저 화면으로 질문할 때 사용하는 방식이었다.</p>
+<p>자료를 찾던 중에 멈추면 Codex가 자료부터 찾는다. 검색을 끝내고 답을 작성하던 중에 멈췄다면 이미 찾은 자료와 조사 결과를 받아 답을 작성한다. Claude에서 진행하던 대화 전체를 Codex로 옮기는 게 아니라 필요한 단계의 결과만 넘긴다.</p>
+<h2>Slack 발송 중에는 모델을 바꾸지 않는다</h2>
+<p>Slack으로 답변을 보내다가 응답이 끊기면 실제로 메시지가 발송되지 않았는지, 발송은 됐는데 응답만 받지 못했는지 알 수 없다. 이때 Codex가 이어받아 같은 메시지를 다시 보내면 스레드에 답변이 두 번 올라갈 수 있다. 그래서 발송을 시작한 뒤에는 자동으로 재시도하지 않는다.</p>
+<p>모델을 바꿔서 작업하면서 마지막에 누가 답을 작성했는지도 헷갈렸다. 화면에 Codex라고 표시되더라도 자료는 Claude가 찾아왔을 수 있다. <a href="https://github.com/thisisnew/dougle/pull/81">왼쪽 아래의 에이전트와 모델 표시</a>로 현재 설정을 보고 변경할 수는 있지만, 예전 답변을 어느 모델이 썼는지 확인하는 기록은 아니다.</p>
+<p>12월 21일에 올린 <a href="https://github.com/thisisnew/dougle/pull/82">0.8.104</a>에서도 내 PC를 끄면 더글을 사용할 수 없었다. <a href="https://github.com/thisisnew/dougle/blob/main/docs/server/README.md">서버로 옮기는 방법</a>은 그 시점에 설계만 해둔 상태였다.</p>
 </article>
-<nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-05.html">← 05. 명령어 안 치고 브라우저에서도 쓸 수 없나</a><a href="/?category=project#archive">연재 목록</a></nav>
+<nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-05.html">← 05. 브라우저와 Slack에서 더글 쓰기</a><a href="/?category=project#archive">연재 목록</a></nav>
 </main>
 </body>
 </html>

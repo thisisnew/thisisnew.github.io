@@ -1,19 +1,22 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Swift를 몰라서 코드 대신 명세와 모델, 테스트를 봤다."><title>DOUGLAS 개발기 05 · Swift도 모르면서 뭘 보고 만들었냐면 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="대화방의 상태를 명세로 정의하고 코드가 달라져도 작업 절차를 검사하도록 테스트를 추가했다."><title>DOUGLAS 개발기 05 · Swift를 몰라 명세와 테스트부터 봤다 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="douglas">
 <main class="dougle-story">
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
-<header><p class="meta">DOUGLAS 개발기 05 / 06</p><h1>Swift도 모르면서 뭘 보고 만들었냐면</h1></header>
+<header><p class="meta">DOUGLAS 개발기 05 / 06</p><h1>Swift를 몰라 명세와 테스트부터 봤다</h1></header>
 <article>
-<p>앞에서 말했듯이 나는 Swift를 모른다. AI가 짠 코드를 열어봐도 한 줄씩 맞는지 볼 수가 없으니 코드 대신 내가 정한 모델이 코드에 그대로 들어가 있는지, 그리고 정한 흐름대로 움직이는지를 테스트로 확인했다.</p>
-<p>처음에는 원하는 걸 말로 적었다. ‘케이스 4, 구현하는데 에이전트가 한 명’ 같은 식으로 상황을 아홉 개 적고, 마지막 단계 직전에는 ‘이제 마지막인데 여기까지 괜찮아?’라고 꼭 물어보게 했다. 못 미더워서 끝에 ‘반드시.’를 한 번 더 붙였다.</p>
-<p>그런데 이렇게 적으면 안 적은 상황에서 어떻게 할지는 AI 마음이다. 케이스를 더 늘려도 빠지는 건 계속 나올 거라, 방이 가질 수 있는 상태를 정하고 각 상태에서 어디로 넘어갈 수 있는지를 적는 쪽으로 바꿨다. AI랑 같이 다듬었더니 <a href="https://github.com/thisisnew/douglas-ai/commit/36a4bd8">20장짜리 명세서</a>가 됐다. 뭘 만들지 모델로 먼저 정해주니까 AI가 멋대로 채우는 부분이 확 줄었다. DOUGLAS를 만들면서 해본 것 중에 이게 제일 효과가 좋았다.</p>
-<p>모델을 정해놔도 코드는 계속 커졌다. 기능을 붙여달라고 하면 AI는 있던 파일에 이어서 쓴다. 방을 관리하는 파일 하나가 그렇게 7,052줄이 됐고, <a href="https://github.com/thisisnew/douglas-ai/commit/bcf3154">셋으로 나눈 뒤에도</a> 제일 큰 건 4,011줄이었다. 방 하나가 가진 값 30개는 쭉 늘어놓았던 걸 관련 있는 것끼리 모아서 <a href="https://github.com/thisisnew/douglas-ai/commit/dee589b">다섯 묶음으로 정리했다</a>.</p>
-<p>테스트도 Claude가 다 썼다. 전부 돌리는 데 1시간 반이 걸리던 때가 있었는데 그러면 고칠 때마다 돌려볼 수가 없어서 <a href="https://github.com/thisisnew/douglas-ai/commit/09ece4a">3초로 줄였다</a>. 그때 827개였고 나중에는 1,500개가 넘었다.</p>
-<p>한번은 토론할 때 말만 하라고 도구를 막아뒀는데 리팩토링하면서 그게 풀렸는지 <a href="https://github.com/thisisnew/douglas-ai/commit/d3eaee2">에이전트가 토론하다 말고 셸 명령을 실행하고 있었다</a>. 테스트가 그렇게 많아도 ‘토론 중에는 도구를 못 쓴다’를 확인하는 건 없었다. 고치면서 그 테스트를 여덟 개 넣었다.</p>
+<p>나는 Swift를 모른다. AI가 작성한 코드를 열어봐도 한 줄씩 검토하기 어려웠다. 그래서 원하는 동작이 코드에 반영됐는지 먼저 설계 자료를 보고 테스트로 확인하기로 했다.</p>
+<p>처음에는 ‘케이스 4, 구현하는데 에이전트가 한 명’과 같은 상황 아홉 개를 문장으로 적었다. 마지막 단계 직전에는 ‘이제 마지막인데 여기까지 괜찮아?’라고 꼭 물어보게 했다. 못 미더워서 끝에 ‘반드시.’까지 붙였다.</p>
+<h2>예시를 늘리는 대신 상태를 정의했다</h2>
+<p>이렇게 요구사항을 적어 놓으니 내가 설명하지 않은 상황에서는 AI가 동작을 결정해야 했다. 케이스를 계속 더해도 놓치는 경우가 생길 것 같았다.</p>
+<p>그래서 각 대화방에 어떤 상태가 있고, 각 상태에서 어디로 넘어갈 수 있는지 정했다. 예를 들어 승인 대기 상태에서는 승인받기 전까지 다음 작업으로 넘어가지 않도록 정하는 식이다. 상황별 예시를 나열하기보다 상태와 그 상태에서 가능한 동작을 명세하는 방식이었다. AI와 함께 다듬다 보니 <a href="https://github.com/thisisnew/douglas-ai/commit/36a4bd8">20장짜리 명세서</a>가 됐다. 만들고 싶은 모델을 먼저 정의하니 AI가 임의로 판단하는 부분이 줄었다. DOUGLAS를 개발하면서 이 방법이 가장 효과적이었다고 느꼈다.</p>
+<p>기능이 늘어나면서 코드도 계속 커졌다. AI는 기능을 추가할 때 기존 파일에 코드를 붙이곤 했다. 방을 관리하는 파일 하나가 7,052줄까지 늘었고 <a href="https://github.com/thisisnew/douglas-ai/commit/bcf3154">세 파일로 분리한 뒤에도</a> 가장 큰 파일은 4,011줄이었다. 한 방이 갖고 있던 30개의 값은 관련된 것끼리 나눠 <a href="https://github.com/thisisnew/douglas-ai/commit/dee589b">다섯 그룹으로 정리했다</a>.</p>
+<h2>테스트를 많이 쓴다고 놓치는 동작이 없어지지는 않는다</h2>
+<p>테스트도 Claude가 작성했다. 한때 전체 테스트를 실행하는 데 1시간 반이 걸려 코드 수정 때마다 확인하기 어려웠다. 그때는 테스트가 827개였고 실행 시간을 <a href="https://github.com/thisisnew/douglas-ai/commit/09ece4a">3초로 줄였다</a>. 이후 테스트는 1,500개가 넘었다.</p>
+<p>토론 중에는 에이전트가 말만 할 수 있도록 도구 사용을 막아뒀다. 그런데 리팩토링하면서 그 설정에 문제가 생겼는지 <a href="https://github.com/thisisnew/douglas-ai/commit/d3eaee2">에이전트가 토론 중에 셸 명령을 실행하고 있었다</a>. 테스트가 그렇게 많아도 토론 중 도구를 사용하지 못한다는 규칙은 검사하지 않았다. 이 문제를 고치면서 관련 테스트 여덟 개를 추가했다.</p>
 </article>
-<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-04.html">← 04. 언제 사람한테 물어봐야 할까</a><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-06.html">06. 이걸 내가 만들었다고 할 수 있을까 →</a></nav>
+<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-04.html">← 04. 작업 중 승인을 줄이고 시작 전에 확인하기</a><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-06.html">06. AI로 앱을 만들고 남은 고민 →</a></nav>
 </main>
 </body>
 </html>

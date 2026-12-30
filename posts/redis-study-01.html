@@ -1,32 +1,32 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="설정 파일에는 128MiB라고 적었다. 실행 중인 Redis는 192MiB로 동작한다. 어떤 설정을 읽고 실행됐는지 추적한다."><title>Redis 01 · 설정 파일을 고쳤는데 Redis 값이 그대로인 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 01 / 30 · 기초부터 읽기</p><h1>설정 파일을 고쳤는데 Redis 값이 그대로인 이유</h1><p class="lead">설정 파일에는 128MiB라고 적었다. 실행 중인 Redis는 192MiB로 동작한다. 어떤 설정을 읽고 실행됐는지 추적한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">상품 정보를 Redis에 캐싱하는 Spring 애플리케이션이 있다. 요즘 메모리 사용량이 늘어 Redis의 메모리 한도를 128MiB로 낮추기로 했다. 설정 파일에 적힌 값을 바꾼 뒤 서버에 접속해 확인했더니 여전히 192MiB였다. 설정 파일은 분명 수정했는데 왜 반영되지 않았을까?</p>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">심화 자료</a></nav><p>실제로 어떤 서버가 어떤 설정을 읽었는지 처음부터 따라가 보자. 아래 숫자는 원리를 설명하기 위한 가상의 예다.</p>
-<h2 id="lesson-1">내가 지금 어느 Redis를 보고 있지?</h2>
-<p>먼저 Redis는 Spring 라이브러리 안에 있는 자료구조가 아니라, 독립적으로 실행되는 프로그램이다. Spring은 Redis 프로그램에 네트워크로 명령을 보낸다. Redis가 서 있는 컴퓨터의 주소와, 그 컴퓨터에서 Redis가 연결을 받아 주는 포트 번호가 필요하다. 포트는 같은 컴퓨터에서 여러 프로그램을 구분하는 번호라고 생각하면 된다. Redis는 보통 6379번 포트를 쓴다.</p>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="redis.conf와 실행 중인 설정값이 다를 때 실제 Redis가 어떤 값을 쓰는지 확인하는 방법."><title>Redis 01 · Redis 설정: 설정 파일, 시작 옵션, CONFIG | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 01 / 30 · 기초부터 읽기</p><h1>Redis 설정: 설정 파일, 시작 옵션, CONFIG</h1><p class="lead">redis.conf와 실행 중인 설정값이 다를 때 실제 Redis가 어떤 값을 쓰는지 확인하는 방법.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">redis.conf에 maxmemory를 128MiB로 적었는데 CONFIG GET 결과는 192MiB다. 파일이 틀렸다는 뜻은 아니다. Redis의 현재 설정은 서버를 시작할 때 전달한 옵션과 실행 중 변경한 값에도 영향을 받는다. 아래는 가상의 설정값을 이용한 예다.</p>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">접속 중인 Redis부터 확인</h2>
+<p>Redis는 Spring 라이브러리의 일부가 아니라 독립적으로 실행되는 서버다. 앱은 IP 주소와 포트를 사용해 Redis에 연결한다. 포트는 같은 컴퓨터에서 서비스를 구분하는 번호이며 Redis의 기본 포트는 6379다.</p>
 <p>예를 들어 맥북에서 Redis를 직접 실행했고 Spring도 맥북에서 실행했다면, Spring에 <code>host: 127.0.0.1</code>과 <code>port: 6379</code>를 설정해 연결할 수 있다. 그런데 Spring을 Docker 컨테이너 안에서 실행한다면 <code>127.0.0.1</code>은 그 컨테이너 자신을 뜻한다. 맥북의 Redis를 가리키는 주소가 아니다. 이미 다른 시험 Redis에 연결한 채 엉뚱한 설정값을 보고 있는 경우도 생각할 수 있다.</p>
 <p>여기서 애플리케이션의 Redis 접속 주소, Redis가 요청을 받는 주소(<code>bind</code> 설정), 내가 실습에 접속한 주소는 각각 확인할 값이다. Spring의 <code>application.yml</code>에 Redis 포트 번호를 고친다고 Redis 자체의 수신 포트가 바뀌지 않는다. 연결할 사람에게 알려 준 번호만 바뀐 셈이다.</p>
-<h2 id="lesson-2">설정 파일의 숫자는 언제 적용될까?</h2>
-<p>Redis 서버를 시작할 때 파일 경로를 넘겨 줄 수 있다. Redis가 파일을 열어 내용을 읽고 자신이 사용할 설정을 결정한다. 간단히 다음과 같이 되어 있다고 하자.</p>
+<h2 id="lesson-2">서버 시작 시 읽는 설정</h2>
+<p>Redis를 실행할 때 설정 파일 경로를 넘기면 그 파일의 내용을 읽는다. 아래 예에서는 6379번 포트에서 요청을 받고 128MiB를 메모리 한도로 사용하도록 설정했다.</p>
 <pre><code># redis.conf
 port 6379
 maxmemory 128mb</code></pre>
-<p>그런데 실제 배포 명령이 <code>redis-server redis.conf --maxmemory 192mb</code>라면 이야기가 달라진다. <code>maxmemory</code>처럼 한 값을 결정하는 설정은 파일을 읽은 뒤 명령행에서 넘긴 값으로 덮어쓸 수 있다. 예시의 Redis는 192MiB로 시작한다. 모든 종류의 지시문에 이 규칙을 똑같이 적용할 수는 없으니, 옵션 이름과 실제 시작 명령을 같이 확인해야 한다.</p>
+<p>그런데 실제 배포 명령이 <code>redis-server redis.conf --maxmemory 192mb</code>라면 다른 조건이 적용된다. <code>maxmemory</code>처럼 한 값을 결정하는 설정은 파일을 읽은 뒤 명령행에서 넘긴 값으로 덮어쓸 수 있다. 예시의 Redis는 192MiB로 시작한다. 모든 종류의 지시문에 이 규칙을 똑같이 적용할 수는 없으니, 옵션 이름과 실제 시작 명령을 같이 확인해야 한다.</p>
 <p>이후 파일을 열어서 128을 96으로 고쳤다고 하자. 현재 Redis는 파일이 아닌, 시작할 때 읽어 둔 값을 사용하고 있다. 파일을 다시 읽거나 값을 바꾸는 절차가 없다면 여전히 192MiB다. Java에서 프로그램이 시작할 때 파일을 읽어 변수에 대입하고, 나중에 파일만 수정한 상황과 같다.</p>
-<h2 id="lesson-3">재시작하지 않고 바꿔 보기</h2>
-<p>현재 Redis가 쓰는 값을 보려면 <code>CONFIG GET maxmemory</code>라는 명령을 Redis 서버에 보낸다. 결과는 바이트 단위로 반환되므로 192MiB가 <code>201326592</code>로 나온다. 숫자를 1024로 두 번 나누면 MiB로 읽을 수 있다.</p>
+<h2 id="lesson-3">실행 중에 CONFIG로 값 변경</h2>
+<p><code>CONFIG GET maxmemory</code>로 지금 서버가 적용한 값을 확인한다. 출력 단위는 바이트다. 192MiB는 201326592바이트다(192×1024×1024).</p>
 <p><code>CONFIG SET maxmemory 160mb</code>는 지원되는 설정을 실행 중인 Redis에서 변경하는 명령이다. 적용에 성공한 뒤 다시 조회하면 167772160바이트(160MiB)가 나온다. 하지만 파일이나 시작 명령의 192MiB가 자동으로 수정된 것은 아니다. 이 순간에 세 숫자가 동시에 존재할 수 있다.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">maxmemory가 언제 바뀌는가</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">설정 파일</span><span class="redis-diagram-value">maxmemory 128mb</span></li><li><span class="redis-diagram-label">서버 시작</span><span class="redis-diagram-value">--maxmemory 192mb → 현재 192MiB</span></li><li><span class="redis-diagram-label">실행 중</span><span class="redis-diagram-value">CONFIG SET → 현재 160MiB</span></li><li><span class="redis-diagram-label">같은 설정으로 재시작</span><span class="redis-diagram-value">시작 인자 192MiB가 다시 적용</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
 <p>이후 동일한 시작 명령으로 Redis를 재시작하면 192MiB가 다시 적용된다. Redis가 예전의 실행 중 설정을 기억한 것이 아니라, 시작할 때 받은 입력으로 새 프로세스를 만든 결과다.</p>
-<h2 id="lesson-4">CONFIG REWRITE를 실행하면 다음 배포에도 남을까?</h2>
-<p><code>CONFIG REWRITE</code>는 Redis가 사용한 설정 파일을 현재 설정에 맞춰 다시 쓰는 명령이다. 쓸 수 있는 설정 파일이 있어야 하고, 권한이나 관리형 서비스 제약 때문에 사용할 수 없는 경우도 있다. 성공하더라도 배포에 쓰이는 Git 저장소, 환경 설정 템플릿, Docker 이미지 또는 Kubernetes 설정을 자동으로 수정하지 않는다. 다음 배포에서 예전 파일을 새로 공급하거나 시작 인자로 192mb를 넘긴다면 다시 그 값이 적용될 수 있다.</p>
+<h2 id="lesson-4">CONFIG REWRITE와 배포 설정</h2>
+<p><code>CONFIG REWRITE</code>를 실행하면 Redis가 읽었던 설정 파일을 현재 설정에 맞게 다시 쓴다. 쓰기 가능한 파일이 필요하며 관리형 서비스에서는 이 명령이 막혀 있기도 하다. Git, Docker 이미지, Kubernetes 설정과 같은 배포 원본은 따로 고쳐야 한다. 다음 시작 때 예전 파일이나 시작 옵션을 공급하면 값이 다시 돌아갈 수 있다.</p>
 <p>설정을 영구히 고치려면 실행 환경에서 어떤 설정이 입력으로 전달되는지 찾고, 해당 배포 원본을 변경해야 한다. 운영 서버에서 값을 곧바로 수정하기보다는 현재값과 목표값을 비교한 다음 별도 테스트 환경에서 재시작 전후까지 보는 편이 좋다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">파일과 실행 설정 차이 확인</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편에서 준비한 별도 Redis에만 접속한다. 아래는 조회 위주 예제다. redis-cli에서 입력할 명령이다. 운영 Redis에서 CONFIG SET이나 REWRITE를 실험하지 않는다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>CONFIG GET port</code></div><p class="redis-lab-expected"><strong>예상: </strong>port, 6379 (기본 실습 컨테이너)</p><p>Redis 자신이 연결을 받는 포트를 확인한다. 호스트의 포트 전달과 다를 수 있다.</p></li><li><div class="redis-lab-command"><code>CONFIG GET maxmemory</code></div><p class="redis-lab-expected"><strong>예상: </strong>maxmemory, 0 (별도 제한 없는 기본 구성의 예)</p><p>숫자는 바이트 단위다. 0은 Redis의 이 설정으로 별도 메모리 한도를 두지 않는다는 뜻이지 OS 한도가 없다는 뜻은 아니다.</p></li><li><div class="redis-lab-command"><code>CONFIG GET maxmemory-policy</code></div><p class="redis-lab-expected"><strong>예상: </strong>설정된 정책 이름</p><p>메모리 한도를 넘었을 때 쓰기를 거절하거나 제거 후보를 정하는 정책이다.</p></li></ol><div class="redis-lab-conclusion"><p>CONFIG GET은 현재 실행 중인 값만 알려 준다. 다음 배포에 실제로 어떤 파일과 실행 인자가 쓰이는지도 따로 확인해야 한다. 새로 시작한 테스트 인스턴스에서 값이 달라지는지 확인하면 원본 설정과 런타임 설정을 혼동할 일이 줄어든다.</p></div><p class="redis-lab-proof"><strong>실제 확인: 별도 한도를 두지 않은 Redis에서 CONFIG GET maxmemory가 0을 반환했다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
-<h2 id="lesson-5">메모리 한도는 낮추기만 하면 될까?</h2>
-<p>Redis에서 캐시의 유효 기간을 5분으로 지정할 때 사용하는 것은 TTL(Time To Live)이다. 5분이 지난 상품 정보는 더 이상 유효하지 않도록 하기 위해서다. 한도에 도달할 때 어떤 키를 내보낼지, 아니면 일부 쓰기 요청을 거절할지 결정하는 <code>maxmemory-policy</code> 설정은 다른 목적이다. 아직 TTL이 남은 캐시가 메모리 부족으로 먼저 제거될 수도 있다.</p>
-<p>예를 들어 재고 중복 차감 방지 키와 일반 상품 캐시를 섞어 둔 Redis에서 제거 정책을 바꾸면, 메모리를 확보하면서 주문 처리에 필요한 기록까지 잃을 수 있다. 변경할 숫자만 찾지 말고 그 설정이 데이터에 어떤 영향을 줄지도 확인해야 한다. 게다가 <code>maxmemory</code>는 전체 Redis 프로세스가 사용하는 메모리의 물리적인 상한선이 아니다. 그 차이 때문에 128MiB를 설정했다고 서버의 실제 메모리 사용량이 정확히 128MiB 이하로 유지되지 않을 수 있다. 다음 편에서 이 문제를 자세히 살펴본다.</p><h2 class="lesson-check-heading">읽은 내용 확인하기</h2><pre><code>설정 파일  128mb
+<h2 id="lesson-5">maxmemory와 키 제거 정책</h2>
+<p>TTL(Time To Live)은 키가 얼마나 오래 유효한지 정하는 만료 시간이다. <code>maxmemory-policy</code>는 메모리가 부족해졌을 때 키를 제거할지, 쓰기를 거부할지 정하는 설정이다. TTL이 아직 남았어도 제거 정책에 따라 키를 잃을 수 있다.</p>
+<p>예를 들어 재고 중복 차감 방지 키와 일반 상품 캐시를 섞어 둔 Redis에서 제거 정책을 바꾸면, 메모리를 확보하면서 주문 처리에 필요한 기록까지 잃을 수 있다. 변경할 숫자만 찾지 말고 그 설정이 데이터에 어떤 영향을 줄지도 확인해야 한다. 게다가 <code>maxmemory</code>는 전체 Redis 프로세스가 사용하는 메모리의 물리적인 상한선이 아니다. 그 차이 때문에 128MiB를 설정했다고 서버의 실제 메모리 사용량이 정확히 128MiB 이하로 유지되지 않을 수 있다. 다음 편에서 이 문제를 자세히 살펴본다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>설정 파일  128mb
 시작 인자  --maxmemory 192mb
-CONFIG SET으로 실행 중 값만 160mb</code></pre><section class="try-it" id="lesson-check"><h3>파일을 안 바꾸고 실행 중인 값만 바꿨습니다. 재시작 뒤에도 유지될까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>시작할 때 읽는 설정을 확인해야 한다</summary><p><strong>맞습니다.</strong> 다음 프로세스가 이전 프로세스의 메모리를 그대로 받아 쓰지는 않습니다.</p></details><details name="choice" class="choice"><summary>항상 유지된다</summary><p><strong>다시 생각해 보세요.</strong> 배포 설정이나 파일에 옛값이 남아 있으면 다시 옛값으로 시작합니다.</p></details></section><a class="continue" href="/posts/redis-study-02.html">다음 글 · Redis 한도를 6GiB로 뒀는데 8GiB 서버가 멈춘 이유 →</a></section><details class="extension" id="lesson-reference"><summary>심화 자료와 면접 문답</summary><p>필요한 주제를 펼치면 세부 동작과 설정, 소스 코드, 면접 문답을 볼 수 있다.</p><p class="subtitle"><strong>CONFIG SET으로 바꾼 값이 재시작하면 왜 돌아올까?</strong></p>
+CONFIG SET으로 실행 중 값만 160mb</code></pre><section class="try-it" id="lesson-check"><h3>파일을 안 바꾸고 실행 중인 값만 바꿨습니다. 재시작 뒤에도 유지될까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>시작할 때 읽는 설정을 확인해야 한다</summary><p><strong>맞습니다.</strong> 다음 프로세스가 이전 프로세스의 메모리를 그대로 받아 쓰지는 않습니다.</p></details><details name="choice" class="choice"><summary>항상 유지된다</summary><p><strong>다시 생각해 보세요.</strong> 배포 설정이나 파일에 옛값이 남아 있으면 다시 옛값으로 시작합니다.</p></details></section><a class="continue" href="/posts/redis-study-02.html">다음 글 · Redis 메모리: maxmemory, RSS, CoW, OOM →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>CONFIG SET으로 바꾼 값이 재시작하면 왜 돌아올까?</strong></p>
 <p>현재 값은 <code>CONFIG GET</code>으로, 다음 시작에 쓸 값은 실제 시작 명령과 설정 파일에서 확인한다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-10">실습</a> · <a href="#worked-example">CONFIG REWRITE도 성공했다면 다음 배포에 남을까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">배포 뒤 maxmemory가 절반이 됐다</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-10">격리 실습: 재시작 전후의 설정 차이</a> · <a href="#worked-example">CONFIG REWRITE도 성공했다면 다음 배포에 남을까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">배포 뒤 maxmemory가 절반이 됐다</a></li>
 <li><a href="#section-2">설정을 읽기 전에 네트워크 주소부터 이해하기</a></li>
 <li><a href="#section-3">프로세스, 설정 파일, 데이터 파일은 서로 다르다</a></li>
 <li><a href="#section-4">파일의 숫자가 메모리의 설정이 되기까지</a></li>
@@ -37,25 +37,25 @@ CONFIG SET으로 실행 중 값만 160mb</code></pre><section class="try-it" id=
 <li><a href="#section-9">캐시 정책: TTL과 eviction을 섞어 생각하지 않기</a></li>
 <li><a href="#section-10">격리 실습: 재시작 전후의 설정 차이</a></li>
 <li><a href="#section-11">설정 실습의 명령 한 줄씩 해설하기</a></li>
-<li><a href="#section-12">Java로 설정 차이를 판정하는 작은 모델 만들기</a></li>
+<li><a href="#section-12">Java로 설정 차이를 판정하는 모델</a></li>
 <li><a href="#section-13">Spring 애플리케이션 설정과 서버 설정의 경계</a></li>
 <li><a href="#section-14">application.yml의 숫자는 누구의 행동을 바꾸는가</a></li>
-<li><a href="#section-15">운영 사고를 설정 경로로 역추적하기</a></li>
-<li><a href="#section-16">운영 추론 연습. 관찰에서 결론으로 한 단계씩 이동하기</a></li>
+<li><a href="#section-15">실제로 적용된 설정 찾기</a></li>
+<li><a href="#section-16">설정 문제 원인 찾기</a></li>
 <li><a href="#section-17">변경 검토표와 스스로 설명할 문제</a></li>
 <li><a href="#section-18">재시작 검증을 자동화할 때의 확인 기준</a></li>
 <li><a href="#worked-example">CONFIG REWRITE도 성공했다면 다음 배포에 남을까?</a></li>
 <li><a href="#section-19">면접 질문과 답변</a></li>
 <li><a href="#section-20">정답 뒤의 이유까지 설명하기</a></li>
 <li><a href="#section-21">정리와 참고 자료</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">배포 뒤 maxmemory가 절반이 됐다</h2>
-</summary><div class="redis-topic-body"><p>캐시 한도를 512MiB에서 1GiB로 올렸다. 당일에는 괜찮았는데 다음 배포부터 키가 다시 밀려났다. 설정이 어디에 남았는지 세 시점으로 나눠 보자.</p>
+</summary><div class="redis-topic-body"><p>캐시 한도를 512MiB에서 1GiB로 올렸다. 당일에는 괜찮았는데 다음 배포부터 키가 다시 밀려났다. 설정이 어디에 남았는지 세 시점으로 구분한다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>처음 기동</td><td>파일의 512mb를 읽는다. 바이트로는 536870912다.</td></tr>
 <tr><td>실행 중 변경</td><td><code>CONFIG SET</code>으로 1gb를 적용했다. 조회하면 1073741824가 나온다.</td></tr>
 <tr><td>새 컨테이너 기동</td><td>원래 파일로 다시 시작하면 512mb를 읽는다.</td></tr></tbody></table>
 <p>실습에서는 먼저 <code>redis-server --version</code>과 <code>INFO server</code>를 확인하고 <strong>설치한 버전에 동봉된 설정 예시</strong>를 기준으로 삼는다.</p>
 <p>관리형 서비스는 <code>CONFIG</code>를 제한하고 별도의 파라미터 관리 화면을 제공할 수 있다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/config/">공식 설정 문서</a></p>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">설정을 읽기 전에 네트워크 주소부터 이해하기</h2>
-</summary><div class="redis-topic-body"><p>처음 Redis를 공부하면 <code>127.0.0.1:16379</code>라는 표기부터 낯설 수 있다. 여기에는 두 정보가 들어 있다. 앞부분은 <strong>어느 컴퓨터의 네트워크 입구를 사용할지</strong>, 뒷부분은 <strong>그 입구에 도착한 요청을 어떤 프로그램에 전달할지</strong>를 나타낸다. 아파트 주소와 동·호수처럼 생각하면 편하다. 다만 IP 주소가 반드시 물리적 컴퓨터 한 대와 일대일로 대응하지는 않는다. 한 서버에 여러 주소가 있을 수도 있고 가상 네트워크와 프록시를 거칠 수도 있다. 비유는 주소와 포트를 구별하기 위한 출발점이다.</p>
+</summary><div class="redis-topic-body"><p>처음 Redis를 공부하면 <code>127.0.0.1:16379</code>라는 표기부터 낯설 수 있다. 여기에는 두 정보가 들어 있다. 앞부분은 <strong>어느 컴퓨터의 네트워크 입구를 사용할지</strong>, 뒷부분은 <strong>해당 주소로 들어온 요청을 어떤 프로그램에 전달할지</strong>를 나타낸다. 아파트 주소와 동·호수처럼 생각하면 편하다. 다만 IP 주소가 반드시 물리적 컴퓨터 한 대와 일대일로 대응하지는 않는다. 한 서버에 여러 주소가 있을 수도 있고 가상 네트워크와 프록시를 거칠 수도 있다. 비유는 주소와 포트를 구별하기 위한 출발점이다.</p>
 <p><code>127.0.0.1</code>은 “Redis가 설치된 컴퓨터”라는 고유한 이름이 아니다. <strong>그 주소를 사용하는 프로세스가 속한 네트워크 환경에서 자기 자신</strong>을 가리킨다. 맥북에서 실행한 Java 프로그램이 접속할 때의 자기 자신과, 컨테이너 안에서 실행한 Java 프로그램이 접속할 때의 자기 자신은 다를 수 있다.</p>
 <p>그래서 맥북 터미널의 <code>redis-cli</code>는 연결되는데 컨테이너의 Spring은 연결되지 않는 일이 생긴다. 두 프로그램이 같은 문자열을 사용해도 같은 곳을 바라본다고 단정할 수 없다.</p>
 <p>예를 들어 호스트의 16379번 포트를 Redis 컨테이너의 6379번 포트로 전달하도록 구성했다고 하자. 호스트에서 실행한 Java는 호스트의 16379로 접속한다. 같은 컨테이너 네트워크의 다른 애플리케이션은 Redis 서비스 이름과 컨테이너의 6379로 접속할 수 있다. 여기서 16379와 6379 중 어느 하나가 틀린 숫자인 것이 아니다. <strong>관찰 위치와 전달 경로가 다르다.</strong> 이 장의 실습은 그런 혼란을 줄이려고 컨테이너 없이 루프백 16379로 설명한다.</p>
@@ -133,7 +133,7 @@ CONFIG SET으로 실행 중 값만 160mb</code></pre><section class="try-it" id=
 </tbody></table>
 <p>이 네 줄을 하나로 생각하면 “파일은 바꿨는데 왜 적용되지 않았지?”라는 장애가 반복된다. 파일 수정은 이미 실행 중인 서버에 자동으로 전달되지 않는다. 반대로 <code>CONFIG SET</code>은 실행 중인 서버에 적용되지만 파일까지 고치는 명령은 아니다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-4">파일의 숫자가 메모리의 설정이 되기까지</h2>
-</summary><div class="redis-topic-body"><p>설정은 종이에 적힌 문장처럼 존재하는 것이 아니라 서버가 읽고 해석해야 동작에 영향을 준다. 단순화하면 <strong>입력 읽기 → 문법 해석 → 값 검사 → 내부 상태에 반영 → 관련 기능이 그 상태를 사용</strong>하는 과정이다. <code>maxmemory 128mb</code>라는 문자열은 그 자체로 메모리를 128 MiB 예약하는 명령이 아니다. 서버가 단위를 해석해 한도에 사용할 숫자를 저장하고 이후 메모리 정책을 판단할 때 그 숫자를 참조한다.</p>
+</summary><div class="redis-topic-body"><p>Redis는 설정을 읽고 문법과 값을 검사한다. 이 값을 내부 설정에 반영한 뒤 명령 처리에 사용한다. <code>maxmemory 128mb</code>는 메모리 128MiB를 미리 예약하는 명령이 아니다. 서버가 단위를 바이트로 해석해 메모리 한도를 판단하는 기준으로 사용한다.</p>
 <p>이 차이는 집의 온도조절기를 떠올리면 이해하기 쉽다. 목표 온도를 22도로 설정하는 일과 집 전체의 현재 온도가 즉시 22도가 되는 일은 다르다. 목표를 바꾸면 제어 규칙이 달라지지만 실제 상태는 현재 조건과 장치의 동작에 따라 변한다.</p>
 <p>마찬가지로 메모리 한도를 낮췄다고 OS가 프로세스의 모든 메모리를 즉시 그 숫자에 맞춰 잘라 주지 않는다. 어떤 정책이 적용되는지, 키를 내보낼 수 있는지, 메모리 중 어느 부분이 정책 계산에 포함되는지에 따라 결과가 달라진다.</p>
 <p>설정값에는 단순한 숫자도 있지만 여러 인자를 가진 규칙도 있다. <code>save</code>처럼 조건을 여러 개 지정하는 항목을 단일 숫자 설정과 똑같이 취급하면 안 된다. “뒤에 나온 것이 항상 전부를 덮어쓴다”라는 한 문장으로 모든 지시문을 설명하기보다, 특정 지시문의 문법과 의미를 확인해야 한다. 이 장의 덮어쓰기 실습에서는 의미가 명확한 <code>maxmemory</code>와 <code>port</code>를 사용한다.</p>
@@ -230,7 +230,7 @@ redis-server /tmp/example/redis.conf --port 16380
 <p>실무에서는 이 차이를 drift라고 부른다. 한국어로는 “의도한 구성과 실제 구성의 어긋남” 정도로 이해하면 된다. drift는 반드시 누군가의 잘못을 뜻하지 않는다.</p>
 <p>장애 대응 중 잠시 바꾼 값이거나, 배포가 일부 노드에만 적용된 상태일 수도 있다. 다만 원인과 유효기간이 기록되지 않으면 다음 담당자가 어떤 상태를 유지해야 하는지 알 수 없게 된다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-9">캐시 정책: TTL과 eviction을 섞어 생각하지 않기</h2>
-</summary><div class="redis-topic-body"><p>TTL은 Time To Live, 즉 키가 얼마나 오래 유효한지를 나타내는 수명이다. 만료는 시간이 지났기 때문에 데이터를 더 이상 유효하게 취급하지 않는 것이다. eviction은 메모리 압력 때문에 어떤 키를 내보낼지 결정하는 정책이다. <code>allkeys-lru</code>를 사용한다고 상품 가격이 10분 후 자동으로 갱신되는 것은 아니다. 메모리가 넉넉하고 키가 자주 쓰이면 오래 남을 수 있다.</p>
+</summary><div class="redis-topic-body"><p>TTL은 Time To Live, 즉 키가 얼마나 오래 유효한지를 나타내는 수명이다. 만료는 시간이 지났기 때문에 데이터를 더 이상 유효하게 취급하지 않는 것이다. eviction은 메모리 압력 때문에 어떤 어떤 키를 제거할지 결정하는 정책이다. <code>allkeys-lru</code>를 사용한다고 상품 가격이 10분 후 자동으로 갱신되는 것은 아니다. 메모리가 넉넉하고 키가 자주 쓰이면 오래 남을 수 있다.</p>
 <p>상품 가격 캐시가 5분 이내로 신선해야 한다면 TTL 또는 명시적 무효화 전략이 필요하다. 메모리 초과 때 오래 안 쓰인 키를 내보내고 싶다면 eviction 정책이 필요하다. 하나는 <strong>업무상 유효기간</strong>, 다른 하나는 <strong>자원 관리 규칙</strong>이다. 둘을 함께 사용해도 모순되지 않는다. 근사 LRU는 모든 접근의 완전한 순위를 유지하는 이상적 LRU와 동일한 구현도 아니다.</p>
 <p>반대로 로그인 세션, 재고 카운터, 중복 처리 방지 키를 일반 캐시와 같은 인스턴스에 넣고 <code>allkeys-lru</code>를 켜면 중요한 상태가 메모리 부족 때 사라질 수 있다. 애플리케이션에서 TTL을 길게 준다고 eviction으로부터 보호되는 것도 아니다. 데이터의 재생성 가능성과 유실 영향을 기준으로 인스턴스 또는 정책 경계를 설계한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-10">격리 실습: 재시작 전후의 설정 차이</h2>
@@ -303,7 +303,7 @@ redis-server "$LAB/redis.conf"
 </tr>
 </tbody></table>
 <p>이 값은 앞의 루프백 실습을 명령행 덮어쓰기 없이 실행한다는 조건의 예상이다. 테스트 결과를 공유할 때는 예상표와 실제표를 구분한다. 실행하지 않은 표에 “검증 완료”라고 붙이지 않는다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-12">Java로 설정 차이를 판정하는 작은 모델 만들기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-12">Java로 설정 차이를 판정하는 모델</h2>
 </summary><div class="redis-topic-body"><p>설정 운영을 코드로 이해하려면 네트워크부터 구현할 필요는 없다. 먼저 <strong>원하는 값과 관찰한 값을 비교하는 판단 로직</strong>을 작은 순수 Java 코드로 분리해 보자. 순수하다는 말은 이 코드가 Redis에 연결하거나 설정을 변경하지 않고, 입력받은 값만으로 결과를 만든다는 뜻이다. 아래 코드는 Java 21로 독립 실행할 수 있는 학습 모델이다.</p>
 <pre><code class="language-java">import java.util.ArrayList;
 import java.util.List;
@@ -372,7 +372,7 @@ public void cacheDisplayName(String userId, String displayName) {
     redisTemplate.opsForValue().set(key, displayName, Duration.ofMinutes(5));
 }
 </code></pre>
-<p>여기서 TTL을 명령과 함께 전달하는 이유는 값 저장과 수명 설정 사이에 프로세스가 죽어 “만료 없는 캐시”를 남기는 일을 피하기 위해서다. 코드의 <code>Duration</code>은 애플리케이션의 신선도 요구다. 서버의 eviction 정책은 별도로 결정한다. 코드 예시는 프레임워크 버전별 연결 구성 전체를 대신하지 않으며 실제 의존성 버전의 API와 직렬화 설정을 확인해야 한다.</p>
+<p>여기서 TTL을 명령과 함께 전달하는 이유는 값 저장과 수명 설정 사이에 프로세스가 죽어 “만료 없는 캐시”를 남기는 일을 피하기 위해서다. 코드의 <code>Duration</code>은 애플리케이션의 데이터 최신성 요구다. 서버의 eviction 정책은 별도로 결정한다. 코드 예시는 프레임워크 버전별 연결 구성 전체를 대신하지 않으며 실제 의존성 버전의 API와 직렬화 설정을 확인해야 한다.</p>
 <p>애플리케이션 계정에 <code>CONFIG SET</code> 권한을 주는 방식으로 서버 정책을 자동 수정하게 만들지 않는다. 서비스가 배포될 때마다 서버 전체 정책이 바뀌면 여러 애플리케이션이 함께 사용하는 데이터에 영향을 줄 수 있다. 애플리케이션에는 필요한 데이터 명령만 허용하고 운영 설정 변경은 별도 관리자 경로로 분리하는 것이 책임 경계를 선명하게 한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-14">application.yml의 숫자는 누구의 행동을 바꾸는가</h2>
 </summary><div class="redis-topic-body"><p>다음은 Spring Boot 3 계열의 기본 standalone 연결을 이해하기 위한 형태다. 실제 프로젝트는 사용하는 Boot 버전과 프로파일, 환경변수 주입 규칙을 확인해야 한다. 여기서는 로컬 Redis의 위치와 두 종류의 타임아웃을 나누어 본다.</p>
@@ -425,21 +425,21 @@ public final class GoodsNameCache {
 <p>상품명 변경 후 얼마 동안 옛 이름을 보여 줘도 되는지, 가격이나 재고와 같은 정책을 써도 되는지 업무 요구를 먼저 정해야 한다. 코드의 유연성과 정책의 정확성은 다른 문제다.</p>
 <p><code>get</code>은 키가 없으면 null을 받을 수 있으며 통신 오류는 예외 경로가 될 수 있다. 이 두 가지를 같은 “캐시 없음”으로 취급할지 결정하는 것은 상위 서비스의 책임이다. 코드에서 모든 예외를 잡아 null로 바꾸지 않은 이유는 장애와 정상적인 miss를 몰래 섞지 않기 위해서다. 캐시 장애 때 DB로 우회하려면 DB의 여유 용량과 요청 제한도 함께 설계해야 한다.</p>
 <p>또한 이 코드는 Spring 의존성이 있는 예제이므로 앞의 독립 Java 모델처럼 <code>javac</code> 한 줄만으로 실행되지 않는다. Spring Data Redis 의존성과 연결 팩토리, 빈 구성이 필요하다. 클래스에 코드가 실려 있다는 사실과 해당 프로젝트에서 실제 Redis와 통합 검사를 했다는 사실을 구분한다. 예제의 목적은 서버 설정, 클라이언트 설정, 키의 수명이라는 세 경계를 읽는 데 있다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-15">운영 사고를 설정 경로로 역추적하기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-15">실제로 적용된 설정 찾기</h2>
 </summary><div class="redis-topic-body"><p><strong>사례 A: 재시작 이후 갑자기 OOM 오류가 늘었다.</strong> 먼저 서버가 정말 메모리를 다 쓴 것인지, Redis의 <code>noeviction</code> 쓰기 거절인지, OS가 프로세스를 종료한 것인지 구분한다. 그 다음 재시작 전후의 <code>maxmemory</code>, 정책, 이미지 버전, 시작 인자를 비교한다. 어제 긴급하게 늘린 한도가 파일에 남지 않아 이전 값으로 돌아갔을 수 있다. 해결은 현재값을 다시 키우는 것에서 끝나지 않는다. 왜 원본 구성이 갱신되지 않았는지를 수정해야 한다.</p>
 <p><strong>사례 B: CONFIG REWRITE가 성공했는데 다음 배포에서 되돌아갔다.</strong> 컨테이너 내부 파일만 수정됐고 다음 컨테이너는 Git의 옛 설정으로 생성되었을 수 있다. 이때 Redis 명령이 실패한 것이 아니라 구성 관리 경로가 두 개가 된 것이다. 원본 템플릿을 수정하고 재배포 후 현재값을 검증한다.</p>
 <p><strong>사례 C: 접속이 안 되어 bind를 모든 인터페이스로 바꿨다.</strong> 연결 문제를 해결하면서 노출 범위를 넓힌 위험한 대응이다. 먼저 주소, 포트, 방화벽, 컨테이너 네트워크, 인증, TLS 요구를 나누어 확인한다. 루프백 제한 해제는 보안 설계 변경이며 별도 검토가 필요하다. “접속된다”와 “안전하게 접속된다”는 같은 확인 기준이 아니다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-16">운영 추론 연습. 관찰에서 결론으로 한 단계씩 이동하기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-16">설정 문제 원인 찾기</h2>
 </summary><div class="redis-topic-body"><p>가상의 입고 화면에서 상품명 캐시 저장 오류가 증가했다고 하자. 대시보드에 Redis 메모리 사용량이 높게 보인다는 이유로 곧바로 서버 RAM을 늘리는 것은 너무 빠른 결론이다. 우선 오류 종류를 확인한다. Redis가 <code>noeviction</code> 정책 아래 메모리 관련 쓰기 오류를 반환한 경우와 연결 자체가 끊긴 경우는 출발점이 다르다. 전자는 서버가 살아서 요청을 판단한 것이고, 후자는 프로세스 종료·네트워크·타임아웃 등 추가 조사가 필요하다.</p>
 <p>다음으로 변경 시점을 맞춘다. 오류가 재배포 직후 시작됐는가, 트래픽 증가 시점에 시작됐는가, 새로운 종류의 키를 쓰기 시작한 시점인가? 시간의 상관관계는 원인을 확정하지 않지만 가설을 만든다. “배포 직후부터 한도가 줄었다”는 가설이 있다면 배포 원본과 현재 <code>CONFIG GET</code>을 비교한다. “값이 커졌다”는 가설이라면 샘플 키의 크기와 직렬화 변경을 확인한다. 같은 메모리 경고를 보더라도 필요한 증거는 가설마다 달라진다.</p>
 <p>그 다음에는 바꾸려는 설정의 부작용을 적는다. 한도를 올리면 즉시 쓰기 여유가 늘 수 있지만 OS나 컨테이너의 메모리 경계를 넘을 위험이 있다. 정책을 eviction으로 바꾸면 쓰기 오류가 줄어도 중요한 상태가 사라질 수 있다. TTL을 줄이면 메모리 사용은 줄어도 원본 DB 조회가 늘 수 있다. 어느 선택도 다른 비용이 없는 만능 해결책이 아니다. <strong>오류율 하나를 낮추는 것과 시스템 전체를 안정화하는 것은 다르다.</strong></p>
 <p>마지막으로 변경 효과를 시간 구간으로 관찰한다. 변경 직후의 성공 응답만 보지 말고 오류율, 캐시 적중률, DB 조회량, 메모리, 지연을 같은 구간에서 비교한다.</p>
 <p>캐시 적중률이 낮아졌는데 Redis 오류만 사라졌다면 부하가 DB로 이동했을 수 있다. 증상을 없앤 것인지, 원인을 해결한 것인지 판단하려면 의존 서비스까지 이어서 봐야 한다.</p>
-<p>이 연습에서 중요한 능력은 Redis 옵션을 많이 외우는 것이 아니다. <strong>관찰한 사실, 그 사실로 만든 가설, 가설을 구별할 추가 증거, 변경의 부작용</strong>을 서로 다른 문장으로 쓰는 능력이다. 면접에서도 “메모리가 부족하면 증설합니다”보다 이 흐름으로 설명하면 판단의 깊이가 드러난다.</p>
+<p>운영 문제가 발생하면 현재 관찰한 사실과 원인에 대한 가설을 구분한다. 가설을 확인하기 위해 필요한 추가 정보와 설정 변경의 부작용을 기록한다. 메모리가 부족하다고 바로 증설하기보다 실제로 모자란 자원을 확인한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-17">변경 검토표와 스스로 설명할 문제</h2>
 </summary><div class="redis-topic-body"><p>설정 변경 요청에는 적어도 목적과 대상 인스턴스, 기존값과 새 값을 적는다. 서비스에 미치는 영향과 확인할 지표도 필요하다. 되돌릴 값과 변경 내용을 영속화할 경로까지 남긴다.</p>
 <p>이 중 하나가 비어 있으면 팀원은 명령 한 줄은 알지만 의도와 위험은 알 수 없다. 특히 메모리 한도를 낮추는 변경은 그 순간의 사용량에 따라 eviction이나 쓰기 오류를 유발할 수 있으므로 단순히 숫자만 작게 쓰는 작업이 아니다.</p>
-<p>연습 문제를 하나 생각해 보자. 파일에는 2 GiB, 시작 인자에는 3 GiB, 어제 <code>CONFIG SET</code>으로는 4 GiB를 적용했다. 지금 <code>CONFIG GET</code>이 4 GiB라고 해서 내일도 4 GiB라고 말할 수 있는가? 정답은 아니다. 기동 경로와 구성 영속화 여부를 조사해야 한다. 이 질문에 “재시작해 보면 되죠”라고만 답하면 운영 검증 순서가 거꾸로다. 먼저 문서와 실행 경로로 예상값을 만든 다음 안전한 환경에서 재시작해 예상과 비교해야 한다.</p>
+<p>연습 문제를 하나 생각하자. 파일에는 2 GiB, 시작 인자에는 3 GiB, 어제 <code>CONFIG SET</code>으로는 4 GiB를 적용했다. 지금 <code>CONFIG GET</code>이 4 GiB라고 해서 내일도 4 GiB라고 말할 수 있는가? 정답은 아니다. 기동 경로와 구성 영속화 여부를 조사해야 한다. 이 질문에 “재시작해 보면 되죠”라고만 답하면 운영 검증 순서가 거꾸로다. 먼저 문서와 실행 경로로 예상값을 만든 다음 안전한 환경에서 재시작해 예상과 비교해야 한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-18">재시작 검증을 자동화할 때의 확인 기준</h2>
 </summary><div class="redis-topic-body"><p>테스트 환경에서 재시작 검증을 자동화한다면 응답 가능 여부와 설정 일치를 분리해 검사한다. PING이 성공해도 다른 포트의 옛 프로세스에 연결했을 수 있고 설정은 예상과 달라도 서버 자체는 정상 응답할 수 있다.</p>
 <p>먼저 대상 주소와 프로세스 식별 정보를 확인하고 다음으로 핵심 설정의 현재값을 읽고, 마지막으로 작은 테스트 키의 저장·만료 동작을 확인한다. 데이터 검증은 업무 키가 아닌 전용 접두사를 사용한다.</p>
@@ -461,7 +461,7 @@ public final class GoodsNameCache {
 
 <details class="question"><summary>allkeys-lru를 쓰면 TTL은 필요 없나요?</summary><div class="answer">
 
-<p>메모리 관리만 목표라면 모든 키에 TTL이 반드시 필요한 것은 아니지만, 데이터 신선도를 보장하려면 별도 수명 또는 무효화 정책이 필요하다. LRU 계열 eviction은 메모리가 압박받을 때의 선택 규칙이다.</p>
+<p>메모리 관리만 목표라면 모든 키에 TTL이 반드시 필요한 것은 아니지만, 데이터 데이터 최신성를 보장하려면 별도 수명 또는 무효화 정책이 필요하다. LRU 계열 eviction은 메모리가 압박받을 때의 선택 규칙이다.</p>
 <p>공간이 충분하면 오래된 값도 남을 수 있고 자주 읽는 오래된 값은 계속 유지될 수 있다. 가격이나 권한처럼 시간에 민감한 데이터는 eviction을 만료 정책으로 착각하면 안 된다.</p>
 </div></details>
 
@@ -496,7 +496,7 @@ public final class GoodsNameCache {
 <p>다만 재시작 내구성이 목표라면 실제 재시작 후 확인이나 검증된 배포 테스트가 필요하다.</p>
 </div></details>
 
-<h2 id="section-20">정답 뒤의 이유까지 설명하기</h2>
+<h2 id="section-20">면접 답변의 근거</h2>
 <details class="question"><summary>Redis가 PONG을 반환하면 배포 검증이 끝난 것 아닌가요?</summary><div class="answer">
 
 <p>아니다. PONG은 해당 연결로 PING을 처리할 수 있음을 보여 준다. 원하는 버전의 인스턴스가 실행됐는지, 메모리 정책이 의도대로인지까지는 알 수 없다.</p>
@@ -510,7 +510,7 @@ public final class GoodsNameCache {
 
 <p>Redis 서버와 애플리케이션은 별도 프로세스이므로 일반적으로 그렇지 않다. Spring의 연결 설정을 고치고 Spring을 다시 시작하면 새 연결 대상이나 클라이언트 정책이 적용될 수 있다.</p>
 <p>Redis 서버의 기동 설정 파일을 고친 경우에는 서버가 그 파일을 다시 읽거나 지원되는 런타임 변경을 받아야 한다. 한쪽의 재시작이 다른 쪽의 파일을 다시 읽게 만들지는 않는다.</p>
-<p>면접에서는 프로세스 경계를 먼저 그린다. “이 파일을 읽는 주체는 Spring이고, 저 파일을 읽는 주체는 Redis입니다”라고 말하면 혼동이 줄어든다. 컨테이너를 함께 재생성하는 배포 도구가 있다면 결과적으로 둘 다 재시작될 수 있지만 그것은 배포 도구의 동작이지 Redis와 Spring이 본래 하나의 프로세스라는 뜻이 아니다.</p>
+<p>application.yml은 Spring이 읽고 redis.conf는 Redis가 읽는다. 배포 도구가 두 컨테이너를 함께 다시 만들면 결과적으로 둘 다 재시작될 수 있지만, Spring과 Redis가 하나의 프로세스인 것은 아니다.</p>
 </div></details>
 
 <details class="question"><summary>메모리 한도를 낮췄는데 RSS가 그대로면 CONFIG SET이 실패한 건가요?</summary><div class="answer">
@@ -536,7 +536,7 @@ public final class GoodsNameCache {
 </div></details>
 
 <details class="redis-topic"><summary><h2 id="section-21">정리와 참고 자료</h2>
-</summary><div class="redis-topic-body"><p>설정 운영의 핵심은 숫자를 많이 외우는 것이 아니라 <strong>현재값·다음 시작값·승인된 원본값을 구별하는 습관</strong>이다. 다음 장에서는 그중 가장 자주 오해하는 메모리 한도를 OS 관점으로 확장한다.</p>
+</summary><div class="redis-topic-body"><p>운영 설정을 확인할 때는 현재 적용값, 다음 시작 때 읽는 값, 승인된 배포 원본값을 구분한다. 다음 편에서는 이 중 maxmemory 설정과 운영체제 메모리 제한의 차이를 살펴본다.</p>
 <ul>
 <li><p><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/config/">Redis configuration</a>: 설정 파일과 동적 변경의 공식 설명.</p>
 </li>
@@ -549,4 +549,4 @@ public final class GoodsNameCache {
 <li><p><a href="https://docs.spring.io/spring-boot/docs/3.2.0/reference/html/application-properties.html">Spring Boot 3.2 연결 설정 속성</a>: 예제의 spring.data.redis 속성 의미.</p>
 </li>
 </ul>
-</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-00.html">← 00 · 재고를 한 번 줄였는데 왜 두 개가 빠졌을까?</a><a href="/posts/redis-study-02.html">02 · Redis 한도를 6GiB로 뒀는데 8GiB 서버가 멈춘 이유 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-00.html">← 00 · Redis 입문: 키와 값, 캐시, 원자성</a><a href="/posts/redis-study-02.html">02 · Redis 메모리: maxmemory, RSS, CoW, OOM →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

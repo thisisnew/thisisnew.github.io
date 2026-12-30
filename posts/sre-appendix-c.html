@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>장애 중에 합류한 사람이 첫 화면에서 알아야 할 것 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="구글 SRE 책의 가상 사건 465 상황판을 활용해 진행 기록과 완료된 작업, 인수인계 내용을 구분한다."><title>장애 상황판에 남길 정보: 사건 번호, 조치, 종료 조건 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,23 +11,23 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 부록 C</p><h1>장애 중에 합류한 사람이 첫 화면에서 알아야 할 것</h1></header><article><aside class="callout">사건 465 · 진행 중인 장애 상황판 읽기와 작성 실습</aside><nav class="toc"><a href="#s0">1. 사건 465의 문서를 그 시각에서 읽자</a><a href="#s1">2. ‘색인 완료’에서 끝난 일은 무엇인가</a><a href="#s2">3. 당시의 목표와 실제 결과를 구분한다</a><a href="#s3">4. 복사해서 쓸 수 있는 교대 메모</a><a href="#s4">5. 이후의 기록과 맞춰 보기</a></nav><p>15시 28분, 장애 대응 채널에 들어왔다. 대화가 수백 줄이다. 누군가는 “색인 끝났어요”라고 하고 다른 사람은 “아직 열면 안 됩니다”라고 한다. 두 말이 모두 맞을 수 있을까?</p>
-<h2 id="s0">1. 사건 465의 문서를 그 시각에서 읽자</h2>
-<p>책에 나오는 셰익스피어 검색은 설명용 가상 서비스다. 2015년 10월 21일 새 소네트가 발견됐는데 검색 대상 문서에는 아직 없다. 요청이 몰리고 여러 클러스터가 연쇄적으로 실패한다. 아래 시각은 UTC다.</p>
-<p>상황판 맨 위에는 사건 번호 465, 진행 중이라는 상태, 지휘자와 실무 담당자, 모여 있는 채널이 보인다. 처음 온 사람은 누구에게 무엇을 물을지 알 수 있다. 커뮤니케이션 담당은 요약을 최신 상태로 유지한다.</p>
-<h2 id="s1">2. ‘색인 완료’에서 끝난 일은 무엇인가</h2>
-<p>색인은 단어를 보고 그 단어가 등장하는 문서를 빨리 찾도록 미리 만든 자료다. 새 소네트를 원문 묶음에 넣고 검색용 자료를 만드는 단계와 그 자료를 각 지역 서버까지 보내는 단계는 다르다.</p>
-<p>15시 10분에 재색인을 시작했다. 15시 21분 상황 기록에는 계산이 끝났고 Bigtable을 통해 다른 클러스터에 복제되기를 기다린다고 적혀 있다. 파일을 만들었다고 모든 고객이 새 결과를 보는 것은 아니다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 부록 C</p><h1>장애 상황판에 남길 정보: 사건 번호, 조치, 종료 조건</h1></header><article><aside class="callout">장애 대응 중 새로 참여한 사람이 현재 범위와 조치 상태를 바로 이해할 수 있도록 상황판을 관리한다.</aside><nav class="toc"><a href="#s0">1. 가상 사건 465의 상황판을 읽기</a><a href="#s1">2. 색인 생성과 클러스터 반영의 차이</a><a href="#s2">3. 진행 중인 조치와 종료 조건</a><a href="#s3">4. 교대 메모 작성 예시</a><a href="#s4">5. 회고와 연결해서 확인하기</a></nav><p>장애 대응 채널에 15시 28분에 들어온 담당자를 생각해 보자. 색인 작업은 끝났다는 메시지가 있지만 아직 전체 트래픽을 받지 말자는 의견도 있다. 어떤 작업이 끝났고 서비스는 어느 상태인지 한눈에 볼 수 있어야 한다.</p>
+<h2 id="s0">1. 가상 사건 465의 상황판을 읽기</h2>
+<p>책의 셰익스피어 검색은 학습용 가상 서비스다. 2015년 10월 21일 새 소네트에 대한 검색 요청이 몰리는 상황에서 해당 작품이 아직 검색 데이터에 없어 여러 클러스터가 연쇄적으로 실패한다. 아래 시각은 UTC로 기록한다.</p>
+<p>상황판 상단에는 사건 번호 465와 대응 중이라는 상태, 지휘 및 조치 담당자, 공용 채널이 적혀 있다. 새 참가자는 전체 채팅을 다시 읽지 않아도 담당자와 조치 상황을 확인할 수 있다. 공지 담당자는 요약 정보를 계속 최신 상태로 유지한다.</p>
+<h2 id="s1">2. 색인 생성과 클러스터 반영의 차이</h2>
+<p>검색 색인은 단어와 해당 단어가 들어 있는 문서의 관계를 미리 만들어 둔 검색용 자료다. 새 작품을 색인에 포함하는 작업과 그 색인을 지역별 서버에 반영하는 작업은 서로 다른 단계다.</p>
+<p>15시 10분 재색인을 시작했고 15시 21분 상황 기록에는 계산 완료 후 Bigtable을 통한 다른 클러스터의 복제를 기다리고 있다고 나온다. 생성이 끝났더라도 복제와 반영이 완료되지 않으면 일부 검색은 여전히 옛 색인에서 처리된다.</p>
 <details><summary>지금 한 지역에서 검색이 되면 충분할까?</summary><div class="answer"><p>어느 지역에서 어떤 버전을 읽었는지 확인한다. 다른 지역에 아직 옛 색인이 남아 있으면 그쪽으로 요청을 돌리는 순간 문제가 재현될 수 있다.</p></div></details>
-<h2 id="s2">3. 당시의 목표와 실제 결과를 구분한다</h2>
-<p>상황판에는 한 클러스터로 부하를 모아 나머지에 회복 시간을 주는 조치와 15시 28분의 두 배 증설 작업이 보인다. 이 순간의 담당자는 최종적으로 얼마나 더 필요할지 아직 모른다. 나중에 얻은 결론을 이 칸에 미리 채우면 당시 판단을 이해하기 어렵다.</p>
-<p>종료 조건도 따로 있다. 새 소네트 반영과 함께 가용성 99.99%, 지연 시간 99백분위 100ms 미만이라는 목표를 30분 이상 지키는지 본다. 99백분위는 응답을 빠른 순으로 늘어놓았을 때 약 99% 지점의 값이다.</p>
-<details><summary>미완료 목록과 종료 조건은 왜 따로 둘까?</summary><div class="answer"><p>재색인 작업을 끝내도 검색이 계속 실패할 수 있다. 반대로 서비스가 회복된 뒤 장기 개선은 남을 수 있다. 작업 여부와 고객에게 돌아온 결과를 각각 적는다.</p></div></details>
-<h2 id="s3">4. 복사해서 쓸 수 있는 교대 메모</h2>
+<h2 id="s2">3. 진행 중인 조치와 종료 조건</h2>
+<p>기록에는 한 클러스터에 부하를 집중해 다른 클러스터가 회복하도록 한 조치와 15시 28분의 두 배 증설 작업이 보인다. 이 시점에서 담당자는 최종적으로 필요한 용량을 아직 알 수 없었다. 이후 조사에서 확인한 사항은 당시 관측 내용과 구분한다.</p>
+<p>종료 조건에는 새 소네트 검색이 가능하고 가용성 99.99%, 지연 시간 p99 100ms 미만을 30분 이상 유지해야 한다는 목표가 있다. p99(99백분위)는 응답을 빠른 순으로 늘어놓았을 때 약 99% 지점의 값이다.</p>
+<details><summary>미완료 목록과 종료 조건은 왜 따로 둘까?</summary><div class="answer"><p>재색인 작업이 끝났다고 검색 서비스 자체가 회복된 것은 아니다. 반대로 서비스가 회복돼도 재발 방지 작업은 남을 수 있다. 현재 고객 동작을 기준으로 판단할 복구 조건과 미완료 작업 목록을 구분한다.</p></div></details>
+<h2 id="s3">4. 교대 메모 작성 예시</h2>
 <p><b>현재 영향</b> · [시각과 시간대]부터 [어떤 고객]이 [할 수 없는 일]. 범위가 불명확하면 확인 중이라고 쓴다.</p>
 <p><b>지휘와 연락</b> · 현재 지휘자 [ ], 실행 담당 [ ], 공지 담당 [ ], 다음 교대 [ ], 공용 채널 [ ].</p>
 <p><b>바꾼 것</b> · [시각]에 [담당자]가 [대상]을 [이전 값]에서 [새 값]으로 바꿨다. 관찰 결과 [ ]. 되돌릴 조건 [ ].</p>
 <p><b>다음 확인</b> · [누가] [몇 시에] [어느 지표]를 본다. 그전까지 유지할 조치 [ ]. 다음 공지 시각 [ ].</p>
 <p><b>종료 조건</b> · [고객 동작]이 [목표]를 [지속 시간] 동안 충족한다. 마지막 갱신 [시각과 작성자].</p>
-<h2 id="s4">5. 이후의 기록과 맞춰 보기</h2>
-<p>상황판은 최근 조치를 위로 올려 지금을 읽기 쉽게 한다. 회고는 사건을 처음부터 되짚는다. <a href="/posts/sre-appendix-d.html">부록 D</a>를 보면 16시에 전면 복구한 뒤 16시 30분에 대응을 마친 이유가 이 상황판의 종료 조건과 연결된다.</p></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 부록 C · Example Incident State Document. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-appendix-b.html">← 서버 목록이 비어 있는데 설정 검사를 통과했다</a></p><p><a href="/posts/sre-appendix-d.html">검색 결과가 0건일 때마다 서버에 남은 것 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<h2 id="s4">5. 회고와 연결해서 확인하기</h2>
+<p>상황판은 최근 조치를 위로 올려 현재 상태를 확인하기 쉽게 하고, 회고에서는 사건 전체를 시간순으로 조사한다. <a href="/posts/sre-appendix-d.html">부록 D</a>에서 전면 복구가 16시였고 대응 종료가 16시 30분인 이유를 현재 문서의 30분 관찰 조건과 연결해 읽어 보자.</p></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 부록 C · Example Incident State Document. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-appendix-b.html">← 안전한 설정 변경: 유효성 검사와 마지막 정상 설정</a></p><p><a href="/posts/sre-appendix-d.html">파일 디스크립터 누수로 생긴 검색 장애의 회고 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

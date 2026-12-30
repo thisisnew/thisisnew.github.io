@@ -1,18 +1,23 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Haiku도 써보고 모델이 읽는 양도 줄여봤다."><title>DOUGLE 개발기 03 · 토큰은 줄이고 싶은데, 정확도가 떨어지면 안 되잖아 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="작은 AI 모델 대신 원문에서 필요한 절만 읽게 바꾼 이유와 토큰 비교 결과를 정리했다."><title>DOUGLE 개발기 03 · 예외 조건을 빼지 않고 토큰 줄이기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="project">
 <main class="dougle-story">
 <a class="series-home" href="/?category=project#archive">DOUGLE 개발기 · 전체 목록 →</a>
-<header><p class="meta">DOUGLE 개발기 03 / 06</p><h1>토큰은 줄이고 싶은데, 정확도가 떨어지면 안 되잖아</h1></header>
+<header><p class="meta">DOUGLE 개발기 03 / 06</p><h1>예외 조건을 빼지 않고 토큰 줄이기</h1></header>
 <article>
-<p>더글은 질문 하나에 노트도 읽고 코드도 읽는다. 답은 괜찮은데 토큰을 많이 쓴다.</p>
-<p>줄여보려고 먼저 작은 모델을 써봤다. Haiku한테는 ‘이 질문이면 어떤 코드를 호출할지’만 고르게 하고 나머지는 코드로 처리하는 방식이다. AI가 하는 일이 확 줄어드니까 괜찮을 줄 알았는데, 고르는 데서부터 삐그덕거렸다. 엉뚱한 걸 조회해 오면 뒤에 있는 코드가 아무리 잘 돌아가도 답이 안 나온다.</p>
-<p><a href="https://github.com/thisisnew/dougle/blob/main/docs/improvement-2026-11-09/04-retrieval.md">0.8.29</a>에서는 모델은 그대로 두고 읽는 양을 줄여봤다. 노트를 짧게 요약해서 넘기는 게 제일 쉽긴 한데, 요약하면 ‘단, 이 상태에서는 안 된다’ 같은 예외가 먼저 빠진다. 업무 질문은 대개 그 예외를 물어보는 거라 그러면 곤란하다. 대신 제목마다 어디 있는지 위치를 적어두고 질문과 관련된 절만 원문 그대로 읽게 했다. 밑에 예외가 딸려 있으면 같이 읽는다. GitHub에서 받아오는 양은 그대로고 모델한테 보내는 글만 줄어드는 방식이다. 원본이 바뀌어서 위치가 안 맞거나, 읽은 걸로 답이 안 되면 범위를 넓혀서 다시 찾는다.</p>
-<p>질문 두 개를 만들어서 바꾸기 전과 후로 세 번씩, 모두 12번 돌려봤더니 토큰이 약 65% 줄었다. 바꾼 뒤에 나온 답 여섯 개는 원문이랑 맞춰봤는데 틀리거나 빠진 조건이 없었다. 그렇다고 어디 가서 65% 줄였다고 말하기는 좀 그렇다. 내가 만든 질문 두 개로 잰 숫자라 실제 업무 질문에서는 다를 수 있다.</p>
-<p>토큰을 잴 때 성공한 호출만 모아서 비교하면 실패해서 다시 부른 토큰이 빠진다. 읽는 양을 줄였다가 답을 못 찾아서 한 번 더 돌면 오히려 더 쓴 건데, 그게 숫자에 안 잡힌다. 이번에는 실패가 없었지만 앞으로도 <a href="https://github.com/thisisnew/dougle/blob/main/docs/improvement-2026-11-09/07-evaluation.md">같이 세려고</a> 한다.</p>
+<p>더글은 질문에 답하면서 노트와 소스 코드를 함께 읽는다. 답변은 괜찮은데 사용량이 많았다. AI 모델은 입력과 출력 문장을 토큰이라는 작은 단위로 나눠 처리한다. 긴 자료를 여러 번 읽어야 할수록 토큰 사용량도 늘어난다.</p>
+<p>처음에는 작은 모델인 Haiku에게 ‘이 질문에는 어떤 코드를 호출할까?’만 결정하게 하고, 나머지는 프로그램으로 처리하는 방식을 써봤다. AI가 할 일이 줄어드니 괜찮을 거라 생각했다. 그러나 첫 단계에서 잘못된 조회 방법을 고르는 일이 있었다. 엉뚱한 데이터를 가져오면 뒤의 코드가 잘 작동해도 질문에 맞는 답을 만들 수 없다.</p>
+<h2>요약하지 않고 필요한 부분만 읽기</h2>
+<p><a href="https://github.com/thisisnew/dougle/blob/main/docs/improvement-2026-11-09/04-retrieval.md">0.8.29</a>에서는 모델은 그대로 두고 읽힐 자료의 양을 줄였다.</p>
+<p>처음 떠오른 방법은 노트를 요약하는 것이었다. 문제는 ‘단, 이 상태에서는 안 된다’처럼 짧지만 중요한 예외 조건이다. 업무 질문은 그런 예외를 묻는 경우가 많아서 요약본만 전달하기는 어려웠다.</p>
+<p>대신 문서 제목별로 절의 위치를 기록해 두고 질문에 필요한 절만 원문 그대로 읽게 했다. 뒤에 예외 조건이 붙어 있으면 함께 읽는다. GitHub에서 가져오는 데이터 자체가 줄어드는 건 아니다. 모델에 전달하는 글의 양을 줄이는 방식이다. 원본이 바뀌어 위치가 달라졌거나 읽은 부분만으로 답할 수 없으면 범위를 넓혀 다시 찾는다.</p>
+<h2>질문 두 개로 비교한 결과</h2>
+<p>질문 두 개를 만들고 변경 전후에 각각 세 번씩 실행했다. 총 12번이었다. 이 실험에서는 토큰 사용량이 약 65% 줄었다. 변경 뒤의 답변 여섯 개를 원문과 대조했을 때 틀리거나 빠진 조건도 없었다.</p>
+<p>다만 질문 두 개로 측정한 결과다. 실제 업무에서 들어오는 모든 질문의 사용량도 65% 줄었다고 말할 수는 없다.</p>
+<p>비교할 때는 실패한 호출의 토큰도 포함해야 한다. 적게 읽었는데 답을 못 찾아 다시 요청했다면 추가 사용량도 비용에 들어가기 때문이다. 이번 비교에서는 실패가 없었지만 앞으로도 <a href="https://github.com/thisisnew/dougle/blob/main/docs/improvement-2026-11-09/07-evaluation.md">재시도한 호출까지 합쳐서 측정하려고</a> 한다.</p>
 </article>
-<nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-02.html">← 02. 정리해둔 문서가 바뀌면 어떡하지</a><a href="/?category=project#archive">연재 목록</a><a rel="next" href="/posts/dougle-dev-04.html">04. 조회를 못 했는데 왜 0건이라고 하지? →</a></nav>
+<nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-02.html">← 02. 질문할 때 필요한 문서만 갱신하기</a><a href="/?category=project#archive">연재 목록</a><a rel="next" href="/posts/dougle-dev-04.html">04. 0건과 조회 실패를 구분하기 →</a></nav>
 </main>
 </body>
 </html>

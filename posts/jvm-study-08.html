@@ -1,15 +1,16 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="주문 객체를 꺼내서 Order 타입으로 쓰려는데 오류가 납니다. 오류 메시지 양쪽에 똑같이 Order라고 적혀 있습니다."><title>JVM 08 · 이름이 같은 Order를 왜 Order로 바꿀 수 없을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-08.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 08 / 16 · 클래스 로더 · Java 21</p><h1>이름이 같은 Order를 왜 Order로 바꿀 수 없을까?</h1><p class="lead">주문 객체를 꺼내서 Order 타입으로 쓰려는데 오류가 납니다. 오류 메시지 양쪽에 똑같이 Order라고 적혀 있습니다.</p></header><article><section class="walk beginner"><pre><code>Order order = (Order) value;</code></pre><p><code>(Order)</code>는 value 안의 객체를 Order로 다뤄도 되는지 확인해 달라는 뜻입니다. 여기서 새로운 주문을 만들지는 않습니다.</p><h3><span class="seq">1</span> 주문 클래스를 누가 준비했는지 봅니다</h3>
-<p>서버에 플러그인 A와 B가 있습니다. 둘 다 <code>shop.Order</code>라는 클래스가 필요합니다. 클래스 파일을 찾아서 JVM이 쓸 수 있게 해 주는 역할을 <strong>클래스 로더</strong>가 맡습니다.</p>
-<h3><span class="seq">2</span> 두 로더가 각자 클래스를 만들었습니다</h3>
-<p>A의 로더와 B의 로더가 각각 같은 파일을 읽고 자기 쪽에서 직접 클래스를 정의했습니다. JVM은 클래스 이름과 <strong>어느 로더가 정의했는지</strong>를 함께 봅니다. 이름은 같아도 JVM에는 서로 다른 두 타입이 생겼습니다.</p>
-<h3><span class="seq">3</span> A에서 만든 주문을 B에 넘깁니다</h3>
-<p>B의 코드는 자기 쪽 Order를 기대합니다. 넘겨받은 객체는 A 쪽 Order입니다. 그래서 첫 줄의 검사에서 <code>ClassCastException</code>이 납니다. 원하는 타입으로 다룰 수 없다는 뜻입니다.</p><p class="lesson-end">반대로 A와 B가 공통으로 쓰는 로더에게 Order를 받아 왔다면 둘은 같은 타입을 쓸 수 있습니다. 아래 실습에서는 Order 대신 Token이라는 작은 클래스로 이 차이를 확인합니다.</p><section class="try-it"><h3>플러그인이 두 개면 Order도 무조건 두 종류일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>그렇다</summary><p><strong>다시 생각해 보세요. </strong>둘이 공통 로더가 이미 정의한 클래스를 받아 쓴다면 Order는 한 종류입니다.</p></details><details name="choice" class="choice"><summary>누가 직접 정의했는지에 달렸다</summary><p><strong>맞습니다. </strong>같은 이름의 클래스를 같은 로더가 정의해 두 플러그인에 건넸다면 같은 타입입니다.</p></details></section><a class="continue" href="jvm-study-09.html">다음 글 · 42를 넣었는데 처음 읽은 값은 왜 0일까? →</a></section><details class="extension"><summary>클래스 로더 더 공부하기 · 예제와 면접 문답</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">클래스 파일 하나를 두 번 읽어 보자</h2><p>클래스 로더는 실행에 필요한 클래스를 찾아서 JVM에 제공하는 객체입니다. 예를 들어 플러그인 두 개가 각자의 라이브러리를 쓸 때 서로 다른 로더를 둘 수 있습니다.</p>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="JVM은 클래스 이름과 그 클래스를 정의한 로더를 함께 사용해 타입을 구분합니다. ClassCastException을 이 기준으로 설명합니다."><title>JVM 08 · 클래스 로더와 타입: 이름이 같은 클래스도 다른 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-08.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 08 / 16 · 클래스 로더 · Java 21</p><h1>클래스 로더와 타입: 이름이 같은 클래스도 다른 이유</h1><p class="lead">JVM은 클래스 이름과 그 클래스를 정의한 로더를 함께 사용해 타입을 구분합니다. ClassCastException을 이 기준으로 설명합니다.</p></header><article><section class="walk beginner"><pre><code>Order order = (Order) value;</code></pre><p><code>(Order)</code>는 객체가 Order 타입으로 취급 가능한지 검사하는 형변환입니다. 다른 Order 객체를 새로 만드는 코드는 아닙니다.</p><h3><span class="seq">1</span> 클래스를 누가 로드하는가</h3>
+<p>서버의 플러그인 A와 B가 둘 다 <code>shop.Order</code> 클래스를 사용한다고 가정합니다. 클래스 로더(ClassLoader)는 클래스 파일을 찾고 JVM에서 사용할 클래스를 로드하는 역할을 합니다.</p>
+<h3><span class="seq">2</span> 로더마다 다른 타입</h3>
+<p>A와 B의 로더가 같은 이름의 파일을 각각 직접 정의했다면 JVM은 두 타입을 구분합니다. 클래스의 타입 정체성에는 바이너리 이름과 클래스를 정의한 로더가 모두 포함되기 때문입니다.</p>
+<h3><span class="seq">3</span> 형변환 검사</h3>
+<p>B의 코드가 기대하는 Order와 A가 만든 Order는 이름만 같습니다. 서로 다른 타입이므로 형변환 검사에서 <code>ClassCastException</code>이 발생합니다.</p><p class="lesson-end">반대로 공통 부모 로더에 위임해 같은 클래스 정의를 얻으면 타입도 같을 수 있습니다. 아래 실습에서는 작은 Token 클래스로 직접 비교합니다.</p><section class="try-it"><h3>플러그인이 두 개면 Order도 무조건 두 종류일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>그렇다</summary><p><strong>설명: </strong>둘이 공통 로더가 이미 정의한 클래스를 받아 쓴다면 Order는 한 종류입니다.</p></details><details name="choice" class="choice"><summary>누가 직접 정의했는지에 달렸다</summary><p><strong>정답: </strong>같은 이름의 클래스를 같은 로더가 정의해 두 플러그인에 건넸다면 같은 타입입니다.</p></details></section><a class="continue" href="jvm-study-09.html">다음 글 · 클래스 초기화: static 필드의 기본값과 실행 순서 →</a></section><details class="extension"><summary>실습 및 추가 설명 (08편)</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">클래스 이름과 정의 로더</h2><p>클래스 로더는 실행에 필요한 클래스를 찾아서 JVM에 제공하는 객체입니다. 예를 들어 플러그인 두 개가 각자의 라이브러리를 쓸 때 서로 다른 로더를 둘 수 있습니다.</p>
 <pre><code>Class&lt;?&gt; a = new IsolatedLoader().define(bytes);
 Class&lt;?&gt; b = new IsolatedLoader().define(bytes);</code></pre>
 <p><code>bytes</code>에는 <code>Lesson08$Token.class</code> 파일을 읽은 내용이 들어 있습니다. 여기서 쓰는 define은 각 로더가 그 바이트로 클래스를 직접 정의하도록 만든 예제 메서드입니다.</p>
 <h3>세 번 비교하면 결과가 한 번만 참이다</h3>
 <table class="steps"><thead><tr><th>비교</th><th>결과</th><th>이유</th></tr></thead><tbody><tr><td>a.getName().equals(b.getName())</td><td>true</td><td>파일에 기록된 이름이 같음</td></tr><tr><td>a == b</td><td>false</td><td>각자 정의한 Class 객체가 다름</td></tr><tr><td>a.isAssignableFrom(b)</td><td>false</td><td>b의 인스턴스를 a 타입 변수에 그대로 넣을 수 없음</td></tr></tbody></table>
-<p>오류 메시지에는 양쪽이 모두 Token으로 보일 수 있습니다. 이때 실제 객체의 <code>getClass().getClassLoader()</code>와 변환하려는 타입의 <code>getClassLoader()</code>를 함께 출력하면 차이가 드러납니다.</p><details class="check"><summary>로더를 두 개 만들었는데 a == b가 참이라면?</summary><p>두 로더가 부모 로더에게 먼저 요청하고 부모가 이미 정의한 클래스를 돌려줬을 수 있습니다. 요청을 받은 로더는 두 개여도 실제로 클래스를 정의한 로더가 하나라면 같은 Class 객체를 받습니다.</p></details></section><h2 id="practice">코드로 확인하기</h2><details class="topic" id="section-4"><summary>기본 로더를 출력하는 실습</summary><section>
+<p>오류 메시지에는 양쪽이 모두 Token으로 보일 수 있습니다. 이때 실제 객체의 <code>getClass().getClassLoader()</code>와 변환하려는 타입의 <code>getClassLoader()</code>를 함께 출력하면 차이가 드러납니다.</p><details class="check"><summary>로더를 두 개 만들었는데 a == b가 참이라면?</summary><p>두 로더가 부모 로더에게 먼저 요청하고 부모가 이미 정의한 클래스를 돌려줬을 수 있습니다. 요청을 받은 로더는 두 개여도 실제로 클래스를 정의한 로더가 하나라면 같은 Class 객체를 받습니다.</p></details></section><h2 id="practice">실습: 클래스 로더 비교</h2><details class="topic" id="section-4"><summary>기본 로더를 출력하는 실습</summary><section>
 <pre><code class="language-java">// file: Lesson08.java
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,18 +19,18 @@ public class Lesson08 {
     public static class Token { }
     static final class IsolatedLoader extends ClassLoader {
         Class&lt;?&gt; define(byte[] bytes) {
-            return defineClass(&quot;Lesson08$Token&quot;, bytes, 0, bytes.length);
+            return defineClass("Lesson08$Token", bytes, 0, bytes.length);
         }
     }
     public static void main(String[] args) throws Exception {
-        System.out.println(&quot;String loader=&quot; + String.class.getClassLoader());
-        System.out.println(&quot;app loader=&quot; + Lesson08.class.getClassLoader());
-        byte[] bytes = Files.readAllBytes(Path.of(&quot;Lesson08$Token.class&quot;));
+        System.out.println("String loader=" + String.class.getClassLoader());
+        System.out.println("app loader=" + Lesson08.class.getClassLoader());
+        byte[] bytes = Files.readAllBytes(Path.of("Lesson08$Token.class"));
         Class&lt;?&gt; first = new IsolatedLoader().define(bytes);
         Class&lt;?&gt; second = new IsolatedLoader().define(bytes);
-        System.out.println(&quot;same name=&quot; + first.getName().equals(second.getName()));
-        System.out.println(&quot;same type=&quot; + (first == second));
-        System.out.println(&quot;assignable=&quot; + first.isAssignableFrom(second));
+        System.out.println("same name=" + first.getName().equals(second.getName()));
+        System.out.println("same type=" + (first == second));
+        System.out.println("assignable=" + first.isAssignableFrom(second));
     }
 }
 </code></pre>
@@ -54,11 +55,11 @@ public class Deep08 {
         ClassLoader parent = Deep08.class.getClassLoader();
         ClassLoader a = new ClassLoader(parent) { };
         ClassLoader b = new ClassLoader(parent) { };
-        Class&lt;?&gt; x = a.loadClass(&quot;Deep08$Item&quot;);
-        Class&lt;?&gt; y = b.loadClass(&quot;Deep08$Item&quot;);
-        System.out.println(&quot;same=&quot; + (x == y));
-        System.out.println(&quot;definedByParent=&quot; + (x.getClassLoader() == parent));
-        System.out.println(&quot;requesterIsDefiner=&quot; + (x.getClassLoader() == a));
+        Class&lt;?&gt; x = a.loadClass("Deep08$Item");
+        Class&lt;?&gt; y = b.loadClass("Deep08$Item");
+        System.out.println("same=" + (x == y));
+        System.out.println("definedByParent=" + (x.getClassLoader() == parent));
+        System.out.println("requesterIsDefiner=" + (x.getClassLoader() == a));
     }
 }
 </code></pre>
@@ -95,18 +96,21 @@ java Deep08
 </tbody></table>
 <p>플러그인 시스템에서 <code>Plugin</code> 인터페이스까지 각 로더가 따로 정의하면 호스트가 알고 있는 Plugin과 플러그인이 구현한 Plugin이 달라질 수 있습니다. 이름이 같아도 호스트의 캐스팅은 실패합니다. 공통 API는 부모 로더에서 공유하고 플러그인의 내부 구현은 따로 격리합니다. 이렇게 하는 이유에는 이름 충돌 방지도 있지만, 플러그인 밖으로 객체를 전달할 때 같은 타입으로 인식하게 하려는 목적도 있습니다.</p>
 <h3>TCCL이 등장하는 이유</h3>
-<p>공통 라이브러리는 상위 로더에서 정의되었지만 실제 구현체는 애플리케이션 로더 아래에 있을 수 있습니다. 부모는 일반적으로 자식의 클래스 경로를 자동 탐색하지 않습니다. Thread Context ClassLoader는 일부 라이브러리나 서비스 탐색 API가 현재 실행 문맥의 로더를 사용하도록 전달하는 수단입니다. 모든 클래스 로딩이 자동으로 TCCL을 쓰는 것은 아니므로 호출하는 API의 규약을 확인해야 합니다.</p>
-<p>장수명 스레드에 이전 배포의 TCCL을 남기면 이전 로더를 붙잡는 경로가 될 수 있습니다. 컨텍스트 로더를 임시로 바꿨다면 작업이 끝난 뒤 원래대로 복원합니다. 플러그인을 해제할 때는 스레드와 콜백을 정리하고 레지스트리에 등록한 내용도 해제해야 합니다. URLClassLoader.close는 파일 자원을 닫는 동작이지 이미 살아 있는 타입과 객체를 강제로 언로드하는 명령이 아닙니다.</p>
+<p>공통 라이브러리는 상위 로더에서 정의되었지만 실제 구현체는 애플리케이션 로더 아래에 있을 수 있습니다. 부모는 일반적으로 자식의 클래스 경로를 자동 탐색하지 않습니다.</p>
+<p>Thread Context ClassLoader는 일부 라이브러리나 서비스 탐색 API가 현재 실행 문맥의 로더를 사용하도록 전달하는 수단입니다. 모든 클래스 로딩이 자동으로 TCCL을 쓰는 것은 아니므로 호출하는 API의 규약을 확인해야 합니다.</p>
+<p>장수명 스레드에 이전 배포의 TCCL을 남기면 이전 로더를 붙잡는 경로가 될 수 있습니다. 컨텍스트 로더를 임시로 바꿨다면 작업이 끝난 뒤 원래대로 복원합니다.</p>
+<p>플러그인을 해제할 때는 스레드와 콜백을 정리하고 레지스트리에 등록한 내용도 해제해야 합니다. URLClassLoader.close는 파일 자원을 닫는 동작이지 이미 살아 있는 타입과 객체를 강제로 언로드하는 명령이 아닙니다.</p>
 <h3>장애 조사에서 남길 정보</h3>
-<p>“com.example.Item을 com.example.Item으로 바꿀 수 없다”는 메시지를 만나면 양쪽 Class 객체의 이름만 비교하지 말고 로더 정보와 코드 출처를 함께 기록합니다. 모듈 정보도 접근 문제에 도움이 됩니다. 정상적인 경우에도 부트스트랩 로더는 null로 표현될 수 있으므로 로그 출력 코드는 null을 처리해야 합니다. JAR 중복 제거는 원인이 중복 정의라는 증거를 확보한 뒤 수행합니다.</p>
+<p>“com.example.Item을 com.example.Item으로 바꿀 수 없다”는 메시지를 만나면 양쪽 Class 객체의 이름만 비교하지 말고 로더 정보와 코드 출처를 함께 기록합니다.</p>
+<p>모듈 정보도 접근 문제에 도움이 됩니다. 정상적인 경우에도 부트스트랩 로더는 null로 표현될 수 있으므로 로그 출력 코드는 null을 처리해야 합니다. JAR 중복 제거는 원인이 중복 정의라는 증거를 확보한 뒤 수행합니다.</p>
 <details class="question"><summary>심화 면접. 부모 우선 위임을 쓰면 모든 의존성 충돌이 해결되나요?</summary><div class="answer"><p><strong>답변:</strong> 아닙니다. 공유되는 타입의 일관성에는 도움이 되지만 부모에 있는 다른 버전이 선택되어 필요한 메서드가 없을 수도 있습니다. 같은 타입을 공유하는 문제와 요구하는 API 버전이 맞는 문제는 다릅니다.</p><p><strong>설계:</strong> 로더가 다른 쪽과 주고받는 API는 공유합니다. 내부 구현에 필요한 의존성은 필요한 범위에서 따로 격리합니다. 어떤 클래스가 어떤 로더에서 정의되는지 명시적으로 확인하겠습니다.</p><p><strong>검증:</strong> 두 로더의 존재만으로 격리를 판단하지 않고 실제 Class 동일성, 정의 로더, 메서드 호환성과 플러그인 해제 후 참조 정리까지 보겠습니다.</p></div></details>
 
 <p>추가 근거: <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ClassLoader.html#loadClass(java.lang.String,boolean)">ClassLoader.loadClass 기본 위임</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/ServiceLoader.html">ServiceLoader</a>.</p>
-</section></details><h2 id="case-study">로더가 둘인데도 같은 타입을 돌려받는 경우</h2><p class="companion"><a href="#section-11">Deep08.java 코드 보기</a></p>
+</section></details><h2 id="case-study">부모 로더에 위임할 때의 타입</h2><p class="companion"><a href="#section-11">Deep08.java 코드 보기</a></p>
 <p>이번에는 <code>Deep08</code>의 same=true를 봅시다. 자식 로더가 요청을 받았지만 상위 로더에 처리를 맡겼습니다. 상위 로더가 이미 정의한 클래스를 돌려주면 자식이 같은 파일을 다시 정의할 필요가 없습니다.</p>
 <p>따라서 로더 인스턴스 수만 세서는 원인을 알 수 없습니다. 클래스 이름과 정의 로더를 확인한 뒤 어느 JAR에서 읽었는지 조사하세요. 공용 인터페이스를 상위 로더에서 한 번만 정의하게 바꾸고 같은 검사로 결과를 비교할 수 있습니다.</p>
 <details class="question"><summary>클래스 파일이 있는데도 NoClassDefFoundError가 나면요?</summary><div class="answer"><p>앞선 로그에 초기화 실패가 있었는지 찾으세요. 명시적으로 이름을 조회하다 찾지 못한 <code>ClassNotFoundException</code>과 달리, 이미 초기화에 실패한 클래스를 다시 써도 <code>NoClassDefFoundError</code>가 발생합니다.</p></div></details>
-<h2 id="more">개념별로 더 읽기</h2><details id="section-1"><summary>용어 풀이</summary>
+<h2 id="more">로딩과 링크 추가 설명</h2><details id="section-1"><summary>용어 풀이</summary>
 
 <table>
 <thead>
@@ -133,7 +137,7 @@ java Deep08
 </tr>
 </tbody></table>
 </details>
-<details class="topic" id="section-3"><summary>JDK 21의 기본 로더를 이해하기</summary><section>
+<details class="topic" id="section-3"><summary>Java 21 기본 로더의 위임 관계</summary><section>
 <table>
 <thead>
 <tr>
@@ -163,9 +167,10 @@ java Deep08
 <td>위임·중복 정의·수명 관리 필요</td>
 </tr>
 </tbody></table>
-<p>“부모”는 Java 클래스 상속 관계가 아니라 로딩 요청을 위임하는 관계입니다. 일반적인 ClassLoader의 기본 loadClass 동작은 이미 로드했는지 확인하고 부모에게 위임한 뒤 자신의 findClass를 시도하는 식입니다. 다만 모든 사용자 로더가 사양상 무조건 동일한 부모 우선 알고리즘을 사용해야 하는 것은 아닙니다. 로딩 제약과 보안·접근 규칙을 만족해야 합니다.</p>
-</section></details><details class="topic" id="section-5"><summary>initiating loader와 defining loader</summary><section>
-<p>로딩을 요청한 로더가 항상 클래스를 직접 정의하는 것은 아닙니다. A 로더가 부모 B에 위임하여 B가 클래스를 정의했다면, A는 로딩을 시작한 initiating loader가 될 수 있고 B가 defining loader입니다. 타입 정체성에서 중요한 것은 정의한 로더입니다.</p>
+<p>클래스 로더의 부모는 자바 상속 관계가 아니라 요청을 대신 처리할 로더입니다. 일반적인 ClassLoader.loadClass는 이미 로드한 클래스가 있는지 확인하고 부모에게 위임합니다. 부모가 찾지 못하면 자신의 findClass를 시도합니다.</p>
+<p>다만 모든 사용자 로더가 사양상 무조건 동일한 부모 우선 알고리즘을 사용해야 하는 것은 아닙니다. 로딩 제약과 보안·접근 규칙을 만족해야 합니다.</p>
+</section></details><details class="topic" id="section-5"><summary>요청을 시작한 로더와 클래스를 정의한 로더</summary><section>
+<p>로더 A가 부모 B에 요청하고 B가 클래스를 정의했다면 A는 initiating loader(로딩 요청을 시작한 로더), B는 defining loader(정의 로더)가 됩니다. 타입을 구분할 때는 요청을 시작한 곳이 아니라 정의 로더를 사용합니다.</p>
 <p>그래서 두 사용자 로더가 부모로 위임하여 같은 라이브러리를 받으면 같은 타입을 공유할 수 있습니다. 반대로 각 로더가 라이브러리를 따로 정의하면, 로더가 다른 쪽에 API 객체를 전달할 때 문제가 생길 수 있습니다. 플러그인 인터페이스를 공통 부모가 정의하고 구현체만 격리하는 패턴은 이 원리를 사용합니다.</p>
 <p>배열 클래스는 일반 class 파일을 읽어 그대로 정의하는 것과 다릅니다. JVM이 배열 클래스를 만들며 참조 배열의 정체성은 구성 요소 타입과 로더에 연결됩니다. 기본형 자체는 별도의 로딩으로 만드는 일반 클래스가 아닙니다. <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html#jvms-5.3.3">근거: JVMS §5.3.3</a></p>
 </section></details><details class="topic" id="section-6"><summary>로딩·링킹·초기화는 다른 사건</summary><section>
@@ -203,11 +208,11 @@ java Deep08
 </section></details><details class="topic" id="section-9"><summary>로딩 제약과 접근 권한</summary><section>
 <p>클래스 로더를 격리하면 같은 이름을 따로 정의할 수 있지만 메서드 시그니처를 통해 타입이 교차할 때 타입 일관성이 필요합니다. JVM의 loading constraints는 로더가 다르다는 이유로 서로 모순되는 타입 관계를 아무렇게나 연결하지 못하게 합니다. 모든 로더의 동일 이름이 항상 같은 타입이라는 뜻도, 항상 완전히 독립적이라는 뜻도 아닙니다.</p>
 <p>패키지 이름만 같다고 같은 런타임 패키지 권한을 자동 공유하지도 않습니다. 정의한 로더와 모듈·접근 규칙까지 관련됩니다. 플러그인에 호스트의 내부 패키지와 같은 문자열 이름을 붙였다고 package-private 멤버를 자유롭게 호출할 수 있다고 생각하면 안 됩니다.</p>
-<p>이 때문에 공통 API는 호스트와 플러그인이 같은 정의를 공유하고 구현체와 전용 라이브러리는 격리하는 경계가 필요합니다. &#39;child-first로 바꾸면 모든 충돌 해결&#39; 같은 규칙은 없습니다. 어떤 타입을 경계 너머로 전달할지, 어느 로더가 정의할지부터 설계해야 합니다.</p>
+<p>이 때문에 공통 API는 호스트와 플러그인이 같은 정의를 공유하고 구현체와 전용 라이브러리는 격리하는 경계가 필요합니다. 'child-first로 바꾸면 모든 충돌 해결' 같은 규칙은 없습니다. 어떤 타입을 경계 너머로 전달할지, 어느 로더가 정의할지부터 설계해야 합니다.</p>
 <details class="question"><summary>심화 Q. 클래스를 초기화하지 않고 로드하면 아무 부수 효과도 없나요?</summary><div class="answer"><p>그 클래스의 static 초기화를 요청하지 않는 것과 전체 로딩 과정이 무부수 효과라는 것은 다릅니다. 사용자 로더 자체의 코드가 파일·네트워크를 읽거나 다른 작업을 할 수 있습니다.</p><p>또한 타입 메타데이터와 의존 관계를 준비하는 JVM 작업도 있습니다. initialize=false는 '모든 작업을 하지 않는다'는 플래그가 아니라 초기화 요청 여부의 제어입니다.</p></div></details>
 
-</section></details><details class="topic" id="section-10"><summary>클래스 로더는 이름을 타입으로 만드는 경계다</summary><section>
-<p>바이너리 이름이 같은 클래스라도 정의 로더가 다르면 별개의 타입일 수 있습니다. 반대로 두 로더가 모두 부모에게 위임해서 부모가 정의한 하나의 클래스를 받았다면 서로 다른 요청 경로를 거쳐도 같은 타입을 얻을 수 있습니다.</p>
+</section></details><details class="topic" id="section-10"><summary>부모에게 위임하면 로더가 달라도 같은 클래스가 될까?</summary><section>
+<p>두 요청이 같은 부모에게 위임되고 부모가 정의한 클래스 하나를 받았다면 로더가 달라도 결과는 같은 타입입니다. 반면 각자 클래스를 정의하면 이름이 같아도 별개의 타입입니다.</p>
 <p>기존 예제의 두 로더는 같은 바이트를 직접 정의해서 차이를 드러냅니다. 일반적인 부모 우선 위임 흐름과 일부러 조건을 달리한 실습입니다. 따라서 “로더 객체를 두 개 만들면 언제나 클래스도 두 개 생긴다”로 일반화하면 안 됩니다. <strong>최종적으로 누가 정의했는지</strong>가 중요합니다.</p>
 <h3>같은 바이트인데 다른 타입이 되는 실험의 순서</h3>
 <table>
@@ -255,11 +260,12 @@ java Deep08
 <p>직접 이름을 주고 클래스를 찾는 API에서 찾기에 실패하면 ClassNotFoundException을 볼 수 있습니다. 반면 실행 중 필요한 클래스 정의를 사용할 수 없는 상황에서는 NoClassDefFoundError를 볼 수 있습니다. 파일이 정말 빠졌을 수도 있지만 그 클래스의 초기화가 앞서 실패해 잘못된 상태가 된 경우도 조사해야 합니다.</p>
 <p>그래서 마지막 오류 메시지만 검색하지 말고 프로세스 시작부터 <strong>처음 발생한 실패</strong>를 찾는 것이 중요합니다. 첫 오류가 초기화 중 설정 파일 읽기 실패였는데 나중의 NoClassDefFoundError만 보고 JAR을 추가하면 실제 원인은 남습니다. 클래스 경로·정의 로더·초기화 실패라는 세 질문을 분리해 보세요.</p>
 <h3>재배포 때 메모리가 늘어나는 경로를 추적하기</h3>
-<p>이전 배포의 클래스 로더를 쓰지 않는다고 생각해도 참조가 남아 있을 수 있습니다. 오래 살아 있는 스레드의 컨텍스트 로더, 등록한 콜백, static 컬렉션 등이 예전 로더나 그 로더가 만든 클래스의 객체를 계속 참조할 수 있습니다. 그러면 로더와 관련 클래스의 생존에 영향을 줍니다. 재배포 횟수만큼 메타데이터가 늘어나는 경우에는 “Metaspace가 작다”보다 “이전 배포에 도달하는 경로가 남는가”를 먼저 조사합니다.</p>
+<p>이전 배포의 클래스 로더를 쓰지 않는다고 생각해도 참조가 남아 있을 수 있습니다. 오래 살아 있는 스레드의 컨텍스트 로더, 등록한 콜백, static 컬렉션 등이 예전 로더나 그 로더가 만든 클래스의 객체를 계속 참조할 수 있습니다.</p>
+<p>그러면 로더와 관련 클래스의 생존에 영향을 줍니다. 재배포 횟수만큼 메타데이터가 늘어나는 경우에는 “Metaspace가 작다”보다 “이전 배포에 도달하는 경로가 남는가”를 먼저 조사합니다.</p>
 <p>다만 객체 하나가 사라졌다고 그 객체의 클래스가 즉시 언로드되는 것은 아닙니다. 클래스 언로딩은 로더의 도달 가능성 및 JVM·수집기의 처리 조건과 연결됩니다. 애플리케이션이 만든 객체 수명과 그 타입 정의의 수명은 별도로 봐야 합니다. 로더 통계와 Heap의 유지 경로를 함께 확인하면 양쪽을 연결할 수 있습니다.</p>
 <details class="question"><summary>확인 문제. 클래스 로더 누수라면 Heap dump는 볼 필요가 없나요?</summary><div class="answer"><p><strong>판단:</strong> 볼 가치가 있습니다. 클래스 메타데이터가 Native 쪽 Metaspace를 사용하더라도, 그 수명을 붙잡는 원인은 Heap 객체의 참조 경로일 수 있기 때문입니다.</p><p><strong>조사 예:</strong> 재배포 전후의 로더 수와 클래스 수를 비교하고 이전 로더 또는 이전 배포의 객체를 붙잡는 장수명 스레드·컬렉션·콜백을 찾습니다. 사용하지 않는 로더라는 판단은 이름이 아니라 현재 배포와의 관계 및 참조 경로로 확인합니다.</p><p><strong>꼬리질문:</strong> Metaspace 한도를 늘리면 해결되나요? 임시 여유는 생길 수 있지만 재배포마다 유지 경로가 추가된다면 같은 문제가 늦게 반복될 뿐입니다. 등록 해제와 종료 처리 등 수명을 끊는 수정이 필요합니다.</p></div></details>
 
-</section></details><h2 id="section-12">면접 질문과 답변</h2>
+</section></details><h2 id="section-12">확인 문제</h2>
 <details class="question"><summary>Q1. 같은 이름의 클래스끼리 왜 캐스팅이 실패하나요?</summary><div class="answer"><p>정체성에 defining loader가 포함되기 때문입니다. 이름과 바이트가 같아도 서로 다른 로더가 정의하면 다른 타입일 수 있습니다. getClass().getClassLoader()와 클래스 출처를 함께 확인하면 중복 로딩을 조사할 수 있습니다.</p><p>플러그인 A와 B가 같은 패키지의 DTO를 각각 정의하면 클래스 이름 출력은 같아도 JVM 타입은 다릅니다. 객체를 전달하는 경계에서 ClassCastException 등이 드러날 수 있습니다.</p><p>공통 API를 어떤 로더가 정의하도록 할지 설계해야 하며 이름 문자열만 비교해서 호환성을 판단하지 않습니다.</p></div></details>
 <details class="question"><summary>Q2. Bootstrap 로더가 null이면 클래스가 로드되지 않았다는 뜻인가요?</summary><div class="answer"><p>아닙니다. Class.getClassLoader()가 Bootstrap을 null로 표현할 수 있는 API 규칙입니다. String.class가 존재하며 사용 가능한 사실과 모순되지 않습니다. null을 실패 표시로 해석하면 안 됩니다.</p><p>핵심 클래스의 getClassLoader 결과가 null인 것은 API의 표현 방식입니다. String이 실제로 존재하고 동작하는 것과 모순되지 않습니다.</p><p>null을 로딩 실패로 처리하는 진단 코드를 만들지 말고 Bootstrap 정의 여부를 구분해 출력하세요.</p></div></details>
 <details class="question"><summary>Q3. 부모 우선 위임은 JVM의 절대 규칙인가요?</summary><div class="answer"><p>기본 ClassLoader 구현에서 중요한 전략이지만, 모든 사용자 로더가 반드시 같은 방식으로 구현되는 것은 아닙니다. 컨테이너나 플러그인은 다른 로딩 정책을 사용할 수 있습니다. 그래도 타입 안정성을 위한 로딩 제약과 접근 규칙은 지켜야 합니다. 다른 정책이 가능하다고 해서 임의로 중복 정의해도 안전한 것은 아닙니다.</p><p>일반적인 ClassLoader 구현의 위임 관행과 JVM의 타입 안전성 규칙은 다른 층위입니다. 특정 시스템은 격리 목적 등으로 다른 탐색 순서를 구현할 수 있습니다.</p><p>위임을 바꾸면 중복 타입과 접근 경계 문제가 생길 수 있으므로 공유 API의 정의 위치를 검토해야 합니다.</p></div></details>
@@ -275,4 +281,4 @@ java Deep08
 <li><a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.2">JLS §12.2 로딩</a>.</li>
 </ul>
 <p>두 IsolatedLoader가 직접 define하지 않고 부모에 Token 로딩을 위임하도록 바꾸면 같은 타입을 얻는지 비교하세요. 직접 정의와 위임의 차이를 말로 설명하는 것이 핵심입니다.</p>
-</section></details></details><p class="scope">Java 21 기준입니다. 예제 속 장애와 수치는 설명을 위해 구성했습니다.</p></article><nav aria-label="연재 이동"><a href="/posts/jvm-study-07.html">← 07 · 클래스 파일에 적힌 #17은 무슨 뜻일까?</a><a href="/posts/jvm-study-09.html">09 · 42를 넣었는데 처음 읽은 값은 왜 0일까? →</a></nav><footer>thisisnew · JVM 학습 연재 · 공식 사양과 구현을 구분해 읽기</footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</section></details></details><p class="scope">Java 21 기준입니다. 예제 속 장애와 수치는 설명을 위해 구성했습니다.</p></article><nav aria-label="연재 이동"><a href="/posts/jvm-study-07.html">← 07 · 클래스 파일 구조와 상수 풀: 메서드 참조를 읽는 법</a><a href="/posts/jvm-study-09.html">09 · 클래스 초기화: static 필드의 기본값과 실행 순서 →</a></nav><footer>thisisnew · JVM 학습 연재 · 공식 사양과 구현을 구분해 읽기</footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
