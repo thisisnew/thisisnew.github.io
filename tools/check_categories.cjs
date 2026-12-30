@@ -83,5 +83,21 @@ for(const width of [390,1440]){
  if(!p.url().includes('category='+series)||await p.locator('.post:visible').count()!==size)throw Error(slug+' return');
 }
 console.log('PASS: all dev-log archives, search, every lesson, previous/next and return at two widths');
+// Reproduce the reader's actual archive-card click, not only direct article URLs.
+for(const width of [1440,390]){
+ await p.setViewportSize({width,height:960});
+ for(const [category,n] of [['kafka','05'],['redis','22']]){
+  await p.goto('http://localhost:8123/?category='+category+'#archive');
+  const card=p.locator('.post:visible[href="posts/'+category+'-study-'+n+'.html"]');
+  const title=(await card.locator('h3').textContent()).trim();
+  const summary=(await card.locator('p').textContent()).trim();
+  await card.click();
+  await p.waitForURL('**/posts/'+category+'-study-'+n+'.html');
+  if((await p.locator('h1').textContent()).trim()!==title)throw Error('archive clicked title mismatch: '+category+' '+n);
+  if(await p.locator('meta[name="description"]').getAttribute('content')!==summary)throw Error('archive clicked summary mismatch: '+category+' '+n);
+  if(!(await p.title()).includes(title))throw Error('archive clicked browser title mismatch: '+category+' '+n);
+ }
+}
+console.log('PASS: Kafka/Redis archive card clicks agree with article title, browser title and summary on desktop and mobile');
 await require('./check_kafka_course.cjs').checkKafkaCourse(p,'http://localhost:8123',!root.endsWith('/_site'));
 if(errors.length)throw Error(errors.join('\n'));console.log('PASS: desktop/mobile category counts, numeric order, search, URL restore, no overflow, article return links, no JS errors');await b.close();server.close()})().catch(e=>{console.error(e);process.exit(1)});

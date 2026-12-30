@@ -4,6 +4,7 @@ import json,re,sys
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.parse import urlsplit,unquote
+from check_study_labels import check_study_labels
 ROOT=Path(__file__).resolve().parents[1]
 class Page(HTMLParser):
  def __init__(self):super().__init__(convert_charrefs=True);self.ids=[];self.links=[];self.text=[];self.details=0;self.summary=0;self.questions=0;self.code=0;self.stack=[];self.errors=[]
@@ -19,7 +20,7 @@ class Page(HTMLParser):
   if tag=='code':self.code+=1
  def handle_data(self,s):self.text.append(s)
 def verify():
- pages={};errors=[];externals=set();rows=[]
+ pages={};errors=check_study_labels(ROOT);externals=set();rows=[]
  for p in ROOT.rglob('*.html'):
   if '.git' in p.parts:continue
   parser=Page();parser.feed(p.read_text());pages[p]=parser

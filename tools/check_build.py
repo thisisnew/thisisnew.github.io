@@ -5,11 +5,12 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from check_study_labels import check_study_labels
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = 'https://thisisnew.github.io'
 out = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / '_site').resolve()
-errors = []
+errors = check_study_labels(out, built=True)
 pages = sorted(out.rglob('*.html'))
 sources = [ROOT / 'index.html', ROOT / 'about.html', *(ROOT / 'posts').rglob('*.html'), *(ROOT / 'learning').rglob('*.html')]
 if len(pages) != len(sources):

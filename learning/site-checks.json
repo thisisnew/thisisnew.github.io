@@ -5,280 +5,280 @@
   "lessons_detail": [
     {
       "lesson": 1,
-      "bytes": 99551,
-      "text_chars": 42864,
+      "bytes": 99514,
+      "text_chars": 42893,
       "questions": 49,
       "interview_questions": 39,
       "code_blocks": 21
     },
     {
       "lesson": 2,
-      "bytes": 54439,
-      "text_chars": 22148,
+      "bytes": 54295,
+      "text_chars": 22179,
       "questions": 35,
       "interview_questions": 16,
       "code_blocks": 6
     },
     {
       "lesson": 3,
-      "bytes": 44157,
-      "text_chars": 17532,
+      "bytes": 44032,
+      "text_chars": 17578,
       "questions": 30,
       "interview_questions": 16,
       "code_blocks": 4
     },
     {
       "lesson": 4,
-      "bytes": 45687,
-      "text_chars": 19467,
+      "bytes": 45633,
+      "text_chars": 19522,
       "questions": 31,
       "interview_questions": 16,
       "code_blocks": 7
     },
     {
       "lesson": 5,
-      "bytes": 45514,
-      "text_chars": 19296,
+      "bytes": 45429,
+      "text_chars": 19345,
       "questions": 31,
       "interview_questions": 16,
       "code_blocks": 7
     },
     {
       "lesson": 6,
-      "bytes": 42638,
-      "text_chars": 17405,
+      "bytes": 42553,
+      "text_chars": 17454,
       "questions": 30,
       "interview_questions": 16,
       "code_blocks": 5
     },
     {
       "lesson": 7,
-      "bytes": 42163,
-      "text_chars": 17093,
+      "bytes": 42002,
+      "text_chars": 17129,
       "questions": 30,
       "interview_questions": 16,
       "code_blocks": 6
     },
     {
       "lesson": 8,
-      "bytes": 39603,
-      "text_chars": 15155,
+      "bytes": 39470,
+      "text_chars": 15215,
       "questions": 30,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 9,
-      "bytes": 38185,
-      "text_chars": 15063,
+      "bytes": 38113,
+      "text_chars": 15088,
       "questions": 30,
       "interview_questions": 16,
       "code_blocks": 3
     },
     {
       "lesson": 10,
-      "bytes": 40187,
-      "text_chars": 15182,
+      "bytes": 40089,
+      "text_chars": 15234,
       "questions": 30,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 11,
-      "bytes": 51725,
-      "text_chars": 20685,
+      "bytes": 51597,
+      "text_chars": 20728,
       "questions": 48,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 12,
-      "bytes": 48556,
-      "text_chars": 20347,
+      "bytes": 48395,
+      "text_chars": 20393,
       "questions": 43,
       "interview_questions": 16,
       "code_blocks": 3
     },
     {
       "lesson": 13,
-      "bytes": 45419,
-      "text_chars": 17885,
+      "bytes": 45384,
+      "text_chars": 17950,
       "questions": 43,
       "interview_questions": 16,
       "code_blocks": 12
     },
     {
       "lesson": 14,
-      "bytes": 49201,
-      "text_chars": 20526,
+      "bytes": 49095,
+      "text_chars": 20578,
       "questions": 44,
       "interview_questions": 16,
       "code_blocks": 4
     },
     {
       "lesson": 15,
-      "bytes": 51313,
-      "text_chars": 21062,
+      "bytes": 51582,
+      "text_chars": 21123,
       "questions": 48,
       "interview_questions": 16,
       "code_blocks": 3
     },
     {
       "lesson": 16,
-      "bytes": 40446,
-      "text_chars": 15753,
+      "bytes": 40380,
+      "text_chars": 15788,
       "questions": 32,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 17,
-      "bytes": 40347,
-      "text_chars": 14837,
+      "bytes": 40199,
+      "text_chars": 14888,
       "questions": 32,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 18,
-      "bytes": 40040,
-      "text_chars": 15591,
+      "bytes": 39970,
+      "text_chars": 15650,
       "questions": 32,
       "interview_questions": 16,
       "code_blocks": 4
     },
     {
       "lesson": 19,
-      "bytes": 39461,
-      "text_chars": 15258,
+      "bytes": 39363,
+      "text_chars": 15308,
       "questions": 32,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 20,
-      "bytes": 40396,
-      "text_chars": 15882,
+      "bytes": 40300,
+      "text_chars": 15931,
       "questions": 32,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 21,
-      "bytes": 40291,
-      "text_chars": 15965,
+      "bytes": 40227,
+      "text_chars": 16028,
       "questions": 32,
       "interview_questions": 16,
       "code_blocks": 4
     },
     {
       "lesson": 22,
-      "bytes": 37347,
-      "text_chars": 14166,
+      "bytes": 37208,
+      "text_chars": 14220,
       "questions": 31,
       "interview_questions": 16,
       "code_blocks": 3
     },
     {
       "lesson": 23,
-      "bytes": 38571,
-      "text_chars": 14418,
+      "bytes": 38441,
+      "text_chars": 14466,
       "questions": 31,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 24,
-      "bytes": 37301,
-      "text_chars": 14428,
+      "bytes": 37194,
+      "text_chars": 14481,
       "questions": 31,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 25,
-      "bytes": 37835,
-      "text_chars": 14301,
+      "bytes": 37745,
+      "text_chars": 14358,
       "questions": 31,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 26,
-      "bytes": 46206,
-      "text_chars": 18917,
+      "bytes": 46148,
+      "text_chars": 18975,
       "questions": 37,
       "interview_questions": 16,
       "code_blocks": 5
     },
     {
       "lesson": 27,
-      "bytes": 46214,
-      "text_chars": 19221,
+      "bytes": 46095,
+      "text_chars": 19271,
       "questions": 37,
       "interview_questions": 16,
       "code_blocks": 4
     },
     {
       "lesson": 28,
-      "bytes": 45436,
-      "text_chars": 18150,
+      "bytes": 45345,
+      "text_chars": 18198,
       "questions": 37,
       "interview_questions": 16,
       "code_blocks": 4
     },
     {
       "lesson": 29,
-      "bytes": 40568,
-      "text_chars": 15657,
+      "bytes": 40419,
+      "text_chars": 15699,
       "questions": 37,
       "interview_questions": 16,
       "code_blocks": 4
     },
     {
       "lesson": 30,
-      "bytes": 41544,
-      "text_chars": 16207,
+      "bytes": 41384,
+      "text_chars": 16244,
       "questions": 36,
       "interview_questions": 16,
       "code_blocks": 2
     },
     {
       "lesson": 31,
-      "bytes": 43356,
-      "text_chars": 18226,
+      "bytes": 43289,
+      "text_chars": 18284,
       "questions": 36,
       "interview_questions": 16,
       "code_blocks": 8
     },
     {
       "lesson": 32,
-      "bytes": 47641,
-      "text_chars": 19101,
+      "bytes": 47572,
+      "text_chars": 19157,
       "questions": 38,
       "interview_questions": 16,
       "code_blocks": 5
     },
     {
       "lesson": 33,
-      "bytes": 41621,
-      "text_chars": 16475,
+      "bytes": 41505,
+      "text_chars": 16535,
       "questions": 36,
       "interview_questions": 16,
       "code_blocks": 3
     },
     {
       "lesson": 34,
-      "bytes": 42052,
-      "text_chars": 15871,
+      "bytes": 41964,
+      "text_chars": 15960,
       "questions": 36,
       "interview_questions": 16,
       "code_blocks": 3
     },
     {
       "lesson": 35,
-      "bytes": 42099,
-      "text_chars": 15997,
+      "bytes": 42061,
+      "text_chars": 16061,
       "questions": 36,
       "interview_questions": 16,
       "code_blocks": 1
