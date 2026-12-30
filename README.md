@@ -94,3 +94,11 @@ python3 -m http.server 8000 -d _site
 홈은 글을 DEV LOG와 STUDY NOTES로 나누고 DEV LOG를 먼저 보여준다. `data-category="project"`(더글), `data-category="douglas"`(DOUGLAS), `data-category="suite"`(INBOUND-AI-SUITE) 카드는 `#experience`에, 나머지는 `#articles`에 둔다. 첫 화면에는 연재마다 앞 2편만 보이고 나머지는 사이드바의 연재 이름이나 "전체 글"로 연다. 새 DEV LOG 주제를 만들면 `index.html`의 `experience` 목록과 사이드바 링크에 추가한다.
 
 첫 화면에서는 STUDY NOTES를 주제 카드(`#topics`)로만 보여준다. 주제를 고르거나 검색하거나 전체 글을 누르면 글 목록을 펼친다. STUDY NOTES에 글을 추가하면 주제 카드의 편 수도 함께 고친다. 편 수가 실제 글 수와 다르면 `tools/check_categories.cjs`가 실패한다.
+
+## 외부 자료와 라이선스
+
+- 아이콘 `assets/icons.svg`: [Primer Octicons](https://github.com/primer/octicons), MIT
+- 본문 글꼴: [Pretendard](https://github.com/orioncactus/pretendard) v1.3.9, SIL OFL 1.1
+- 첫 화면 글꼴: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P), [VT323](https://fonts.google.com/specimen/VT323), SIL OFL 1.1
+- 디자인 지침: [impeccable](https://github.com/pbakaus/impeccable), Apache 2.0 · [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines), MIT
+- 첫 화면 그림 `assets/hero-scene.svg`: 직접 제작
