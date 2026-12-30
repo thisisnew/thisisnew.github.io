@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="코드를 한 줄씩 읽는 대신 명세와 모델, 테스트를 봤다."><title>DOUGLAS 개발기 05 · Swift도 모르면서 뭘 보고 만들었냐면 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<body data-series="douglas">
+<main class="dougle-story">
+<a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
+<header><p class="meta">DOUGLAS 개발기 05 / 06</p><h1>Swift도 모르면서 뭘 보고 만들었냐면</h1></header>
+<article>
+<p>코드를 한 줄씩 읽지는 않았다. 봐도 모르니까. 대신 두 가지를 봤다. 내가 정한 모델이 코드에 그대로 있는지, 그리고 흐름이 틀리면 테스트가 잡아주는지.</p>
+<p>처음 명세는 말로 썼다. ‘케이스 4, 구현하는데 에이전트가 한 명’ 이런 식으로 아홉 개를 적고, 마지막 단계 직전에는 반드시 물어보라고 했다. 그 끝에 ‘반드시.’를 한 번 더 썼다. 근데 케이스는 아무리 적어도 빠지는 게 나온다. 그래서 AI랑 다듬어서 지금 어떤 상태이고 다음에 어디로 갈 수 있는지를 적은 <a href="https://github.com/thisisnew/douglas-ai/commit/36a4bd8">명세서</a>로 바꿨다. 제일 효과를 본 게 이 모델링이다. 모델을 먼저 잡고 그대로 만들게 하니까 결과가 훨씬 좋아졌다.</p>
+<p>구조는 그냥 두면 금방 무너졌다. 방을 관리하는 파일 하나가 7,052줄까지 커져서 <a href="https://github.com/thisisnew/douglas-ai/commit/bcf3154">셋으로 나눴다</a>. 나눠도 하나는 4,011줄이었다. 방 하나에 흩어져 있던 값 30개도 <a href="https://github.com/thisisnew/douglas-ai/commit/dee589b">다섯 묶음으로 정리했다</a>.</p>
+<p>테스트도 전부 Claude가 썼다. 한때는 다 돌리는 데 1시간 반이 걸려서 <a href="https://github.com/thisisnew/douglas-ai/commit/09ece4a">3초로 줄였다</a>. 그때 827개였고 나중에 1,500개를 넘겼다. 그래도 리팩토링하다가 흐름이 깨졌다. 토론 중에는 도구를 못 쓰게 막아뒀는데 그게 풀려서 <a href="https://github.com/thisisnew/douglas-ai/commit/d3eaee2">에이전트가 토론하다 말고 셸 명령을 실행하고 있었다</a>. 고치면서 회귀 테스트를 붙였다. 테스트 개수가 많다고 안심할 일은 아니더라.</p>
+</article>
+<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-04.html">← 04. 언제 사람한테 물어봐야 할까</a><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-06.html">06. 이걸 내가 만들었다고 할 수 있을까 →</a></nav>
+</main>
+</body>
+</html>

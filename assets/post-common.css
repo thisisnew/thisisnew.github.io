@@ -5,6 +5,7 @@ body:not(:has(.layout)) .post-dates{margin:6px 0!important;font-size:14px!import
 
 /* 어두운 화면. 홈과 같은 규칙이라 body.light 가 어두운 쪽이다(pixel-quest.css 참고). */
 body.light[data-series]{--series-ink:#e3c9f5;--series-tint:#3b3a5c;--series-edge:#9a86bd}
+body.light[data-series="douglas"]{--series-ink:#f3bcd8;--series-tint:#4b3249;--series-edge:#b9769b}
 body.light[data-series="mysql"]{--series-ink:#a5d8ee;--series-tint:#2c4359;--series-edge:#5f9ab3}
 body.light[data-series="jvm"]{--series-ink:#f3c79f;--series-tint:#4d3d43;--series-edge:#b98a60}
 body.light[data-series="aws"]{--series-ink:#b9dea0;--series-tint:#33473f;--series-edge:#7ba062}

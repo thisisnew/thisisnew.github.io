@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="일을 어느 에이전트한테 줄지 고르면서 만난 한글 조사, Jira 티켓, 요청 종류 문제."><title>DOUGLAS 개발기 02 · 이건 누구한테 시켜야 하지 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<body data-series="douglas">
+<main class="dougle-story">
+<a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
+<header><p class="meta">DOUGLAS 개발기 02 / 06</p><h1>이건 누구한테 시켜야 하지</h1></header>
+<article>
+<p>에이전트가 여러 명이면 일을 누구한테 줄지부터 정해야 한다. 제일 편한 건 LLM한테 골라달라고 하는 거다. 근데 매번 그렇게 하면 너무 느리다. 그래서 ‘백엔드한테 이거 시켜’처럼 누가 봐도 뻔한 건 코드로 고르고, 애매한 것만 LLM한테 물어보기로 했다.</p>
+<p>뻔한 줄 알았는데 한국어가 걸렸다. ‘프론트가’, ‘백엔드를’처럼 <a href="https://github.com/thisisnew/douglas-ai/commit/2d18d49">조사가 붙으면 못 찾더라</a>. 조사를 떼고 나니 다음 날엔 <a href="https://github.com/thisisnew/douglas-ai/commit/056f60f">‘프론트한테’, ‘프론트보고’가 안 됐다</a>. ‘개발자’라는 말이 겹친다고 프론트엔드 일을 백엔드한테 주기도 해서 <a href="https://github.com/thisisnew/douglas-ai/commit/a9be505">둘이 부딪치면 아예 후보에서 빼게 했다</a>.</p>
+<p>LLM한테 맡긴 쪽도 틀렸다. Jira 티켓을 같이 넘기면 내가 시킨 일보다 티켓 내용에 끌려가서 엉뚱한 에이전트를 데려왔다. <a href="https://github.com/thisisnew/douglas-ai/commit/cc09c37">내 요청을 앞에 두고 티켓은 참고 자료라고 못을 박았다</a>.</p>
+<p>요청 종류를 나누는 것도 계속 바뀌었다. 간단한 질문인지 구현인지에 따라 거치는 단계가 다른데, 이 종류를 <a href="https://github.com/thisisnew/douglas-ai/commit/ef48a66">8개로 늘렸다가</a> 하루 만에 <a href="https://github.com/thisisnew/douglas-ai/commit/fe07539">4개로 줄였고</a> 이틀 뒤엔 <a href="https://github.com/thisisnew/douglas-ai/commit/7e27e07">2개가 됐다</a>. 그다음 날 <a href="https://github.com/thisisnew/douglas-ai/commit/59b3e41">토론을 다시 넣었다</a>. 처음부터 잘게 나눠봤자 거치는 단계가 똑같으면 나눈 의미가 없더라.</p>
+</article>
+<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-01.html">← 01. AI한테 역할을 나눠주면 어떨까</a><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-03.html">03. AI끼리 토론하면 답이 나아질까 →</a></nav>
+</main>
+</body>
+</html>

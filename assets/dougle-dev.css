@@ -1,3 +1,4 @@
+[data-category="douglas"],[data-filter="douglas"],[data-category-link="douglas"],body[data-series="douglas"]{--series-ink:#7a2f5c;--series-tint:#f8e4ef;--series-edge:#cf8fb3}
 [data-category="project"],[data-filter="project"],[data-category-link="project"],body[data-series="project"]{--series-ink:#5a3882;--series-tint:#eee6f7;--series-edge:#ad90cd}
 body:not(:has(.layout)) main.dougle-story{max-width:830px!important;padding:clamp(16px,4vw,40px)!important}
 .dougle-story h1,.dougle-story article p,.dougle-story .dougle-nav a{word-break:keep-all;overflow-wrap:anywhere}

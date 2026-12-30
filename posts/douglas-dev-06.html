@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="결정성과 유지보수에서 겪은 한계, 다시 만든다면 바꿀 것."><title>DOUGLAS 개발기 06 · 이걸 내가 만들었다고 할 수 있을까 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<body data-series="douglas">
+<main class="dougle-story">
+<a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
+<header><p class="meta">DOUGLAS 개발기 06 / 06</p><h1>이걸 내가 만들었다고 할 수 있을까</h1></header>
+<article>
+<p>적당히 타협하면 쓸 수 있는 물건은 나온다. 근데 만들수록 이상하게 화가 늘었다. 프롬프트를 조금만 바꿔도 결과가 달라지고, 내가 당연하다고 생각해서 안 적은 건 여지없이 다르게 나왔다. 코드는 테스트로 묶어둘 수 있는데 LLM의 대답은 어떻게 묶어야 할지 모르겠더라.</p>
+<p>내가 빨리 쳐서 생긴 문제도 있었다. 답이 오기 전에 또 입력하면 요청이 겹치면서 흐름이 꼬였다. 이건 로딩 표시를 넣어서 풀었다. 결과가 흔들리는 원인 하나는 내 타이핑이었던 거다.</p>
+<p>누가 ‘그건 어떻게 작동해요?’라고 물으면 자신 있게 답을 못 했다. 흐름은 설명할 수 있는데 Swift 안쪽은 모르니까. 설치형 앱이라 사람마다 다른 맥에서 돌아가는지도 봐야 하고 업데이트도 챙겨야 했다. 만들기 전에는 몰랐던 일이다. 다시 만든다면 내가 잘 아는 웹 서비스로 하겠다.</p>
+<p>하나로 다 하려고 한 것도 바꾸고 싶다. 뭐든 하는 도구 하나보다 할 일이 뚜렷한 도구 여러 개를 묶는 게 낫겠더라. DOUGLAS는 그걸 담는 껍데기만 하면 된다. 사실 고치느라 바빠서 정작 나는 많이 못 썼다. 이걸 내가 만들었다고 할 수 있냐고 하면, 뭘 만들지 정하고 모델을 잡은 건 나다. 나머지는 아직 잘 모르겠다. 코드는 <a href="https://github.com/thisisnew/douglas-ai">여기</a> 있다.</p>
+</article>
+<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-05.html">← 05. Swift도 모르면서 뭘 보고 만들었냐면</a><a href="/?category=douglas#archive">연재 목록</a></nav>
+</main>
+</body>
+</html>
