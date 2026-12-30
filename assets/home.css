@@ -40,3 +40,5 @@ body.light .topic h3{color:#ffdfa1}
 body.light .topic p{color:#e4d9cd}
 body.light .topic-count{color:var(--series-tint)}
 body.light .hero-links a{color:#352a42!important}
+#series-more{display:flex;flex-wrap:wrap;gap:8px 24px}
+#series-more[hidden]{display:none}
