@@ -74,3 +74,13 @@ boundaries, runs Kafka 4.3.1 + Spring integration, then deploys static pages onl
 - 브라우저 검사: `node scripts/check-redis-browser.cjs` 및 `node tools/check_categories.cjs` (Playwright + Chromium 필요; `CHROME_PATH` 선택 가능).
 - 검증 범위: `learning/redis/verification.html`. 생성·구조 검사와 실제 코드 실행·장애 검증·배포 검증은 서로 다릅니다.
 - 공통 픽셀 스킨을 유지하며 Redis는 연한 적색으로 구분합니다.
+
+## 배포본 만들기
+
+`posts/` 원본은 고치지 않는다. 배포할 때 `tools/build_site.py` 가 `_site` 에 복사본을 만들면서 모든 글에 공통으로 필요한 요소를 넣는다. 새 글도 홈 목록에 카드를 추가하고 커밋하면 자동으로 적용된다.
+
+```bash
+python3 tools/build_site.py
+python3 tools/check_build.py
+python3 -m http.server 8000 -d _site
+```
