@@ -13,3 +13,48 @@ body[data-series="redis"]>main article .redis-intro {
   line-height: 1.8;
   margin-bottom: 28px;
 }
+
+/* Redis 학습 도식: 문자열로도 읽히는 카드, 화면 크기에 따라 단계 흐름을 세로로 배치 */
+body[data-series="redis"] > main .redis-diagram{
+  margin:28px 0 24px; padding:18px;
+  border:1px solid var(--rule);border-radius:10px;background:var(--surface);
+  min-width:0; max-width:100%; box-sizing:border-box;
+}
+body[data-series="redis"] > main .redis-diagram figcaption{
+  margin-bottom:14px;font-weight:700;font-size:16.5px;color:var(--ink);
+}
+body[data-series="redis"] > main .redis-diagram-grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;
+  padding:0!important;margin:0!important;gap:16px;align-items:stretch;
+}
+body[data-series="redis"] > main .redis-diagram-grid.redis-compare{
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+}
+body[data-series="redis"] > main .redis-diagram-grid>li{
+  display:flex;flex-direction:column;position:relative;gap:7px;
+  min-width:0;margin:0!important;padding:12px;
+  border:1px solid var(--rule-strong);border-radius:8px;
+  background:var(--tint);color:var(--ink);line-height:1.6!important;font-size:14.5px!important;
+  overflow-wrap:anywhere;word-break:keep-all;
+}
+body[data-series="redis"] > main .redis-sequence>li:not(:last-child)::after{
+  content:"→";position:absolute;right:-15px;top:50%;transform:translateY(-50%);
+  color:var(--soft);font-size:16px;font-weight:700;line-height:1;
+}
+body[data-series="redis"] > main .redis-diagram-label{font-weight:700;display:block;color:var(--ink)}
+body[data-series="redis"] > main .redis-diagram-value{font-size:14px;display:block;color:var(--ink)}
+body[data-series="redis"] > main .redis-diagram-note{font-size:13px!important;color:var(--soft)!important;margin:12px 0 0!important}
+body[data-series="redis"] > main .redis-lab{margin:40px 0;padding:20px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+body[data-series="redis"] > main .redis-lab-steps{padding-left:1.25em;margin:20px 0!important}
+body[data-series="redis"] > main .redis-lab-steps>li{padding:12px 0 7px;border-bottom:1px solid var(--rule)}
+body[data-series="redis"] > main .redis-lab-command{font-weight:700;margin-bottom:8px;overflow-wrap:anywhere;word-break:normal}
+body[data-series="redis"] > main .redis-lab-command code{overflow-wrap:anywhere;word-break:normal}
+body[data-series="redis"] > main .redis-lab-expected{margin:6px 0!important}
+body[data-series="redis"] > main .redis-lab-conclusion{border-left:3px solid var(--rule-strong);padding-left:16px;margin:18px 0 10px}
+@media (max-width:680px){
+  body[data-series="redis"] > main .redis-diagram-grid,
+  body[data-series="redis"] > main .redis-diagram-grid.redis-compare{grid-template-columns:minmax(0,1fr);gap:12px}
+  body[data-series="redis"] > main .redis-sequence>li:not(:last-child)::after{
+    content:"↓";right:auto;left:50%;top:auto;bottom:-13px;transform:translateX(-50%);
+  }
+}
