@@ -1,0 +1,2 @@
+/* 배포할 때 모든 글에 붙는 공통 스타일(tools/build_site.py). 글마다 다른 스타일보다 뒤에 읽힌다. */
+body:not(:has(.layout)) .post-dates{margin:6px 0!important;font-size:14px!important;line-height:1.7!important;color:#65596e!important}

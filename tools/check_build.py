@@ -29,6 +29,12 @@ for page in pages:
         errors.append(f'{path}: description 이 비어 있음')
     if once('canonical', r'<link rel="canonical" href="([^"]*)"') != url:
         errors.append(f'{path}: canonical 주소가 다름')
+    if is_post:
+        once('작성일', r'<p class="post-dates"><time datetime="(\d{4}-\d\d-\d\d)">')
+
+cards = re.findall(r'<div class="date">[^<]* · \d{4}\.\d\d\.\d\d</div>', (out / 'index.html').read_text(encoding='utf-8'))
+if len(cards) != sum(1 for p in pages if p.parent.name == 'posts'):
+    errors.append(f'홈 카드 작성일 {len(cards)}개')
 
 print('\n'.join(errors) if errors else f'PASS: {len(pages)} pages')
 sys.exit(bool(errors))

@@ -4,14 +4,20 @@
 사용법: python tools/build_site.py [--out _site]
 """
 import argparse
+import collections
+import datetime
 import html
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = 'https://thisisnew.github.io'
 STATIC = ['assets', 'posts', 'learning']
+KST = datetime.timezone(datetime.timedelta(hours=9))
+# 이전 판과 본문 단어가 이보다 적게 겹치면 '크게 바뀐 글'로 보고 수정일을 표시한다.
+REVISED_BELOW = 0.8
 
 
 def esc(text):
@@ -41,12 +47,72 @@ def read_cards(index):
     return cards
 
 
+def git(*args):
+    return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, check=True).stdout.decode()
+
+
+def read_words(blobs):
+    """글의 여러 판을 Git 에서 한 번에 읽어 본문 단어 수를 센다."""
+    result = subprocess.run(['git', 'cat-file', '--batch'], cwd=ROOT, input='\n'.join(blobs).encode(), capture_output=True, check=True).stdout
+    counts, position = {}, 0
+    for blob in blobs:
+        end = result.index(b'\n', position)
+        size = int(result[position:end].split()[2])
+        text = result[end + 1:end + 1 + size].decode()
+        position = end + size + 2
+        text = re.sub(r'(?s)<(style|script|head)\b.*?</\1>', '', text)
+        counts[blob] = collections.Counter(html.unescape(re.sub(r'<[^>]+>', ' ', text)).split())
+    return counts
+
+
+def read_dates():
+    """Git 기록에서 글마다 (처음 올린 시각, 마지막으로 크게 바뀐 시각)을 구한다."""
+    if git('rev-parse', '--is-shallow-repository').strip() == 'true':
+        raise SystemExit('작성일을 구하려면 전체 Git 기록이 필요합니다(checkout fetch-depth: 0).')
+    history = collections.defaultdict(list)
+    log = git('log', '--reverse', '--format=C %aI', '--raw', '--no-abbrev', '--no-renames', '--', 'posts', 'learning')
+    when = None
+    for line in log.splitlines():
+        if line.startswith('C '):
+            when = datetime.datetime.fromisoformat(line[2:]).astimezone(KST)
+        elif line.startswith(':') and line.endswith('.html'):
+            meta, path = line.split('\t')
+            if (ROOT / path).exists() and meta.split()[4] != 'D':
+                history[path].append((when, meta.split()[3]))
+    words = read_words(sorted({blob for versions in history.values() for _, blob in versions}))
+    dates = {}
+    for path, versions in history.items():
+        published = revised = versions[0][0]
+        before = words[versions[0][1]]
+        for when, blob in versions[1:]:
+            after = words[blob]
+            total = sum(before.values()) + sum(after.values())
+            if 2 * sum((before & after).values()) < REVISED_BELOW * total:
+                revised = when
+            before = after
+        dates[path] = (published, revised)
+    return dates
+
+
+def dot(when):
+    return when.strftime('%Y.%m.%d')
+
+
+def date_line(published, revised):
+    line = f'<p class="post-dates"><time datetime="{published.date()}">{dot(published)}</time> 작성'
+    if revised.date() != published.date():
+        line += f' · <time datetime="{revised.date()}">{dot(revised)}</time> 수정'
+    return line + '</p>'
+
+
 def head_tags(page, text):
     tags = []
     if not re.search(r'<meta name="description"', text):
         tags.append(f'<meta name="description" content="{esc(page["description"])}">')
     if not re.search(r'<link rel="canonical"', text):
         tags.append(f'<link rel="canonical" href="{page["url"]}">')
+    if page['path'] != 'index.html':
+        tags.append('<link rel="stylesheet" href="/assets/post-common.css">')
     return tags
 
 
@@ -60,7 +126,19 @@ def insert_head(text, tags):
 
 def render(page, text):
     text = insert_head(text, head_tags(page, text))
+    if page['path'] == 'index.html':
+        return text
+    if page['path'].startswith('posts/'):
+        text = re.sub(r'(?=<h1[\s>])', lambda _: date_line(page['published'], page['revised']), text, count=1)
     return text
+
+
+def date_cards(text, dates):
+    """홈 목록 카드에 작성일을 붙인다."""
+    def add(match):
+        published = dates[find(r'href="([^"]+)"', match[0])][0]
+        return re.sub(r'(<div class="date">[^<]*)', lambda m: f'{m[1]} · {dot(published)}', match[0], count=1)
+    return re.sub(r'(?s)<a class="post".*?</a>', add, text)
 
 
 def build(out):
@@ -71,17 +149,25 @@ def build(out):
         shutil.copytree(ROOT / name, out / name)
     index = (ROOT / 'index.html').read_text(encoding='utf-8')
     cards = read_cards(index)
+    dates = read_dates()
     sources = ['index.html', *sorted(str(p.relative_to(ROOT)) for d in ('posts', 'learning') for p in (ROOT / d).rglob('*.html'))]
     unlisted = [s for s in sources if s.startswith('posts/') and s not in cards]
     if unlisted:
         raise SystemExit(f'홈 목록에 없는 글: {unlisted}')
+    undated = [s for s in sources if s != 'index.html' and s not in dates]
+    if undated:
+        raise SystemExit(f'아직 커밋되지 않아 작성일이 없는 글: {undated}')
+    latest = max(published for published, _ in dates.values())
     pages = []
     for path in sources:
         text = (ROOT / path).read_text(encoding='utf-8')
         title = re.sub(r'\s*\|\s*thisisnew$', '', find(r'<title>(.*?)</title>', text), flags=re.I)
         description = find(r'<meta name="description" content="([^"]*)"', text) or cards.get(path, {}).get('summary') or title
         page = {'path': path, 'url': url_of(path), 'title': title, 'description': description}
+        page['published'], page['revised'] = dates.get(path, (latest, latest))
         text = render(page, text)
+        if path == 'index.html':
+            text = date_cards(text, dates)
         (out / path).write_text(text, encoding='utf-8')
         pages.append(page)
     return pages
