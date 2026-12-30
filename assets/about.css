@@ -6,6 +6,8 @@ body:not(:has(.layout)) .about-page .profile h1{margin:0!important;padding:0!imp
 .about-page .profile .links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:0}
 .about-page .profile .links a{padding:6px 18px;border:2px solid #a69c80;border-radius:3px;font-weight:650;text-decoration:none}
 .about-page .profile .links a:hover{text-decoration:underline;text-underline-offset:3px}
+.about-page .copied{margin:14px 0 0}
+.about-page .copied:empty{display:none}
 .about-page{word-break:keep-all;overflow-wrap:anywhere}
 .about-page li{margin:.5em 0;line-height:1.9}
 .about-page article a{text-decoration:underline;text-underline-offset:3px}
