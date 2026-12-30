@@ -152,6 +152,7 @@ def head_tags(page, text):
     tags += social_tags(page)
     tags.append(f'<link rel="alternate" type="application/rss+xml" title="{SITE_NAME}" href="/rss.xml">')
     if page['path'] != 'index.html':
+        tags.append('<meta name="theme-color" content="#f7edc9">')
         tags.append('<link rel="stylesheet" href="/assets/post-common.css">')
     return tags
 
@@ -164,11 +165,34 @@ def insert_head(text, tags):
     return text.replace(marker, ''.join(tags) + marker, 1)
 
 
+SERIES = {'kafka': 'Kafka', 'mysql': 'MySQL', 'jvm': 'JVM / Java', 'aws': 'AWS / SAA', 'redis': 'Redis', 'system-design': 'System Design',
+          'sre': 'SRE', 'douglas': 'DOUGLAS 개발기', 'project': 'DOUGLE 개발기', 'suite': 'INBOUND-AI-SUITE 개발기'}
+BACK = '<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg>'
+
+
+def unify_top(page, text):
+    """글마다 다른 맨 위 링크를 '연재 목록 + 학습 지도' 한 줄로 맞춘다."""
+    series = find(r'<body[^>]*\sdata-series="([^"]+)"', text)
+    if not series:
+        series = find(r'^posts/(.+)-study-\d+\.html$', page['path'])
+        text = re.sub(r'<body', f'<body data-series="{series}"', text, count=1)
+    top = re.search(r'(?s)(<main[^>]*>)((?:\s|·|<a\s[^>]*>[^<]*</a>)*)', text)
+    if series not in SERIES or not top:
+        raise SystemExit(f'글 맨 위 구조가 다릅니다: {page["path"]}')
+    guide = find(r'href="(/posts/[^"]+-00\.html)"', top[2])
+    links = f'<a class="series-home" href="/?category={series}#archive">{BACK}{SERIES[series]} 목록</a>'
+    if guide and guide != f'/{page["path"]}':
+        links += f'<a href="{guide}">학습 지도</a>'
+    rest = re.sub(r'^<p>(?=[^<]*</p>\s*<h1)', '<p class="meta">', text[top.end():])
+    return f'{text[:top.start()]}{top[1]}<div class="post-nav">{links}</div>{rest}'
+
+
 def render(page, text):
     text = insert_head(text, head_tags(page, text))
     if page['path'] == 'index.html':
         return text
     if page['path'].startswith('posts/'):
+        text = unify_top(page, text)
         text = re.sub(r'(?=<h1[\s>])', lambda _: date_line(page['published'], page['revised']), text, count=1)
     return text
 

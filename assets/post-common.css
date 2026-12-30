@@ -1,2 +1,13 @@
 /* 배포할 때 모든 글에 붙는 공통 스타일(tools/build_site.py). 글마다 다른 스타일보다 뒤에 읽힌다. */
-body:not(:has(.layout)) .post-dates{margin:6px 0!important;font-size:14px!important;line-height:1.7!important;color:#65596e!important}
+.post-nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin-bottom:14px;font-size:15px}
+.post-nav a,body[data-series] .post-nav .series-home{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--series-ink,#21775c)!important;font-weight:700;text-decoration:none}
+.post-nav a:hover{text-decoration:underline!important}
+/* 연재 정보와 날짜는 한 줄에 나란히 둔다. */
+body:not(:has(.layout)) main p.meta,body:not(:has(.layout)) .post-dates{display:inline-block;margin:0 14px 0 0!important;font-size:14px!important;font-weight:600;letter-spacing:0!important;line-height:1.7!important;color:#65596e!important}
+body:not(:has(.layout)) main p.meta{color:var(--series-ink,#8d5657)!important}
+/* 글 안의 목차는 버튼이 아니라 링크 목록으로 보여준다. */
+body:not(:has(.layout)) nav.toc{display:block;columns:2 280px;column-gap:28px;margin:24px 0;padding:12px 18px!important}
+body:not(:has(.layout)) nav.toc a{display:block;padding:7px 0!important;border:0!important;background:none!important;box-shadow:none!important;break-inside:avoid;line-height:1.5}
+@media(max-width:600px){body:not(:has(.layout)) main{padding:12px 16px 48px!important}}
+body:not(:has(.layout)) details.study-toc{padding:4px 18px!important}
+body:not(:has(.layout)) details.study-toc>summary{display:flex;align-items:center;margin:0;padding:0}
