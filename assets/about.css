@@ -3,7 +3,7 @@ body:not(:has(.layout)) main.about-page{max-width:830px!important}
 .about-page .profile{margin:36px 0 44px;padding:0 0 36px;border-bottom:3px dashed #b6a07e;text-align:center}
 body:not(:has(.layout)) .about-page .profile h1{margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;font-size:clamp(36px,5vw,52px)!important}
 .about-page .profile .role{margin:.3em 0 1.2em;font-size:1.15em;font-weight:700}
-.about-page .profile .contact{width:fit-content;max-width:100%;margin:0 auto;padding-left:1.3em;text-align:left}
+.about-page .profile .contact{width:fit-content;max-width:100%;margin:0 auto;text-align:left}
 .about-page .profile .contact a{text-decoration:underline;text-underline-offset:3px}
 .about-page{word-break:keep-all;overflow-wrap:anywhere}
 .about-page li{margin:.5em 0;line-height:1.9}
@@ -25,3 +25,7 @@ body:not(:has(.layout)) .about-page .profile h1{margin:0!important;padding:0!imp
 .about-page .project li,.about-page .career ul li{margin:.25em 0;line-height:1.75}
 @media(max-width:600px){.about-page .skills div{grid-template-columns:1fr}}
 .about-page .nowrap{white-space:nowrap}
+/* 아이콘이 불릿을 대신한다. */
+.about-page .profile .contact{padding-left:0;list-style:none}
+.contact a{display:inline-flex;align-items:center;gap:10px;min-height:44px}
+.contact .icon{width:20px;height:20px}
