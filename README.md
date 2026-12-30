@@ -101,4 +101,4 @@ python3 -m http.server 8000 -d _site
 - 본문 글꼴: [Pretendard](https://github.com/orioncactus/pretendard) v1.3.9, SIL OFL 1.1
 - 코드 글꼴: [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), SIL OFL 1.1
 - 디자인 지침: [impeccable](https://github.com/pbakaus/impeccable), Apache 2.0 · [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines), MIT
-- 첫 화면 구성도, 시리즈 아이콘, 로고: 직접 제작
+- 첫 화면 그림, 시리즈 아이콘, 로고: 직접 제작. `python3 tools/draw_pixel_art.py`로 다시 만든다(Pillow 필요)
