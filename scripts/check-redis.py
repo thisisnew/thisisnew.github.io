@@ -6,13 +6,15 @@ from html.parser import HTMLParser
 from urllib.parse import urlsplit,unquote
 ROOT=Path(__file__).resolve().parents[1]
 class Page(HTMLParser):
- def __init__(self):super().__init__();self.ids=[];self.links=[];self.details=0;self.summary=0;self.text=[]
+ def __init__(self):super().__init__();self.ids=[];self.links=[];self.details=0;self.summary=0;self.questions=0;self.topics=0;self.text=[]
  def handle_starttag(self,t,attrs):
   a=dict(attrs)
   if 'id' in a:self.ids.append(a['id'])
   if t in ('a','link') and a.get('href'):self.links.append(a['href'])
   if t in ('script','img') and a.get('src'):self.links.append(a['src'])
   self.details+=t=='details';self.summary+=t=='summary'
+  self.questions+=t=='details' and a.get('class')=='question'
+  self.topics+=t=='details' and a.get('class')=='redis-topic'
  def handle_data(self,s):self.text.append(s)
 errors=[];rows=[];allpages={}
 for p in [ROOT/'index.html',*ROOT.glob('posts/*.html'),*ROOT.glob('learning/**/*.html')]:
@@ -23,10 +25,11 @@ for n in range(31):
  raw=source[0].read_text();s=p.read_text();meta=json.loads(raw.split('\n\n')[0])
  if meta['n']!=n:errors.append(f'wrong metadata {n}')
  if len(q.ids)!=len(set(q.ids)):errors.append(f'duplicate ids {n}')
- if q.details<(3 if n==0 else 8) or q.details!=q.summary:errors.append(f'Q&A count {n}: {q.details}')
+ if q.questions<(3 if n==0 else 8) or q.details!=q.summary:errors.append(f'Q&A count {n}: {q.questions}')
  if len(raw)<(3000 if n==0 else 6000):errors.append(f'undersized chapter {n}: {len(raw)}')
  if '```' in s or '<!-- REDIS-INDEX -->' in s:errors.append(f'unrendered markdown {n}')
  if 'data-series="redis"' not in s or 'pixel-quest.css' not in s:errors.append(f'skin {n}')
+ if not q.topics or 'class="redis-intro"' not in s:errors.append(f'missing rewritten reading path {n}')
  if '<h2' not in s or '공식' not in s:errors.append(f'content structure {n}')
  if not any(urlsplit(u).hostname in ('redis.io','docs.spring.io','github.com') for u in q.links):errors.append(f'no primary source link {n}')
  for href in q.links:
@@ -38,7 +41,7 @@ for n in range(31):
   target=target.resolve()
   if not target.exists():errors.append(f'{n} missing {href}')
   elif u.fragment and target in allpages and unquote(u.fragment) not in allpages[target].ids:errors.append(f'{n} anchor {href}')
- rows.append({'n':n,'sourceCharacters':len(raw),'questions':q.details,'sections':len(q.ids)})
+ rows.append({'n':n,'sourceCharacters':len(raw),'questions':q.questions,'advancedTopics':q.topics,'sections':len(q.ids)})
 home=(ROOT/'index.html').read_text()
 if len(re.findall(r'class="post" data-category="redis"',home))!=31:errors.append('home Redis cards')
 if 'data-filter="redis"' not in home:errors.append('Redis filter')
