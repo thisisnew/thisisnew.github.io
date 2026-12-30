@@ -16,6 +16,7 @@ html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{background:var(--paper)!important;color:var(--ink)!important;font-family:var(--sans)!important;line-height:1.75;word-break:keep-all;overflow-wrap:break-word;-webkit-tap-highlight-color:rgba(27,122,75,.12)}
 a{color:var(--green)}
 h1,h2,h3{color:var(--ink);letter-spacing:-.022em;text-wrap:balance}
+:where(pre){max-width:100%;overflow-x:auto}
 button,input{font:inherit;color:inherit}
 :where(a,button,input,summary,[tabindex]):focus-visible{outline:2px solid var(--green)!important;outline-offset:3px;border-radius:4px}
 ::selection{background:#cfe6da;color:var(--ink)}
