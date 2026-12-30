@@ -12,20 +12,32 @@ body:not(:has(.layout)) .about-page .profile h1{margin:0!important;padding:0!imp
 .about-page .skills div{display:grid;grid-template-columns:8em 1fr;gap:8px 16px;align-items:center;padding:12px 0;border-bottom:1px solid #a69c80}
 .about-page .skills dt{margin:0;font-weight:700}
 .about-page .skills dd{display:flex;flex-wrap:wrap;gap:8px;margin:0}
-.about-page .skills span{padding:4px 12px;border:2px solid #a69c80;border-radius:3px;font-weight:650;line-height:1.5}
+.about-page .skills span{padding:4px 12px;border:2px solid #a69c80;border-radius:3px;font-weight:500;line-height:1.5}
 .about-page .career{list-style:none;margin:1.2em 0;padding:0}
 .about-page .career>li{position:relative;margin:0;padding:0 0 28px 28px;border-left:3px solid #a69c80}
 .about-page .career>li:last-child{padding-bottom:0}
 .about-page .career>li::before{content:"";position:absolute;left:-9px;top:8px;width:15px;height:15px;background:#3e9169}
 .about-page .career h3,.about-page .project h3{margin:0}
-.about-page .when{margin:.2em 0 .8em;font-weight:650;opacity:.8}
+.about-page .when{margin:.2em 0 .8em;font-weight:500;opacity:.85}
 .about-page .project{margin:20px 0;padding:22px 24px;border:2px solid #a69c80;border-radius:3px}
 .about-page .project h4{margin:1.2em 0 .3em}
 .about-page .project ul,.about-page .career ul{margin:.3em 0;padding-left:1.3em}
 .about-page .project li,.about-page .career ul li{margin:.25em 0;line-height:1.75}
-@media(max-width:600px){.about-page .skills div{grid-template-columns:1fr}}
 .about-page .nowrap{white-space:nowrap}
 /* 아이콘이 불릿을 대신한다. */
 .about-page .profile .contact{padding-left:0;list-style:none}
 .contact a{display:inline-flex;align-items:center;gap:10px;min-height:44px}
 .contact .icon{width:20px;height:20px}
+.about-page article :is(p,li){text-wrap:pretty}
+/* 폰에서는 겹친 상자를 걷어 글이 화면 폭을 다 쓰게 한다. */
+@media(max-width:600px){
+body:not(:has(.layout)) main.about-page{margin:0!important;padding:10px 20px 40px!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+body:not(:has(.layout)) .about-page article :is(p,li){font-size:15px!important;line-height:1.75!important}
+.about-page .profile{margin:16px 0 32px;padding-bottom:24px}
+.about-page .project{margin:0;padding:24px 0;border-width:0 0 1px}
+.about-page .project:last-of-type{border:0}
+.about-page .career{margin-left:6px}
+.about-page .career>li{padding-left:20px}
+.about-page article ul{padding-left:1.1em}
+.about-page .skills div{grid-template-columns:1fr}
+}
