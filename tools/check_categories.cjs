@@ -37,7 +37,7 @@ for(const width of [390,1440]){
  const home=async why=>{if(await visible()!==6||await p.locator('.topic:visible').count()!==7||await p.locator('.chips').isVisible()||!await p.locator('#show-all').isVisible()||await p.locator('#category-description').isVisible())throw Error('home '+why+' '+width)};
  await home('first view');
  if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('home overflow '+width);
- for(const [cat,count] of [['douglas',6],['project',6],['suite',3]]){await p.click('.sidebar a[data-category-link="'+cat+'"]');if(await visible()!==count||!await p.locator('#category-description').isVisible())throw Error('sidebar series '+cat);await p.goBack();await home('back from '+cat)}
+ for(const [cat,count] of [['douglas',6],['project',6],['suite',3]]){if(width<821){if(await p.locator('#site-nav').isVisible())throw Error('mobile menu starts open');await p.click('#menu')}await p.click('.sidebar a[data-category-link="'+cat+'"]');if(width<821&&await p.locator('#site-nav').isVisible())throw Error('mobile menu stays open');if(await visible()!==count||!await p.locator('#category-description').isVisible())throw Error('sidebar series '+cat);await p.goBack();await home('back from '+cat)}
  const topics=await p.locator('.topic').evaluateAll(xs=>xs.map(x=>[x.dataset.categoryLink,parseInt(x.querySelector('.topic-count').textContent)]));
  for(const [cat,count] of topics){
   await p.click('.topic[data-category-link="'+cat+'"]');

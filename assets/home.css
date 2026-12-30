@@ -3,12 +3,12 @@
 .hero-links a{padding:8px 16px;border:3px solid #40384c;border-radius:3px;background:#fff5cb;color:#352a42!important;font-weight:700;box-shadow:3px 3px 0 #42364d}
 .hero-links a:first-child{background:#ffd268}
 
-/* 경험 글과 학습 노트 구분 */
+/* DEV LOG와 STUDY NOTES 구분 */
 .post-group{margin-top:44px}
 .post-group+.post-group{margin-top:64px}
 .post-group>h2{margin:0;padding-bottom:8px;border-bottom:4px solid;font-size:25px}
 
-/* 학습 노트 주제 카드 */
+/* STUDY NOTES 주제 카드 */
 #topics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:18px;margin-top:22px}
 .topic{display:block;padding:16px 18px;background:var(--series-tint);border:3px solid #44394e;border-left:8px solid var(--series-edge);border-radius:4px;box-shadow:4px 4px 0 #b08e74}
 .topic:hover,.topic:focus-visible{transform:translateY(-2px)}
@@ -44,5 +44,28 @@ body.light .hero-links a{color:#352a42!important}
 .sidebar .navgroup{margin:14px 0 0;font-size:11px;font-weight:750;letter-spacing:2px;color:#6b5a63}
 .sidebar nav a{white-space:nowrap}
 body.light .sidebar .navgroup{color:#c9bad2}
-@media(max-width:820px){.sidebar .navgroup{flex-basis:100%;margin-top:6px}}
 @media(min-width:821px) and (max-height:1020px){.layout .sidebar nav a{padding-block:7px}}
+.menu-toggle{display:none}
+/* 좁은 화면: 위에 한 줄만 두고 메뉴는 버튼으로 펼친다. 주제 버튼은 한 줄로 옆으로 민다. */
+@media(max-width:820px){
+.layout .sidebar{position:sticky!important;top:0;z-index:10;display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))!important;border-bottom-width:4px!important;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+.layout .sidebar .brand{font-size:22px}
+.sidebar .sidecap,.sidebar .sidebottom{display:none}
+.menu-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;font:inherit;font-size:15px;font-weight:700;line-height:1.4;cursor:pointer}
+.menu-toggle:before{content:"☰"}
+.menu-toggle[aria-expanded="true"]:before{content:"✕"}
+.layout .sidebar nav{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important;flex-basis:100%;padding:14px 0 8px}
+.menu-toggle[aria-expanded="false"]~nav{display:none!important}
+.layout .sidebar nav a{display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px!important;background:#f6e9bd;font-size:15px}
+.sidebar .navgroup,.sidebar nav a[data-category-link="all"],.sidebar nav a[data-category-link="suite"],.sidebar nav a[data-category-link="sre"],.sidebar nav a[href="/about.html"]{grid-column:1/-1}
+.sidebar .navgroup{margin:8px 0 0}
+body.light .layout .sidebar nav a:not(.active):not(:hover){background:#343b55!important}
+#archive,.post-group{scroll-margin-top:76px}
+.chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:-6px;padding:4px 6px 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:44px}
+.theme{min-height:44px;white-space:nowrap}
+#search{min-height:48px;font-size:16px!important}
+.menu-toggle,.chip,.theme,.sidebar nav a{touch-action:manipulation}
+}
+@media(max-width:820px) and (scripting:none){.layout .sidebar nav{display:grid!important}.menu-toggle{display:none}}
