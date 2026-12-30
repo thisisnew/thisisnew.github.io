@@ -11,7 +11,7 @@
 <p>그런데 이렇게 적으면 안 적은 상황에서 어떻게 할지는 AI 마음이다. 케이스를 더 늘려도 빠지는 건 계속 나올 거라, 방이 가질 수 있는 상태를 정하고 각 상태에서 어디로 넘어갈 수 있는지를 적는 쪽으로 바꿨다. AI랑 같이 다듬었더니 <a href="https://github.com/thisisnew/douglas-ai/commit/36a4bd8">20장짜리 명세서</a>가 됐다. 뭘 만들지 모델로 먼저 정해주니까 AI가 멋대로 채우는 부분이 확 줄었다. DOUGLAS를 만들면서 해본 것 중에 이게 제일 효과가 좋았다.</p>
 <p>모델을 정해놔도 코드는 계속 커졌다. 기능을 붙여달라고 하면 AI는 있던 파일에 이어서 쓴다. 방을 관리하는 파일 하나가 그렇게 7,052줄이 됐고, <a href="https://github.com/thisisnew/douglas-ai/commit/bcf3154">셋으로 나눈 뒤에도</a> 제일 큰 건 4,011줄이었다. 방 하나가 가진 값 30개는 쭉 늘어놓았던 걸 관련 있는 것끼리 모아서 <a href="https://github.com/thisisnew/douglas-ai/commit/dee589b">다섯 묶음으로 정리했다</a>.</p>
 <p>테스트도 Claude가 다 썼다. 전부 돌리는 데 1시간 반이 걸리던 때가 있었는데 그러면 고칠 때마다 돌려볼 수가 없어서 <a href="https://github.com/thisisnew/douglas-ai/commit/09ece4a">3초로 줄였다</a>. 그때 827개였고 나중에는 1,500개가 넘었다.</p>
-<p>그렇게 많아도 놓친 게 있었다. 토론할 때는 말만 하라고 도구를 막아뒀는데 리팩토링하면서 그게 풀렸는지 <a href="https://github.com/thisisnew/douglas-ai/commit/d3eaee2">에이전트가 토론하다 말고 셸 명령을 실행하고 있었다</a>. ‘토론 중에는 도구를 못 쓴다’를 확인하는 테스트가 없었던 거다. 고치면서 그 테스트를 여덟 개 넣었다.</p>
+<p>한번은 토론할 때 말만 하라고 도구를 막아뒀는데 리팩토링하면서 그게 풀렸는지 <a href="https://github.com/thisisnew/douglas-ai/commit/d3eaee2">에이전트가 토론하다 말고 셸 명령을 실행하고 있었다</a>. 테스트가 그렇게 많아도 ‘토론 중에는 도구를 못 쓴다’를 확인하는 건 없었다. 고치면서 그 테스트를 여덟 개 넣었다.</p>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-04.html">← 04. 언제 사람한테 물어봐야 할까</a><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-06.html">06. 이걸 내가 만들었다고 할 수 있을까 →</a></nav>
 </main>

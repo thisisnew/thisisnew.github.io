@@ -6,11 +6,11 @@
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLAS 개발기 01 / 06</p><h1>AI한테 역할을 나눠주면 어떨까</h1></header>
 <article>
-<p><a href="/?category=project#archive">더글</a>보다 여덟 달쯤 먼저 만든 게 있다. 이름이 DOUGLAS라서 헷갈리기 쉬운데 다른 물건이다. 더글은 정리해둔 문서를 보고 질문에 답하는 도구이고, DOUGLAS는 AI 에이전트 여러 명한테 일을 시키는 macOS 앱이다. 메뉴바에 떠 있다가 누르면 옆에 창이 열린다.</p>
+<p><a href="/?category=project#archive">더글</a>보다 여덟 달쯤 먼저 만든 게 있다. 이름이 DOUGLAS라서 헷갈리기 쉬운데 다른 물건이다. 더글은 정리해둔 문서를 보고 질문에 답하는 도구이고, <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>는 AI 에이전트 여러 명한테 일을 시키는 macOS 앱이다. 메뉴바에 떠 있다가 누르면 옆에 창이 열린다.</p>
 <p>AI 하나한테 기획부터 구현, 검토까지 다 시키는 대신 백엔드 담당, 프론트 담당처럼 역할을 나눠두면 어떨까 싶었다. 마침 OOP 세미나를 준비하던 때라 ‘묻지 말고 시켜라’가 머릿속에 있었고, 처음엔 이 아이디어를 ‘사장님 모드’라고 불렀다. 사장이 할 일만 말하면 누가 맡을지는 알아서 정해지는 식이다. 그래서 DOUGLAS에서는 내가 담당자를 고르지 않아도 된다. 일을 던지면 DOUGLAS가 필요한 에이전트를 불러다 시키고 결과를 모아서 가져온다.</p>
 <p>대화방은 일 단위로 나눴다. 한 에이전트가 A방에서는 코드를 짜고 B방에서는 남이 짠 걸 검토할 수도 있어서 대화 기록이랑 역할은 방마다 따로 뒀다. 그런데 방을 여러 개 띄워놓고 같은 프로젝트를 건드리면 서로 파일을 덮어쓸 수 있다. 같은 저장소라도 방마다 작업 폴더가 다르면 일하는 동안 부딪힐 일은 없으니, 이건 두 번째 방부터 <a href="https://github.com/thisisnew/douglas-ai/commit/cfcac50">Git worktree를 따로 만들어주는 걸로</a> 풀었다.</p>
 <p>Swift로 만든 데 깊은 이유는 없다. 일단 빨리 만들어보고 싶었고 제일 끌리는 걸 골랐는데 나는 Swift를 모른다. 그래서 코드는 물론이고 화면 디자인까지 Claude Code가 다 했다. <a href="https://github.com/thisisnew/douglas-ai/commit/2bdb2f9">첫 커밋</a>이 2026년 2월 26일이고 쓸 수 있는 첫 버전까지 5~6일 걸렸다.</p>
-<p>여기까지만 보면 금방 만든 것 같지만 그 뒤로 고치는 데 시간이 훨씬 많이 들었다. 담당자를 엉뚱하게 고르고, 토론을 시키면 끝이 안 나고, 언제 나한테 물어봐야 하는지도 계속 바꿨다. 하나씩 적어보려고 한다. 코드는 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS 저장소</a>에 있다.</p>
+<p>여기까지만 보면 금방 만든 것 같지만 그 뒤로 고치는 데 시간이 훨씬 많이 들었다. 담당자를 엉뚱하게 고르고, 토론을 시키면 끝이 안 나고, 언제 나한테 물어봐야 하는지도 계속 바꿨다.</p>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-02.html">02. 이건 누구한테 시켜야 하지 →</a></nav>
 </main>
