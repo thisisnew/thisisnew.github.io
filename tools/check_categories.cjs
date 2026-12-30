@@ -27,7 +27,7 @@ for(const width of [390,1440]){
    }
   }
   if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('system design article overflow '+n+' '+width);
-  await p.locator('main > a[href="/posts/system-design-study-00.html"]').click();
+  await p.locator('main a[href="/posts/system-design-study-00.html"]').first().click();
  }
 }
 for(const width of [390,1440]){
