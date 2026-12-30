@@ -2,3 +2,9 @@
 .hero-links{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 14px}
 .hero-links a{padding:8px 16px;border:3px solid #40384c;border-radius:3px;background:#fff5cb;color:#352a42!important;font-weight:700;box-shadow:3px 3px 0 #42364d}
 .hero-links a:first-child{background:#ffd268}
+
+/* 경험 글과 학습 노트 구분 */
+.post-group{margin-top:44px}
+.post-group+.post-group{margin-top:64px}
+.post-group>h2{margin:0;padding-bottom:8px;border-bottom:4px solid;font-size:25px}
+.post-group>p{margin:12px 0 0}

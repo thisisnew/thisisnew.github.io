@@ -30,6 +30,10 @@ for(const width of [390,1440]){
   await p.locator('main > a[href="/posts/system-design-study-00.html"]').click();
  }
 }
+await p.goto('http://localhost:8123/');
+const groups=()=>p.locator('.post-group:visible').evaluateAll(gs=>gs.map(g=>g.id+':'+[...g.querySelectorAll('.post:not([hidden])')].length));
+for(const [cat,want] of [['all','experience:6,notes:188'],['project','experience:6'],['sre','notes:44']]){await p.click('[data-filter="'+cat+'"]');const got=(await groups()).join();if(got!==want)throw Error('group '+cat+' '+got)}
+console.log('PASS: experience posts come before study notes and empty groups are hidden');
 console.log('PASS: system design archive, all map links, samples, keyboard and mobile width');
 for(const width of [390,1440]){
  await p.setViewportSize({width,height:960});
