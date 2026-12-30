@@ -1,13 +1,149 @@
-/* 배포할 때 모든 글에 붙는 공통 스타일(tools/build_site.py). 글마다 다른 스타일보다 뒤에 읽힌다. */
-.post-nav{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin-bottom:14px;font-size:15px}
-.post-nav a,body[data-series] .post-nav .series-home{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--series-ink,#21775c)!important;font-weight:700;text-decoration:none}
-.post-nav a:hover{text-decoration:underline!important}
-/* 연재 정보와 날짜는 한 줄에 나란히 둔다. */
-body:not(:has(.layout)) main p.meta,body:not(:has(.layout)) .post-dates{display:inline-block;margin:0 14px 0 0!important;font-size:14px!important;font-weight:600;letter-spacing:0!important;line-height:1.7!important;color:#65596e!important}
-body:not(:has(.layout)) main p.meta{color:var(--series-ink,#8d5657)!important}
-/* 글 안의 목차는 버튼이 아니라 링크 목록으로 보여준다. */
-body:not(:has(.layout)) nav.toc{display:block;columns:2 280px;column-gap:28px;margin:24px 0;padding:12px 18px!important}
-body:not(:has(.layout)) nav.toc a{display:block;padding:7px 0!important;border:0!important;background:none!important;box-shadow:none!important;break-inside:avoid;line-height:1.5}
-@media(max-width:600px){body:not(:has(.layout)) main{padding:12px 16px 48px!important}}
-body:not(:has(.layout)) details.study-toc{padding:4px 18px!important}
-body:not(:has(.layout)) details.study-toc>summary{display:flex;align-items:center;margin:0;padding:0}
+/* 글·학습 지도·검증 기록 화면. 배포할 때 맨 뒤에 붙으므로(tools/build_site.py) 글 안에 남아 있는 예전 스타일을 여기서 덮는다.
+   범위는 모두 body > main 이다. 대문(.layout 안의 main)과 소개(.about-page)에는 걸리지 않는다. */
+:root{--series-ink:var(--green-deep);--series-tint:var(--tint);--series-edge:var(--rule-strong)}
+
+/* 읽는 폭 */
+body{margin:0!important}
+body>main:not(.about-page){width:auto!important;max-width:768px!important;margin:0 auto!important;padding:36px 24px 96px!important;background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;min-width:0;font-size:17px;line-height:1.8!important;word-break:keep-all;overflow-wrap:anywhere}
+body>main:not(.about-page) :is(h2,h3,h4,section,details,[id]){scroll-margin-top:calc(var(--bar-h,56px) + 20px)}
+
+/* 글머리: 목록 링크, 연재 위치와 날짜, 제목, 한 줄 소개 */
+body>main:not(.about-page) .post-nav{display:flex;flex-wrap:wrap;gap:0 22px;margin:0 0 20px;font-size:15px}
+body>main:not(.about-page) .post-nav a{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--soft)!important;font-weight:600;text-decoration:none}
+body>main:not(.about-page) .post-nav a:hover{color:var(--green)!important;text-decoration:underline!important}
+body>main:not(.about-page) :is(p.meta,.post-dates){display:inline-block;margin:0 14px 0 0!important;font-size:14px!important;font-weight:500;letter-spacing:0!important;line-height:1.7!important;color:var(--soft)!important}
+body>main:not(.about-page) p.meta{color:var(--green)!important;font-weight:650}
+body>main:not(.about-page) h1{margin:10px 0 28px!important;color:var(--ink)!important;font-size:clamp(28px,5vw,40px)!important;font-weight:750;line-height:1.32!important;letter-spacing:-.032em!important;text-shadow:none!important;overflow-wrap:anywhere}
+body>main:not(.about-page) :is(p.lead,p.subtitle){margin:-8px 0 30px!important;color:var(--soft)!important;font-size:clamp(17px,2.4vw,19px)!important;line-height:1.75!important}
+body>main:not(.about-page)>header{margin:0 0 36px!important;padding:0 0 4px!important;border-bottom:1px solid var(--rule)!important;background:none!important}
+
+/* 본문 */
+body>main:not(.about-page) h2{margin:64px 0 18px!important;padding:0!important;border:0!important;background:none!important;color:var(--ink)!important;font-size:clamp(22px,3.4vw,26px)!important;font-weight:720;line-height:1.42!important;letter-spacing:-.024em!important}
+body>main:not(.about-page) h2:first-letter{color:inherit!important}
+body>main:not(.about-page) h3{margin:40px 0 12px!important;color:var(--ink)!important;font-size:clamp(18px,2.6vw,20px)!important;font-weight:700;line-height:1.5!important;letter-spacing:-.016em!important}
+body>main:not(.about-page) h4{margin:28px 0 8px!important;color:var(--ink)!important;font-size:17px!important}
+body>main:not(.about-page) :is(p,li){color:var(--ink)!important;font-size:17px;line-height:1.8!important}
+body>main:not(.about-page) p{margin:0 0 1.15em}
+body>main:not(.about-page) :is(ul,ol){margin:0 0 1.3em;padding-left:1.45em}
+body>main:not(.about-page) li{margin:.45em 0!important}
+body>main:not(.about-page) li::marker{color:var(--soft)}
+body>main:not(.about-page) li>p{margin:0 0 .4em}
+body>main:not(.about-page) strong{color:var(--ink)!important;font-weight:680}
+body>main:not(.about-page) a{color:var(--green)!important;text-decoration:underline;text-decoration-color:rgba(27,122,75,.4);text-decoration-thickness:1px;text-underline-offset:4px}
+body>main:not(.about-page) a:hover{color:var(--green-deep)!important;text-decoration-color:currentColor}
+body>main:not(.about-page) blockquote{margin:28px 0;padding:2px 0 2px 20px;border:0;border-left:3px solid var(--rule-strong);background:none!important}
+body>main:not(.about-page) hr{margin:48px 0;border:0;border-top:1px solid var(--rule)}
+body>main:not(.about-page) img{max-width:100%;height:auto}
+
+/* 연재 글의 첫 읽기 구간에 붙는 순서 */
+body>main:not(.about-page) .beginner h3{display:flex;align-items:baseline;gap:.6em}
+body>main:not(.about-page) .seq{flex:none;display:inline-grid;place-items:center;width:1.75em;border-radius:6px;background:var(--tint);color:var(--green-deep);font:700 15px/1.75 var(--sans)}
+
+/* 코드 */
+body>main:not(.about-page) :is(code,kbd,samp){padding:.14em .36em!important;border:0;border-radius:4px;background:var(--code-bg)!important;color:var(--ink)!important;font-family:var(--mono)!important;font-size:.875em!important;overflow-wrap:anywhere;word-break:normal}
+body>main:not(.about-page) a code{color:inherit!important}
+body>main:not(.about-page) pre{max-width:100%;margin:22px 0!important;padding:18px 20px!important;border:1px solid var(--rule)!important;border-radius:8px!important;background:var(--code-bg)!important;box-shadow:none!important;color:var(--ink)!important;font:14.5px/1.75 var(--mono)!important;white-space:pre!important;overflow-x:auto!important;tab-size:4;word-break:normal;overflow-wrap:normal;scrollbar-width:thin;scrollbar-color:var(--rule-strong) transparent}
+body>main:not(.about-page) pre code{padding:0!important;border-radius:0;background:none!important;font-size:inherit!important;white-space:inherit!important;overflow-wrap:inherit;word-break:inherit}
+/* Kafka 글과 첫 읽기 구간의 코드 칸에는 긴 설명 문장이 섞여 있어 줄을 바꿔 보여준다. */
+body[data-series="kafka"]>main pre,body>main:not(.about-page) .beginner pre{white-space:pre-wrap!important;overflow-wrap:anywhere}
+
+/* 표 */
+body>main:not(.about-page) table{width:100%!important;margin:26px 0;border:0!important;border-collapse:collapse;background:none!important;font-size:15.5px;line-height:1.65}
+body>main:not(.about-page) :not(.table-scroll,.grid)>table{display:block;overflow-x:auto}
+body>main:not(.about-page) :is(.table-scroll,.grid){max-width:100%;margin:26px 0;overflow-x:auto;scrollbar-width:thin}
+body>main:not(.about-page) :is(.table-scroll,.grid)>table{display:table;margin:0}
+body>main:not(.about-page) :is(th,td){min-width:92px;padding:11px 14px 11px 0!important;border:0!important;border-bottom:1px solid var(--rule)!important;background:none!important;color:var(--ink)!important;font-size:inherit!important;text-align:left;vertical-align:top;word-break:keep-all;overflow-wrap:anywhere}
+body>main:not(.about-page) th{padding-top:0!important;border-bottom:2px solid var(--ink)!important;color:var(--ink)!important;font-weight:680;vertical-align:bottom}
+body>main:not(.about-page) tbody th{padding-top:11px!important;border-bottom:1px solid var(--rule)!important;vertical-align:top}
+body>main:not(.about-page) tbody tr:first-child:has(>th:nth-child(2)) th{border-bottom:2px solid var(--ink)!important}
+
+/* 접어 둔 답과 보충 설명 */
+body>main:not(.about-page) details{margin:12px 0!important;padding:0!important;border:1px solid var(--rule)!important;border-radius:8px!important;background:var(--surface)!important;box-shadow:none!important;overflow:visible}
+body>main:not(.about-page) details>summary{position:relative;display:flex!important;align-items:baseline;gap:10px;min-height:44px;margin:0!important;padding:13px 48px 13px 18px!important;border:0!important;border-radius:7px;background:none!important;color:var(--ink)!important;font-size:16.5px!important;font-weight:650;line-height:1.6!important;list-style:none;cursor:pointer}
+body>main:not(.about-page) details>summary::-webkit-details-marker{display:none}
+body>main:not(.about-page) details>summary::after{content:"";position:absolute;right:20px;top:20px;width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
+body>main:not(.about-page) details[open]>summary::after{top:24px;transform:rotate(225deg)}
+body>main:not(.about-page) details>summary:hover{color:var(--green)!important}
+body>main:not(.about-page) details>summary:hover::after{border-color:var(--green)}
+body>main:not(.about-page) details>:not(summary){margin-left:18px!important;margin-right:18px!important}
+body>main:not(.about-page) details>:is(div,.answer,section){padding:0 0 8px!important;border:0!important;background:none!important}
+body>main:not(.about-page) details[open]>summary+*{margin-top:2px!important}
+body>main:not(.about-page) details>pre{margin-top:6px!important}
+body>main:not(.about-page) details :is(p,li){font-size:16.5px}
+body>main:not(.about-page) details h2{margin:36px 0 14px!important;font-size:21px!important}
+body>main:not(.about-page) details h3{margin:28px 0 8px!important;font-size:17.5px!important}
+body>main:not(.about-page) .expand{margin-left:auto;color:var(--soft)!important;font-size:14px!important;font-weight:500;white-space:nowrap}
+body>main:not(.about-page) .qno{color:var(--green)!important;font:650 14px var(--sans)!important}
+/* 여러 답을 묶은 보충 구간은 상자를 겹치지 않고 선으로만 나눈다. */
+body>main:not(.about-page) details.extension{margin:36px 0!important;border-width:1px 0!important;border-radius:0!important;background:none!important}
+body>main:not(.about-page) details.extension>summary{padding-left:0!important;font-size:18px!important}
+body>main:not(.about-page) details.extension>:not(summary){margin-left:0!important;margin-right:0!important}
+body>main:not(.about-page) details.extension[open]{padding-bottom:18px!important}
+
+/* 덧붙인 설명 */
+body>main:not(.about-page) :is(.callout,.note,.lesson-end){margin:28px 0!important;padding:16px 20px!important;border:0!important;border-radius:8px!important;background:var(--tint)!important;box-shadow:none!important;color:var(--ink)!important;font-size:16px!important;line-height:1.75!important}
+body>main:not(.about-page) :is(.callout,.note) :is(p,li){font-size:16px}
+body>main:not(.about-page) :is(.callout,.note)>:last-child,body>main:not(.about-page) .answer>:last-child{margin-bottom:0}
+body>main:not(.about-page) .callout h2{margin:0 0 10px!important;font-size:19px!important}
+body>main:not(.about-page) .try-it{margin-top:52px;padding-top:4px;border:0;border-top:1px solid var(--rule)}
+body>main:not(.about-page) :is(.scope,.companion,.shortcuts){color:var(--soft)!important;font-size:15px!important}
+body>main:not(.about-page) a.continue{display:block;margin:18px 0;padding:14px 0;font-weight:650;line-height:1.6}
+
+/* 학습 지도의 글 목록 */
+body>main:not(.about-page)>a:first-child{display:block;width:fit-content;margin-bottom:16px}
+body>main:not(.about-page) .series-grid{display:block;margin:36px 0;border-top:1px solid var(--rule)}
+body>main:not(.about-page) .series-card{padding:20px 0!important;border:0!important;border-bottom:1px solid var(--rule)!important}
+body>main:not(.about-page) .series-card h2{margin:0 0 4px!important;font-size:19px!important}
+body>main:not(.about-page) .series-card h2 a{color:var(--ink)!important;text-decoration-color:transparent}
+body>main:not(.about-page) .series-card h2 a:hover{color:var(--green)!important;text-decoration-color:currentColor}
+body>main:not(.about-page) .series-card p{margin:0;color:var(--soft)!important;font-size:15px}
+
+/* 버튼과 입력 */
+body>main:not(.about-page) :is(.study-actions,.qa-tools,.tools,.quiztools){display:flex;flex-wrap:wrap;gap:8px;margin:24px 0!important}
+body>main:not(.about-page) button{min-height:44px;padding:8px 16px!important;border:1px solid var(--rule-strong)!important;border-radius:8px!important;background:var(--surface)!important;box-shadow:none!important;color:var(--ink)!important;font:600 15px var(--sans)!important;cursor:pointer}
+body>main:not(.about-page) button:hover{border-color:var(--green)!important;color:var(--green)!important;transform:none!important}
+body>main:not(.about-page) :is(input,select){min-height:40px;padding:6px 10px!important;border:1px solid var(--rule-strong)!important;border-radius:6px!important;background:var(--surface)!important;color:var(--ink)!important;font:inherit}
+body>main:not(.about-page) output{color:var(--green-deep)!important;font-weight:680}
+
+/* 본문 안 목차 */
+body>main:not(.about-page) .toc{display:block;margin:28px 0!important;padding:18px 20px!important;border:1px solid var(--rule)!important;border-radius:8px!important;background:var(--surface)!important;box-shadow:none!important}
+body>main:not(.about-page) .toc :is(h2,h3){margin:0 0 10px!important;font-size:17px!important}
+body>main:not(.about-page) :is(nav.toc,.study-toc nav){display:block!important;columns:2 280px;column-gap:32px}
+body>main:not(.about-page) :is(nav.toc,.study-toc nav) a{display:block;margin:0!important;padding:7px 0!important;break-inside:avoid;font-size:15.5px;line-height:1.5}
+body>main:not(.about-page) .toc :is(li,p){font-size:15.5px;margin:.3em 0!important}
+body>main:not(.about-page) :is(.toc,.study-toc) a{border:0!important;background:none!important;box-shadow:none!important;color:var(--ink)!important;text-decoration-color:transparent}
+body>main:not(.about-page) :is(.toc,.study-toc) a:hover{color:var(--green)!important;text-decoration-color:currentColor}
+body>main:not(.about-page) div.toc :is(ul,ol){columns:2 260px;column-gap:32px}
+body>main:not(.about-page) div.toc li{break-inside:avoid}
+body>main:not(.about-page) details>nav.toc{margin-top:0!important;padding:0 0 12px!important;border:0!important;border-radius:0!important;background:none!important}
+body>main:not(.about-page) .study-toc nav{padding:0 0 12px!important;border:0!important}
+
+/* 이전 글과 다음 글 */
+body>main:not(.about-page)>:is(nav:not(.toc),.nav){display:flex!important;flex-wrap:wrap;gap:12px;margin:72px 0 0!important;padding:0!important;border:0!important}
+body>main:not(.about-page)>:is(nav:not(.toc),.nav) a{display:flex;flex:1 1 260px;align-items:center;min-height:64px;padding:14px 18px;border:1px solid var(--rule);border-radius:8px;background:var(--surface);color:var(--ink)!important;font-size:16px;font-weight:600;line-height:1.5;text-decoration:none!important}
+body>main:not(.about-page)>:is(nav:not(.toc),.nav) a:is([rel="next"],:last-child:not(:first-child)){justify-content:flex-end;text-align:right}
+body>main:not(.about-page)>:is(nav:not(.toc),.nav) a:hover{border-color:var(--green);color:var(--green)!important}
+body>main:not(.about-page)>nav:not(.toc) a:is([href*="category="],[href^="/learning/"]){flex:0 1 auto}
+body>main:not(.about-page) footer{margin:56px 0 0!important;padding:20px 0 0!important;border:0!important;border-top:1px solid var(--rule)!important;color:var(--soft)!important;font-size:15px!important;line-height:1.7}
+body>main:not(.about-page) footer p{color:var(--soft)!important;font-size:inherit;margin:.7em 0}
+
+/* 넓은 화면 오른쪽 목차(assets/post.js) */
+.post-rail{display:none}
+@media(min-width:1240px){
+  .post-rail{position:fixed;margin:0!important;padding:0!important;border:0!important;z-index:1;top:calc(var(--bar-h,56px) + 48px);left:calc(50% + 404px);display:block;width:min(260px,calc(50vw - 432px));max-height:calc(100vh - var(--bar-h,56px) - 96px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;box-shadow:inset 1px 0 var(--rule)}
+  .post-rail::-webkit-scrollbar{display:none}
+  .post-rail a{display:block;padding:6px 0 6px 16px;border-left:2px solid transparent;color:var(--soft);font-size:14px;line-height:1.5;text-decoration:none;word-break:keep-all;overflow-wrap:anywhere}
+  .post-rail a:hover{color:var(--ink)}
+  .post-rail a[aria-current]{border-left-color:var(--green);color:var(--green);font-weight:650}
+}
+@media(max-width:600px){
+  body>main:not(.about-page){padding:20px 18px 64px!important}
+  body>main:not(.about-page) .post-nav{margin-bottom:10px}
+  body>main:not(.about-page) h2{margin-top:52px!important}
+  body>main:not(.about-page) :is(p,li){font-size:16.5px}
+  body>main:not(.about-page) details :is(p,li){font-size:16px}
+  body>main:not(.about-page) pre{padding:15px 16px!important;font-size:13.5px!important}
+  body>main:not(.about-page) table{font-size:14.5px}
+  body>main:not(.about-page)>:is(nav:not(.toc),.nav){display:grid!important;grid-template-columns:minmax(0,1fr);justify-content:stretch!important}
+}
+@media print{.post-rail{display:none}}
