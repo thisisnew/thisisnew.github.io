@@ -1,5 +1,11 @@
 /* 소개 페이지 */
 body:not(:has(.layout)) main.about-page{max-width:830px!important}
+.about-page .profile{margin:36px 0 44px;padding:0 0 36px;border-bottom:3px dashed #b6a07e;text-align:center}
+body:not(:has(.layout)) .about-page .profile h1{margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;font-size:clamp(36px,5vw,52px)!important}
+.about-page .profile .role{margin:.3em 0 1.2em;font-size:1.15em;font-weight:700}
+.about-page .profile .links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:0}
+.about-page .profile .links a{padding:6px 18px;border:2px solid #a69c80;border-radius:3px;font-weight:650;text-decoration:none}
+.about-page .profile .links a:hover{text-decoration:underline;text-underline-offset:3px}
 .about-page{word-break:keep-all;overflow-wrap:anywhere}
 .about-page li{margin:.5em 0;line-height:1.9}
 .about-page article a{text-decoration:underline;text-underline-offset:3px}
