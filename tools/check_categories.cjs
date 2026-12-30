@@ -58,7 +58,7 @@ const groups=()=>p.locator('.post-group:visible').evaluateAll(gs=>gs.map(g=>g.id
 for(const [cat,want] of [['all','experience:15,notes:188'],['douglas','experience:6'],['project','experience:6'],['suite','experience:3'],['sre','notes:44']]){await p.click('[data-filter="'+cat+'"]');const got=(await groups()).join();if(got!==want)throw Error('group '+cat+' '+got)}
 console.log('PASS: experience posts come before study notes and empty groups are hidden');
 console.log('PASS: system design archive, all map links, samples, keyboard and mobile width');
-for(const [series,slug,size,repo,word,hit] of [['project','dougle-dev',6,'dougle','Haiku',2],['douglas','douglas-dev',6,'douglas-ai','토론하면 답이',2],['suite','suite-dev',3,null,'심볼릭',0]]) // repo가 null이면 비공개 저장소라 링크가 없다
+for(const [series,slug,size,repo,word,hit,linked=size] of [['project','dougle-dev',6,'dougle','Haiku',2],['douglas','douglas-dev',6,'douglas-ai','토론하면 답이',2],['suite','suite-dev',3,'ai-suite','심볼릭',0,1]]) // linked: 저장소 링크가 있어야 하는 앞쪽 글 수
 for(const width of [390,1440]){
  await p.setViewportSize({width,height:960});
  await p.goto('http://localhost:8123/?category='+series+'#archive');
@@ -71,7 +71,7 @@ for(const width of [390,1440]){
  await p.locator('.post:visible').first().click();
  for(let i=0;i<expected.length;i++){
   if(!p.url().endsWith('/'+expected[i])||await p.locator('body').getAttribute('data-series')!==series)throw Error(slug+' page '+i);
-  if(await p.locator('article p').count()<3||(repo&&await p.locator('article a[href*="github.com/thisisnew/'+repo+'"]').count()<1))throw Error(slug+' article '+i);
+  if(await p.locator('article p').count()<3||(i<linked&&await p.locator('article a[href*="github.com/thisisnew/'+repo+'"]').count()<1))throw Error(slug+' article '+i);
   if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error(slug+' overflow '+width+'/'+i);
   if(i>0&&await p.locator('.dougle-nav a[rel="prev"]').getAttribute('href')!=='/'+expected[i-1])throw Error(slug+' prev '+i);
   if(i<expected.length-1)await p.locator('.dougle-nav a[rel="next"]').click();
