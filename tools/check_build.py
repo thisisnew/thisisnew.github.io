@@ -31,6 +31,11 @@ for page in pages:
         errors.append(f'{path}: description 이 비어 있음')
     if once('canonical', r'<link rel="canonical" href="([^"]*)"') != url:
         errors.append(f'{path}: canonical 주소가 다름')
+    unversioned = re.findall(r'(?:href|src)="(/assets/[^"?]+\.(?:css|js))"', text)
+    if unversioned:
+        errors.append(f'{path}: 버전이 없는 주소 {unversioned}')
+    if is_post or path == 'about.html':
+        once('이동 막대', r'<header class="site-bar">')
     if is_post:
         once('작성일', r'<p class="post-dates"><time datetime="(\d{4}-\d\d-\d\d)">')
     if once('og:url', r'<meta property="og:url" content="([^"]*)"') != url:

@@ -6,6 +6,7 @@
 import argparse
 import collections
 import datetime
+import hashlib
 import html
 import json
 import re
@@ -151,11 +152,21 @@ def head_tags(page, text):
              '<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">']
     tags += social_tags(page)
     tags.append(f'<link rel="alternate" type="application/rss+xml" title="{SITE_NAME}" href="/rss.xml">')
-    if page['path'] != 'index.html':
-        tags.append('<meta name="theme-color" content="#f7edc9">')
-        tags.append(FONT)
+    if page['path'] == 'index.html':
+        return tags
+    tags += ['<meta name="theme-color" content="#f7f8fa">', FONT]
+    if page['path'].startswith('posts/'):
+        tags += [CODE_FONT, '<script src="/assets/post.js" defer></script>']
+    # 소개 페이지는 about.css 가 맡고, 글 스타일은 글마다 다른 스타일보다 뒤에 읽혀야 한다.
+    if page['path'] != 'about.html':
         tags.append('<link rel="stylesheet" href="/assets/post-common.css">')
+    if has_site_bar(page):
+        tags.append('<link rel="stylesheet" href="/assets/site-bar.css">')
     return tags
+
+
+def has_site_bar(page):
+    return page['path'] != 'index.html'
 
 
 def insert_head(text, tags):
@@ -168,10 +179,32 @@ def insert_head(text, tags):
 
 # 글꼴을 받는 동안 화면과 스크립트가 멈추지 않도록 media 를 나중에 바꾼다.
 FONT = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">"""
+CODE_FONT = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.css" media="print" onload="this.media='all'">"""
 
 SERIES = {'kafka': 'Kafka', 'mysql': 'MySQL', 'jvm': 'JVM / Java', 'aws': 'AWS / SAA', 'redis': 'Redis', 'system-design': 'System Design',
           'sre': 'SRE', 'douglas': 'DOUGLAS 개발기', 'project': 'DOUGLE 개발기', 'suite': 'INBOUND-AI-SUITE 개발기'}
 BACK = '<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg>'
+
+
+def site_bar(page):
+    """홈이 아닌 페이지 맨 위에 붙는 이동 막대."""
+    current = ' aria-current="page"' if page['path'] == 'about.html' else ''
+    return ('<header class="site-bar"><a class="site-bar-brand" href="/">'
+            '<svg class="site-bar-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons.svg#mark"/></svg>THISISNEW</a>'
+            '<nav class="site-bar-links" aria-label="사이트 메뉴"><a href="/?category=all#archive">목록</a>'
+            f'<a href="/about.html"{current}>소개</a>'
+            '<a class="site-bar-icon" href="https://github.com/thisisnew" aria-label="GitHub">'
+            '<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github"/></svg></a></nav></header>')
+
+
+def version_assets(text):
+    """CSS·JS 주소에 내용 해시를 붙여, 배포한 뒤 예전 파일이 화면에 남지 않게 한다."""
+    def add(match):
+        file = ROOT / match[2].lstrip('/')
+        if not file.is_file():
+            raise SystemExit(f'없는 파일을 가리킵니다: {match[2]}')
+        return f'{match[1]}{match[2]}?v={hashlib.sha256(file.read_bytes()).hexdigest()[:8]}"'
+    return re.sub(r'((?:href|src)=")(/assets/[^"?#]+\.(?:css|js))(?:\?[^"#]*)?"', add, text)
 
 
 def unify_top(page, text):
@@ -198,6 +231,8 @@ def render(page, text):
     if page['path'].startswith('posts/'):
         text = unify_top(page, text)
         text = re.sub(r'(?=<h1[\s>])', lambda _: date_line(page['published'], page['revised']), text, count=1)
+    if has_site_bar(page):
+        text = re.sub(r'<body[^>]*>', lambda match: match[0] + site_bar(page), text, count=1)
     return text
 
 
@@ -258,7 +293,7 @@ def build(out):
         text = render(page, text)
         if path == 'index.html':
             text = date_cards(text, dates)
-        (out / path).write_text(text, encoding='utf-8')
+        (out / path).write_text(version_assets(text), encoding='utf-8')
         pages.append(page)
     write_sitemap(out, pages)
     write_rss(out, pages)

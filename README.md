@@ -53,7 +53,7 @@ boundaries, runs Kafka 4.3.1 + Spring integration, then deploys static pages onl
 - 브라우저 검증: Playwright가 설치된 환경에서 `node scripts/check-jvm-browser.cjs`; 필요하면 `CHROME_PATH`로 실행 파일 지정. 자체 로컬 서버에서 모바일 390px·데스크톱 1440px, 문답 펼침·접기·키보드 조작·검색·가로 넘침을 검사합니다.
 - 검증 결과: `learning/jvm-*-checks.json`. GC 타이밍처럼 결정적이지 않은 결과는 고정값으로 검증하지 않습니다.
 
-기존 픽셀 스킨 파일은 공통으로 참조하며 JVM 전용 보조 스타일은 `assets/jvm-study.css`에 있습니다. GitHub Pages에는 생성된 HTML을 배포하므로 방문자의 브라우저에서 Markdown 변환 도구가 필요하지 않습니다.
+공통 스킨 파일(`assets/pixel-quest.css`)을 참조하며 JVM 전용 보조 스타일은 `assets/jvm-study.css`에 있습니다. GitHub Pages에는 생성된 HTML을 배포하므로 방문자의 브라우저에서 Markdown 변환 도구가 필요하지 않습니다.
 
 ## AWS SAA 학습 연재
 
@@ -63,7 +63,7 @@ boundaries, runs Kafka 4.3.1 + Spring integration, then deploys static pages onl
 - 전편 데스크톱/모바일·문답·키보드·검색: `node scripts/check-aws-browser.cjs` (Playwright + Chromium 필요)
 - 근거·검증 범위: `learning/aws/verification.html`
 - AWS 실계정 통합·성능 테스트는 실행하지 않았으며 모든 장애·수치 예시는 학습용 가정입니다.
-- 기존 픽셀 스킨을 유지하고 AWS 카테고리는 옅은 녹색 계열로 구분합니다.
+- 공통 스킨을 그대로 씁니다.
 
 ## Redis 학습 연재
 
@@ -73,7 +73,7 @@ boundaries, runs Kafka 4.3.1 + Spring integration, then deploys static pages onl
 - 구조 검사: `npm run check:redis && python3 tools/verify_site.py`.
 - 브라우저 검사: `node scripts/check-redis-browser.cjs` 및 `node tools/check_categories.cjs` (Playwright + Chromium 필요; `CHROME_PATH` 선택 가능).
 - 검증 범위: `learning/redis/verification.html`. 생성·구조 검사와 실제 코드 실행·장애 검증·배포 검증은 서로 다릅니다.
-- 공통 픽셀 스킨을 유지하며 Redis는 연한 적색으로 구분합니다.
+- 공통 스킨을 그대로 씁니다.
 
 ## 배포본 만들기
 
@@ -99,6 +99,6 @@ python3 -m http.server 8000 -d _site
 
 - 아이콘 `assets/icons.svg`: [Primer Octicons](https://github.com/primer/octicons), MIT
 - 본문 글꼴: [Pretendard](https://github.com/orioncactus/pretendard) v1.3.9, SIL OFL 1.1
-- 첫 화면 글꼴: [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P), [VT323](https://fonts.google.com/specimen/VT323), SIL OFL 1.1
+- 코드 글꼴: [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), SIL OFL 1.1
 - 디자인 지침: [impeccable](https://github.com/pbakaus/impeccable), Apache 2.0 · [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines), MIT
-- 첫 화면 그림 `assets/hero-scene.svg`: 직접 제작
+- 첫 화면 구성도, 시리즈 아이콘, 로고: 직접 제작
