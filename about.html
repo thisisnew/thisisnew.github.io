@@ -1,24 +1,127 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="백엔드 엔지니어 김동현 소개. 해온 일과 만든 도구, 주요 기술, 연락처를 적었습니다."><title>김동현 소개 | thisisnew</title><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/about.css?v=skills2"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="백엔드 엔지니어 김동현 소개. 경력과 프로젝트, 만든 도구, 주요 기술, 연락처를 적었습니다."><title>김동현 소개 | thisisnew</title><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/about.css?v=career1"></head>
 <body>
 <main class="about-page">
 <a class="series-home" href="/">← 홈으로</a>
 <p class="meta">ABOUT ME</p>
 <h1>백엔드 엔지니어 김동현입니다</h1>
 <article>
-<p>2018년부터 Java와 Spring으로 백엔드를 개발해 왔고 지금은 이커머스 물류 시스템을 맡고 있습니다. 재고나 회송·폐기처럼 여러 곳에서 같은 데이터를 동시에 바꾸는 업무를 주로 다룹니다.</p>
+<p>2018년부터 Java와 Spring으로 백엔드를 개발해 왔고 지금은 컬리에서 물류 시스템을 맡고 있습니다. 재고나 회송·폐기처럼 여러 곳에서 같은 데이터를 동시에 바꾸는 업무를 주로 다룹니다.</p>
 <p>운영에서 같은 문제가 되풀이되면 원인을 찾을 때까지 따라갑니다. 데이터가 어긋나는 이유가 처리 순서에 있으면 구조를 고치고, 배포할 때마다 장애가 나면 테스트와 배포 방식을 바꿉니다.</p>
 <p>요즘은 개발자가 매번 찾고 확인하는 일을 줄이는 AI 도구도 만듭니다.</p>
-<h2>해온 일</h2>
+<h2>경력</h2>
+<ol class="career">
+<li>
+<h3>컬리(Kurly)</h3>
+<p class="when">2023.03 – 현재 · Backend Engineer</p>
+<p>이커머스 물류·SCM 백엔드를 개발하고 운영합니다.</p>
+<ul>
+<li>재고 보정과 회송·폐기 시스템 설계·개발</li>
+<li>단위 테스트와 통합 테스트를 나누고 작성 원칙을 팀 코드 리뷰에 정착</li>
+<li>Flipt 기반 Feature Flag 도입 주도</li>
+<li>사내에서 쓰는 AI 도구 DOUGLE, DOUGLAS, inbound-ai-suite 개발</li>
+</ul>
+</li>
+<li>
+<h3>퓨처소프트</h3>
+<p class="when">2021.04 – 2022.08 · Backend Engineer</p>
+<p>기업용 차량 구독 플랫폼의 백엔드를 개발했습니다.</p>
+<ul>
+<li>12개월치 예약 일정 생성 시간을 <strong>약 4분에서 1초 미만</strong>으로 단축</li>
+<li>Redis로 같은 예약 요청이 중복 실행되지 않게 제어</li>
+</ul>
+</li>
+<li>
+<h3>티에스오엔</h3>
+<p class="when">2019.11 – 2020.12 · Backend Engineer</p>
+<p>그룹 통합 인사 시스템의 계열사 연동을 개발했습니다.</p>
+<ul>
+<li>계열사 신규 입사자 데이터를 받아오는 인터페이스 개발</li>
+<li>JDBC Batch와 Oracle Procedure로 대량 데이터 적재</li>
+<li>이미지 수집 스케줄러 자동화</li>
+</ul>
+</li>
+<li>
+<h3>씨엠이소프트</h3>
+<p class="when">2018.03 – 2019.05 · Backend Engineer</p>
+<p>해외 납품용 암호화폐 거래소의 관리자 시스템과 스키장 로커 예약 서비스를 개발했습니다.</p>
+<ul>
+<li>거래소 관리자 대시보드와 거래 내역 조회, 데이터 집계 기능 개발</li>
+<li>로커 예약 서비스의 사용자 기능과 백오피스를 단독으로 개발·운영</li>
+<li>예약 오픈 직후 몰리는 접속을 사용자별 진입 대기로 분산</li>
+</ul>
+</li>
+</ol>
+<h2>주요 프로젝트</h2>
+<section class="project">
 <h3>재고 보정 자동화</h3>
-<p>같은 재고에 요청이 한꺼번에 들어오거나 DB에는 저장됐는데 Kafka 이벤트가 나가지 않으면 재고가 어긋났습니다. 이런 건은 운영팀이 직접 찾아서 고치고 있었습니다. 조건부 업데이트와 분산 락으로 동시 변경을 막고 이벤트는 Outbox 패턴으로 묶어 빠지지 않게 했습니다. 재시도까지 실패한 건은 Slack 알림을 보고 다시 처리할 수 있습니다. 운영팀의 수기 보정 요청은 <strong>월평균 90%</strong> 줄었습니다.</p>
+<p class="when">컬리</p>
+<p>동시 요청이나 이벤트 발행 실패로 어긋난 재고를 운영팀이 직접 찾아 고치던 일을 자동화했습니다.</p>
+<h4>담당</h4>
+<ul>
+<li>보정 유형별 규칙을 나누고 재고를 자동으로 검증·보정하는 흐름 설계·구현</li>
+<li>조건부 업데이트와 분산 락으로 동시 변경 제어</li>
+<li>Outbox 패턴과 재시도로 DB 저장과 Kafka 이벤트 발행을 연결</li>
+<li>재시도까지 실패한 건은 Slack으로 알리고 운영자가 다시 처리하도록 구현</li>
+</ul>
+<h4>성과</h4>
+<ul>
+<li>운영팀의 수기 재고 보정 요청 <strong>월평균 90%</strong> 감소</li>
+</ul>
+<p class="stack"><span>Java</span><span>Spring Boot</span><span>JPA</span><span>MySQL</span><span>Redis</span><span>Kafka</span><span>AWS</span></p>
+</section>
+<section class="project">
 <h3>회송·폐기 시스템</h3>
-<p>전화와 이메일로 처리하던 회송·폐기 업무를 공급사 포털, 운영 시스템, PDA가 함께 쓰는 시스템으로 옮겼습니다. 회송, 폐기, 재입고, 보류 상태가 어떻게 바뀔 수 있는지 먼저 정하고 서버에서 검증하게 했습니다. 흩어져 있던 조회 API는 QueryDSL 동적 쿼리로 합쳤습니다. 정산은 Kafka 이벤트로 떼어내 현장 처리와 따로 돌아갑니다.</p>
+<p class="when">컬리</p>
+<p>전화와 이메일로 처리하던 회송·폐기 업무를 공급사 포털, 운영 시스템, PDA가 함께 쓰는 시스템으로 옮겼습니다.</p>
+<h4>담당</h4>
+<ul>
+<li>회송, 폐기, 재입고, 보류의 상태 전이 모델을 설계하고 서버에서 검증</li>
+<li>대상 선별 배치와 조회·처리 API 개발</li>
+<li>흩어진 조회 API를 QueryDSL 동적 쿼리로 통합</li>
+<li>정산을 Kafka 이벤트로 분리</li>
+</ul>
+<h4>성과</h4>
+<ul>
+<li>수기로 하던 회송·폐기 업무를 전면 시스템화</li>
+<li>대량 데이터에서도 조회 API 응답 시간 <strong>1초 미만</strong> 확보</li>
+</ul>
+<p class="stack"><span>Java</span><span>Spring Boot</span><span>JPA</span><span>QueryDSL</span><span>MySQL</span><span>Kafka</span><span>Redis</span><span>AWS</span></p>
+</section>
+<section class="project">
 <h3>테스트와 배포 방식 개선</h3>
-<p>핵심 정책이 DB와 외부 시스템에 묶여 있어서 조금만 고쳐도 애플리케이션 전체를 띄워야 했습니다. 정책을 떼어내 단위 테스트로 검증하고 DB와 외부 연동은 통합 테스트로 나눴습니다. Flipt로 Feature Flag 도입도 주도했습니다. 코드는 미리 배포해 두고 오픈하는 날에는 플래그만 켭니다. 문제가 생기면 다시 배포하지 않고 플래그를 꺼서 되돌립니다.</p>
-<h3>그전에 만든 것</h3>
-<p>기업용 차량 구독 서비스에서는 12개월치 예약 일정을 만드는 시간을 <strong>약 4분에서 1초 미만</strong>으로 줄였습니다. 한 건씩 저장하던 로직을 고치고 Bulk Insert로 바꿨습니다. 그룹 통합 인사 시스템에서는 계열사 신규 입사자 데이터를 연동했고, 스키장 로커 예약 서비스는 혼자 개발하고 운영했습니다.</p>
+<p class="when">컬리</p>
+<p>조금만 고쳐도 애플리케이션 전체를 띄워야 했던 테스트와, 배포가 곧 오픈이던 릴리스 방식을 바꿨습니다.</p>
+<h4>담당</h4>
+<ul>
+<li>핵심 정책을 DB와 외부 시스템에서 떼어내 단위 테스트로 검증</li>
+<li>Flipt와 GrowthBook을 비교하고 Flipt 도입 주도</li>
+<li>코드는 미리 배포하고 오픈 당일에는 플래그만 켜는 절차 정착</li>
+</ul>
+<h4>성과</h4>
+<ul>
+<li>운영 장애를 크게 줄이고 2년 연속 명절·연휴 <strong>긴급 장애 0건</strong> 달성</li>
+<li>문제가 생기면 재배포 없이 플래그를 꺼서 바로 롤백</li>
+</ul>
+<p class="stack"><span>Java</span><span>Spring Boot</span><span>JUnit 5</span><span>Mockito</span><span>Flipt</span><span>AWS</span></p>
+</section>
+<section class="project">
+<h3>기업용 차량 구독 플랫폼</h3>
+<p class="when">퓨처소프트</p>
+<p>최대 12개월치 예약 일정을 만들고 동시에 들어오는 예약 요청을 처리하는 핵심 로직을 개발했습니다.</p>
+<h4>담당</h4>
+<ul>
+<li>예약 일정 생성 알고리즘과 DB 저장 구조 개선</li>
+<li>한 건씩 저장하던 방식을 Bulk Insert로 전환</li>
+<li>Redis 기반 중복 요청 제어 구현</li>
+</ul>
+<h4>성과</h4>
+<ul>
+<li>12개월 예약 일정 생성 시간을 <strong>약 4분에서 1초 미만</strong>으로 단축</li>
+</ul>
+<p class="stack"><span>Java</span><span>Spring Boot</span><span>JPA</span><span>MySQL</span><span>Redis</span></p>
+</section>
 <h2>만든 도구</h2>
 <ul>
 <li><strong><a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a></strong>: Swift로 만든 macOS 앱으로, 역할이 다른 AI 에이전트에게 일을 나눠 맡깁니다. 만든 과정을 <a href="/?category=douglas#archive">개발기</a>에 적었습니다.</li>
@@ -34,6 +137,11 @@
 </dl>
 <h2>나누는 일</h2>
 <p>테스트, CI/CD, DDD, Gradle 멀티 모듈, AWS, 개발 생산성을 주제로 사내 기술 세미나를 15회 이상 진행했습니다.</p>
+<h2>학력·자격증</h2>
+<ul>
+<li>가천대학교 전자공학과 학사 (2009.03 – 2017.02)</li>
+<li>정보처리기사</li>
+</ul>
 <h2>연락처</h2>
 <ul>
 <li>이메일: <a href="mailto:nonnamed88@gmail.com">nonnamed88@gmail.com</a></li>
