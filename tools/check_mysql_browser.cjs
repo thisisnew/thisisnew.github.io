@@ -13,17 +13,17 @@ const server=http.createServer((req,res)=>{let rel=decodeURIComponent(new URL(re
   await page.goto(`http://127.0.0.1:8766/posts/mysql-study-${String(n).padStart(2,'0')}.html`);
   const title=await page.title();
   await page.getByRole('button',{name:'답변 모두 펼치기',exact:true}).click();
-  const allOpen=await page.locator('details').evaluateAll(ds=>ds.length===12&&ds.every(d=>d.open));
+  const allOpen=await page.locator('details:not(.study-toc)').evaluateAll(ds=>ds.length===12&&ds.every(d=>d.open));
   await page.getByRole('button',{name:'답변 모두 접기',exact:true}).click();
-  const allClosed=await page.locator('details').evaluateAll(ds=>ds.every(d=>!d.open));
-  await page.locator('details summary').first().click();
-  const individual=await page.locator('details').first().evaluate(d=>d.open);
+  const allClosed=await page.locator('details:not(.study-toc)').evaluateAll(ds=>ds.every(d=>!d.open));
+  await page.locator('details:not(.study-toc) summary').first().click();
+  const individual=await page.locator('details:not(.study-toc)').first().evaluate(d=>d.open);
   const desktop=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
   const brokenAnchors=await page.locator('.study-toc a').evaluateAll(as=>as.filter(a=>!document.getElementById(a.hash.slice(1))).length);
   if([1,6,10].includes(n))await page.screenshot({path:path.join(root,`mysql-screenshots/${n}-desktop.png`)});
   await page.setViewportSize({width:390,height:844});
   const mobile=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
-  if([1,6,10].includes(n)){await page.screenshot({path:path.join(root,`mysql-screenshots/${n}-mobile.png`)});await page.locator('details').first().scrollIntoViewIfNeeded();await page.screenshot({path:path.join(root,`mysql-screenshots/${n}-answer.png`)});}
+  if([1,6,10].includes(n)){await page.screenshot({path:path.join(root,`mysql-screenshots/${n}-mobile.png`)});await page.locator('details:not(.study-toc)').first().scrollIntoViewIfNeeded();await page.screenshot({path:path.join(root,`mysql-screenshots/${n}-answer.png`)});}
   rows.push({lesson:n,title,allOpen,allClosed,individual,desktop,mobile,brokenAnchors,errors});page.off('pageerror',handler);
  }
  await page.goto('http://127.0.0.1:8766/');await page.locator('#search').fill('MySQL');
