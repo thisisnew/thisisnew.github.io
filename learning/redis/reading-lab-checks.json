@@ -1,0 +1,261 @@
+{
+  "checkedAt": "2026-12-30T09:30:12.970644+00:00",
+  "version": "Redis server v=7.2.5 sha=f60370ce:0 malloc=libc bits=64 build=78c463b9fbac562e",
+  "scope": "Pinned Redis 7.2.5 native local subprocesses, random loopback ports, ephemeral files. Selected new beginner examples. Equivalent CLI commands, not Docker invocation. Synthetic network/availability examples and long-term performance/durability are not covered. Benchmark values are local observations, not production measurements.",
+  "status": "pass",
+  "checks": [
+    {
+      "chapter": 0,
+      "check": "SET study:stock:7 10",
+      "actual": "OK"
+    },
+    {
+      "chapter": 0,
+      "check": "GET study:stock:7",
+      "actual": "10"
+    },
+    {
+      "chapter": 0,
+      "check": "DECR study:stock:7",
+      "actual": "9"
+    },
+    {
+      "chapter": 0,
+      "check": "DECR study:stock:7",
+      "actual": "8"
+    },
+    {
+      "chapter": 1,
+      "check": "CONFIG GET port (random localhost test port)",
+      "actual": "33413"
+    },
+    {
+      "chapter": 1,
+      "check": "CONFIG GET maxmemory",
+      "actual": "maxmemory\n0"
+    },
+    {
+      "chapter": 1,
+      "check": "maxmemory-policy",
+      "actual": "noeviction"
+    },
+    {
+      "chapter": 2,
+      "check": "INFO memory",
+      "actual": {
+        "used_memory": "1115280",
+        "used_memory_rss": "4612096",
+        "mem_not_counted_for_evict": "0"
+      }
+    },
+    {
+      "chapter": 2,
+      "check": "MEMORY USAGE study:stock:7",
+      "actual": "64"
+    },
+    {
+      "chapter": 3,
+      "check": "MSET study:p7:name apple study:p7:price 1000 study:p7:stock 8",
+      "actual": "OK"
+    },
+    {
+      "chapter": 3,
+      "check": "HSET study:p7 name apple price 1000 stock 8",
+      "actual": "3"
+    },
+    {
+      "chapter": 3,
+      "check": "TYPE study:p7",
+      "actual": "hash"
+    },
+    {
+      "chapter": 3,
+      "check": "HGET study:p7 stock",
+      "actual": "8"
+    },
+    {
+      "chapter": 3,
+      "check": "Hash encoding and byte comparison",
+      "actual": {
+        "encoding": "listpack",
+        "hash_bytes": 104,
+        "strings_bytes": 216
+      }
+    },
+    {
+      "chapter": 4,
+      "check": "SET study:rdb:stock 10",
+      "actual": "OK"
+    },
+    {
+      "chapter": 4,
+      "check": "BGSAVE",
+      "actual": "Background saving started"
+    },
+    {
+      "chapter": 4,
+      "check": "SET study:rdb:stock 9",
+      "actual": "OK"
+    },
+    {
+      "chapter": 4,
+      "check": "GET study:rdb:stock",
+      "actual": "9"
+    },
+    {
+      "chapter": 4,
+      "check": "GET study:rdb:stock",
+      "actual": "10"
+    },
+    {
+      "chapter": 5,
+      "check": "CONFIG GET appendonly, appendfsync",
+      "actual": {
+        "appendonly": "no",
+        "appendfsync": "everysec"
+      }
+    },
+    {
+      "chapter": 8,
+      "check": "same CLI connection: SET, WAIT, GET",
+      "actual": [
+        "OK",
+        "0",
+        "paid"
+      ]
+    },
+    {
+      "chapter": 20,
+      "check": "slowlog threshold",
+      "actual": "10000"
+    },
+    {
+      "chapter": 22,
+      "check": "latency threshold",
+      "actual": "0"
+    },
+    {
+      "chapter": 22,
+      "check": "LATENCY LATEST",
+      "actual": ""
+    },
+    {
+      "chapter": 23,
+      "check": "SET study:bench value",
+      "actual": "OK"
+    },
+    {
+      "chapter": 23,
+      "check": "pipeline 1",
+      "actual": "GET study:bench: 23255.81 requests per second, p50=0.031 msec"
+    },
+    {
+      "chapter": 23,
+      "check": "pipeline 10",
+      "actual": "GET study:bench: 249999.98 requests per second, p50=0.031 msec"
+    },
+    {
+      "chapter": 24,
+      "check": "PING",
+      "actual": "PONG"
+    },
+    {
+      "chapter": 24,
+      "check": "ACL WHOAMI",
+      "actual": "default"
+    },
+    {
+      "chapter": 25,
+      "check": "ACL SETUSER study_reader reset on nopass -@all +get ~study:product:*",
+      "actual": "OK"
+    },
+    {
+      "chapter": 25,
+      "check": "ACL DRYRUN study_reader GET study:product:7",
+      "actual": "OK"
+    },
+    {
+      "chapter": 25,
+      "check": "ACL DRYRUN SET study:product:7",
+      "actual": "User study_reader has no permissions to run the 'set' command"
+    },
+    {
+      "chapter": 25,
+      "check": "ACL DRYRUN GET study:order:731",
+      "actual": "User study_reader has no permissions to access the 'study:order:731' key"
+    },
+    {
+      "chapter": 25,
+      "check": "ACL DELUSER study_reader",
+      "actual": "1"
+    },
+    {
+      "chapter": 28,
+      "check": "XGROUP CREATE study:orders lab 0 MKSTREAM",
+      "actual": "OK"
+    },
+    {
+      "chapter": 28,
+      "check": "XADD message id",
+      "actual": "1798623012947-0"
+    },
+    {
+      "chapter": 28,
+      "check": "pending before ACK",
+      "actual": "1\n1798623012947-0\n1798623012947-0\nworker1\n1"
+    },
+    {
+      "chapter": 28,
+      "check": "XACK study:orders lab 1798623012947-0",
+      "actual": "1"
+    },
+    {
+      "chapter": 28,
+      "check": "pending after ACK",
+      "actual": "0"
+    },
+    {
+      "chapter": 29,
+      "check": "SET study:loop:stock 10",
+      "actual": "OK"
+    },
+    {
+      "chapter": 29,
+      "check": "GET study:loop:stock",
+      "actual": "10"
+    },
+    {
+      "chapter": 29,
+      "check": "LPUSH study:loop:orders 731",
+      "actual": "1"
+    },
+    {
+      "chapter": 29,
+      "check": "blocked A finished after B pushed",
+      "actual": [
+        "study:loop:orders",
+        "731"
+      ]
+    },
+    {
+      "chapter": 30,
+      "check": "SET study:sds:word 입고",
+      "actual": "OK"
+    },
+    {
+      "chapter": 30,
+      "check": "STRLEN study:sds:word",
+      "actual": "6"
+    },
+    {
+      "chapter": 30,
+      "check": "APPEND study:sds:word 완료",
+      "actual": "12"
+    },
+    {
+      "chapter": 30,
+      "check": "OBJECT ENCODING",
+      "actual": "raw"
+    }
+  ]
+}
