@@ -70,6 +70,7 @@ for(const width of [390,1440]){
  await p.fill('#search','');
  await p.locator('.post:visible').first().click();
  for(let i=0;i<expected.length;i++){
+  await p.waitForURL('**/'+expected[i],{waitUntil:'domcontentloaded'});
   if(!p.url().endsWith('/'+expected[i])||await p.locator('body').getAttribute('data-series')!==series)throw Error(slug+' page '+i);
   if(await p.locator('article p').count()<3||(i<linked&&await p.locator('article a[href*="github.com/thisisnew/'+repo+'"]').count()<1))throw Error(slug+' article '+i);
   if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error(slug+' overflow '+width+'/'+i);
