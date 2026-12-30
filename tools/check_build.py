@@ -3,6 +3,7 @@
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,18 @@ if len(cards) != sum(1 for p in pages if p.parent.name == 'posts'):
 for name in ('favicon.ico', 'assets/favicon.svg', 'assets/apple-touch-icon.png', 'assets/og-default.png'):
     if not (out / name).is_file():
         errors.append(f'{name} 없음')
+
+locs = [e.text for e in ET.parse(out / 'sitemap.xml').iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+if len(set(locs)) != len(pages):
+    errors.append(f'sitemap 주소 {len(set(locs))}개')
+for loc in locs:
+    target = out / loc.removeprefix(SITE + '/')
+    if not (target / 'index.html' if target.is_dir() else target).is_file():
+        errors.append(f'sitemap 에 없는 페이지: {loc}')
+if not ET.parse(out / 'rss.xml').findall('./channel/item'):
+    errors.append('RSS 글이 없음')
+if f'Sitemap: {SITE}/sitemap.xml' not in (out / 'robots.txt').read_text(encoding='utf-8'):
+    errors.append('robots.txt 에 sitemap 주소 없음')
 
 print('\n'.join(errors) if errors else f'PASS: {len(pages)} pages')
 sys.exit(bool(errors))

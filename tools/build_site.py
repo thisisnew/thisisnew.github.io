@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 import subprocess
+from email.utils import format_datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,7 @@ SITE_NAME = 'THISISNEW 개발 블로그'
 AUTHOR = '김동현'
 OG_IMAGE = SITE + '/assets/og-default.png'
 STATIC = ['assets', 'posts', 'learning']
+RSS_LIMIT = 30
 KST = datetime.timezone(datetime.timedelta(hours=9))
 # 이전 판과 본문 단어가 이보다 적게 겹치면 '크게 바뀐 글'로 보고 수정일을 표시한다.
 REVISED_BELOW = 0.8
@@ -144,6 +146,7 @@ def head_tags(page, text):
              '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">',
              '<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">']
     tags += social_tags(page)
+    tags.append(f'<link rel="alternate" type="application/rss+xml" title="{SITE_NAME}" href="/rss.xml">')
     if page['path'] != 'index.html':
         tags.append('<link rel="stylesheet" href="/assets/post-common.css">')
     return tags
@@ -172,6 +175,27 @@ def date_cards(text, dates):
         published = dates[find(r'href="([^"]+)"', match[0])][0]
         return re.sub(r'(<div class="date">[^<]*)', lambda m: f'{m[1]} · {dot(published)}', match[0], count=1)
     return re.sub(r'(?s)<a class="post".*?</a>', add, text)
+
+
+def write_sitemap(out, pages):
+    rows = ''.join(f'<url><loc>{esc(p["url"])}</loc><lastmod>{p["revised"].date()}</lastmod></url>\n' for p in pages)
+    (out / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}</urlset>\n', encoding='utf-8')
+    (out / 'robots.txt').write_text(f'User-agent: *\nAllow: /\n\nSitemap: {SITE}/sitemap.xml\n', encoding='utf-8')
+
+
+def write_rss(out, pages):
+    posts = [p for p in pages if p['path'].startswith('posts/')]
+    posts.sort(key=lambda p: (p['published'], p['path']), reverse=True)
+    items = ''.join(
+        f'<item><title>{esc(p["title"])}</title><link>{p["url"]}</link><guid>{p["url"]}</guid>'
+        f'<pubDate>{format_datetime(p["published"])}</pubDate><description>{esc(p["description"])}</description></item>\n'
+        for p in posts[:RSS_LIMIT])
+    (out / 'rss.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>\n'
+        f'<title>{SITE_NAME}</title><link>{SITE}/</link><description>백엔드 엔지니어 김동현의 기술 기록</description>'
+        f'<language>ko</language><atom:link href="{SITE}/rss.xml" rel="self" type="application/rss+xml"/>\n'
+        f'{items}</channel></rss>\n', encoding='utf-8')
 
 
 def build(out):
@@ -204,6 +228,8 @@ def build(out):
             text = date_cards(text, dates)
         (out / path).write_text(text, encoding='utf-8')
         pages.append(page)
+    write_sitemap(out, pages)
+    write_rss(out, pages)
     return pages
 
 
