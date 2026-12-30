@@ -7,7 +7,6 @@
 .post-group{margin-top:44px}
 .post-group+.post-group{margin-top:64px}
 .post-group>h2{margin:0;padding-bottom:8px;border-bottom:4px solid;font-size:25px}
-.post-group>p{margin:12px 0 0}
 
 /* 학습 노트 주제 카드 */
 #topics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:18px;margin-top:22px}
@@ -40,5 +39,3 @@ body.light .topic h3{color:#ffdfa1}
 body.light .topic p{color:#e4d9cd}
 body.light .topic-count{color:var(--series-tint)}
 body.light .hero-links a{color:#352a42!important}
-#series-more{display:flex;flex-wrap:wrap;gap:8px 24px}
-#series-more[hidden]{display:none}
