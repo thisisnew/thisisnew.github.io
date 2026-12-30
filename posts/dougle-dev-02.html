@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="별도 갱신 명령에서 질문할 때 필요한 원본을 확인하는 방식으로 바꿨다."><title>DOUGLE 개발기 02 · 정리해둔 문서가 바뀌면 어떡하지 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="정리해둔 지식이 아직 맞는지 질문할 때마다 확인하게 바꿨다."><title>DOUGLE 개발기 02 · 정리해둔 문서가 바뀌면 어떡하지 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="project">
 <main class="dougle-story">
 <a class="series-home" href="/?category=project#archive">DOUGLE 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLE 개발기 02 / 06</p><h1>정리해둔 문서가 바뀌면 어떡하지</h1></header>
 <article>
-<p><a href="https://github.com/thisisnew/dougle/blob/f652fd8/README.md">0.8.5 때 README</a>에 <code>dougle-reload</code>라는 명령이 있다. 그땐 갱신할 때 이걸 따로 불렀다. 근데 내가 궁금한 건 지금 질문에 필요한 자료가 바뀌었냐는 거잖아. 그래서 지금은 물어볼 때 그 자료부터 확인한다. 안 바뀌었고 전에 읽은 걸로 충분하면 그대로 쓴다. 원본이 안 열리면 확인 날짜도 그대로 둔다. <a href="https://github.com/thisisnew/dougle/blob/main/docs/skills/freshness.md">질문 시 갱신 규칙</a></p>
-<p>아까 입하 확정 얘기로 돌아가 보면, ‘지금 코드에서 이 상태를 검사해?’는 코드를 읽어야 답할 수 있다. ‘오늘 확정 안 된 게 몇 건이야?’는 코드까지 읽어도 모른다. 건수는 지금 조회해야 한다.</p>
-<p>동료가 올린 지식을 가져올 때도 뭐가 어디까지 맞는지는 따로 봐야 한다. <code>publish</code>로 토픽과 출처를 골라 올리고, <code>fetch</code>로 받아서 내 파일과 합친다. 설명이 다르면 최근에 올린 쪽으로 덮지 않고 둘 다 남겨둔다. 남이 읽은 문서 링크를 내가 받았다고 해서 그 문서가 나한테도 열리는 건 아니니까. <a href="https://github.com/thisisnew/dougle/blob/main/docs/design.md">공유 구조</a></p>
+<p>초기에는 정리해둔 지식을 갱신하는 <code>dougle-reload</code>라는 명령을 따로 뒀다. 원본이 바뀌었겠다 싶을 때 내가 직접 부르는 방식이다. <a href="https://github.com/thisisnew/dougle/blob/f652fd8/README.md">0.8.5 때 README</a>를 보면 아직 적혀 있다.</p>
+<p>그런데 이러면 언제 갱신해야 하는지를 내가 기억하고 있어야 하고, 한번 부르면 지금 질문이랑 상관없는 자료까지 다시 보게 된다. 그래서 질문할 때마다 그 답에 필요한 자료만 바뀌었는지 확인하게 했다. 안 바뀌었으면 정리해둔 걸 그대로 쓴다. 자주 안 바뀌는 문서는 ‘일주일마다 확인해줘’라고 주기를 정해둘 수도 있다. 원본이 안 열리는 날도 있는데, 그때는 마지막으로 확인한 날짜를 건드리지 않는다. 확인도 못 했는데 날짜만 오늘로 바뀌면 최신인 줄 알고 믿게 된다. 나머지 규칙은 <a href="https://github.com/thisisnew/dougle/blob/main/docs/skills/freshness.md">질문 시 갱신 규칙</a>에 있다.</p>
+<p>다만 문서가 최신이어도 답할 수 없는 질문이 있다. ‘지금 코드에서 이 상태를 검사해?’는 코드를 읽으면 되지만 ‘오늘 확정 안 된 게 몇 건이야?’는 아무리 읽어도 안 나온다. 이런 건 그때그때 DB를 조회해야 한다.</p>
+<p>동료랑 지식을 나눌 때는 <code>publish</code>로 토픽과 출처를 골라 올리면 다른 사람이 <code>fetch</code>로 받아서 자기 파일에 합친다. 그런데 같은 개념을 서로 다르게 적어뒀으면 어느 쪽이 맞을까. 나중에 올린 쪽이 꼭 맞는 건 아니라서 덮어쓰지 않고 둘 다 남긴다(<a href="https://github.com/thisisnew/dougle/blob/main/docs/design.md">공유 구조</a>는 따로 정리해뒀다). 출처 링크도 같이 넘어오지만 그 문서를 볼 권한까지 넘어오는 건 아니라서, 받은 사람이 못 여는 출처도 있을 수 있다.</p>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-01.html">← 01. 더글을 왜 만들었냐면</a><a href="/?category=project#archive">연재 목록</a><a rel="next" href="/posts/dougle-dev-03.html">03. 토큰은 줄이고 싶은데, 정확도가 떨어지면 안 되잖아 →</a></nav>
 </main>
