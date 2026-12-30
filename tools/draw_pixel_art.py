@@ -17,6 +17,7 @@ COLORS = {
     'G': '#3f9a5b', 'g': '#69c071', 'l': '#a5de83', 'd': '#26744b', 'e': '#1b5b41',
     'R': '#e2574f', 'r': '#ff8b7b', 'Y': '#ffd25a', 'y': '#fff0a3', 'A': '#d99a2b',
     'S': '#4aa3df', 't': '#8fd0f5', 'T': '#2a6fb0', 'V': '#8d6fd1', 'v': '#bca6f2', 'M': '#7fd6a8',
+    'X': '#161b2e', 'J': '#2e3550', 'H': '#2f2b38', 'h': '#6a6175', 'F': '#f6ede4', 'f': '#d9cbc2', 'q': '#35d6f2', 'Q': '#d8fbff', 'p': '#c96a92',
 }
 
 
@@ -82,152 +83,154 @@ def svg(width, height, body, style=''):
             f'shape-rendering="crispEdges">\n{style}{body}\n</svg>\n')
 
 
-# ---------------------------------------------------------------- 고양이와 로고
+# ---------------------------------------------------------------- 선글라스 쓴 시바견
 
-CAT_FACE = """
-.KK......
-KOOK.....
-KOPOK....
-KOPPOKKKK
-KOOOOOODO
-KOoOOOODO
-KooOOOOOO
-KoOKKOOOO
-KOOKWOOOO
-DOOKKOOOC
-KOrrOOCCP
-KOOOOCCCK
-.KOOOCCCC
-..KKOOOOO
+DOG_FACE = """
+.KK.......
+.KOK......
+.KOOK.....
+.KOPOKKKKK
+.KOPPOoooo
+.KOOOOoOOO
+KOOOOOOOOO
+KXXXXXXXXO
+KXXXXXXXXX
+KOXXXXXXXO
+KOOXXXXXOC
+KOOOOOCCCX
+KOOCCCCCXX
+.KCCCCCCCX
+.KcCCCCXXC
+..KcCCCCCC
+...KKKKKKK
 """
-# 앉아 있는 몸통. 위에 CAT_FACE 를 올린다.
-CAT_BODY = """
-...KOOOOC
-...KOOOCC
-..KOOOOCC
-..KODOOCC
-..KOOOOCC
-.KODOOOCC
-.KOOOOOCC
-.KODOOKCC
-.KOOOOKCC
-.KOOOOKOO
-.KOCCCKCC
-..KKKKKKK
+# 점퍼와 줄무늬 티셔츠를 입고 앉은 몸통. 위에 DOG_FACE 를 올린다.
+DOG_BODY = """
+..XJJXCCCC
+.XJJJJXCCC
+.XJkJJJXWW
+XJJkJJJsKK
+XJJJJJJsWW
+XJkJJJJsKK
+XJkJXJJsWW
+XJJJXJJsKK
+XJJJXJJsWW
+XJJJXJJXKK
+XXXXKOOOKX
+.XJKCCCCKX
+.XXKKKKKKX
 """
-TAIL_A = """
-...KK
-..KOK
-..KOK
-.KOOK
-KOOK.
-KDK..
-OOK..
-OK...
+TAIL = """
+.KKKK.
+KOOOOK
+KOCCOK
+KKKCOK
+.KOOOK
+KOOOK.
+OOOK..
+OKK...
 """
-TAIL_B = """
-.....
-KKK..
-KOOK.
-.KOOK
-.KOOK
-KDOK.
-OOK..
-OK...
-"""
+
+
+def dog_face(c, x, y):
+    c.sprite(x, y, DOG_FACE, True)
+    for lens in (x + 3, x + 12):          # 렌즈에 비친 빛은 양쪽이 같은 방향이다
+        c.rect(lens - 1, y + 8, 6, 2, 'X')
+        c.put(lens, y + 8, 't'); c.put(lens + 1, y + 8, 't'); c.put(lens, y + 9, 'S')
+
 
 # ---------------------------------------------------------------- 16×16 아이콘
 
 ICONS = {
     'mysql': """
-....KKKKKKKK....
-..KKbbbbbbbbKK..
-.KBBnnnnnnnnBBK.
-.KbBBBBBBBBBBnK.
-.KKKKKKKKKKKKKK.
-.KswwssssssskkK.
-.KKKKKKKKKKKKKK.
-KbbBKbBBKBBKBnnK
-KbbBKbBBKBBKBnnK
-KbbBKbBBKBBKBnnK
-.KKKKKKKKKKKKKK.
-.KswwssssssskkK.
-.KKKKKKKKKKKKKK.
-.KbBKbBBKBBKnnK.
-..KKBBBBBBBnKK..
-....KKKKKKKK....
+................
+.....KK.........
+.....KSKKKKK....
+....KKSSSSSSKK..
+...KSSSSSSSSSSK.
+..KSSSSSSSSSKSK.
+..KSSSSSSttttSSK
+.KSSSSSttKKKKttK
+.KSSSttKSSK.KKK.
+.KSSStK.KSK.....
+.KSStK...K......
+.KSSK...........
+KKSSKK..........
+KSSSSSK.........
+KSKKKSK.........
+KK...KK.........
 """,
     'jvm': """
-....s...s.......
-.....s...s......
-.....s...s......
-....s...s.......
-................
-.KKKKKKKKKKK....
-.KnNNNNNNNnKKK..
-.KWWWWWWWwsKwwK.
-.KWWRRWWWwsKKwK.
-.KWWRRRWWwsK.KK.
-.KWWWRRWWwsKKwK.
-.KWWWWWWWwsKwK..
-..KWWWWWwsKKK...
-.KKKKKKKKKKKK...
-KswwwwwwwwwsssK.
-.KKKKKKKKKKKKK..
+........RR......
+.......RR.......
+......RR..RR....
+.....RR..RR.....
+.....RR.RR......
+......RR.RR.....
+.......RR.RR....
+........RR.R....
+..TTTTTTTTTTTT..
+..TSSSSSSSST..T.
+...TTTTTTTT...T.
+...TSSSSSSTTTT..
+....TTTTTTT.....
+.TT.........TT..
+..TTTTTTTTTTT...
+.....TTTTTT.....
 """,
     'aws': """
 ................
 ................
-......KKKK......
-.....KWWWWK.....
-....KWWWWWWK....
-...KWWWWWWWWKK..
-.KKKWWWWWWWWWWK.
-KWWWWWWWWWWWWWwK
-KWWWWWWWWWWWWWwK
-KWWWWWWWWWWWWwwK
-KtWWWWWwWWWWwwtK
-.KtttwwwttwwttK.
-..KKKKKKKKKKKK..
+KKK..K...K..KKK.
+...K.K...K.K....
+.KKK.K.K.K..KK..
+K..K.K.K.K....K.
+.KKK..K.K..KKK..
 ................
 ................
+............OOOO
+OO............OO
+.OO..........O.O
+..OOO......OOO..
+....OOOOOOOO....
+......OOOO......
 ................
 """,
     'redis': """
-......KKKKKK....
-.....KyyYYYK....
-.....KyYYYK.....
-....KyyYYYK.....
-....KyYYYK......
-...KyyYYK.......
-...KyYYYKKKK....
-..KyyYYYYYYK....
-..KKKKYYYYAK....
-.....KYYYAK.....
-.....KYYAK......
-....KYYAK.......
-....KYAK........
-...KYAK.........
-...KAK..........
-...KK...........
+......KKKK......
+....KKrrrrKK....
+..KKrrWWrrrrKK..
+.KrrWWWWWrrWrrK.
+.KRrrrWrrWWWrRK.
+.KRRRrrrrrrRRRK.
+.KrRRRRrrRRRRrK.
+.KKrRRRRRRRRrKK.
+.KRKKrRRRRrKKRK.
+.KrRRKKrrKKRRrK.
+.KKrRRRKKRRRrKK.
+.KRKKrRRRRrKKRK.
+.KrRRKKrrKKRRrK.
+.KKRRRRKKRRRRKK.
+...KKRRRRRRKK...
+.....KKKKKK.....
 """,
     'kafka': """
-................
-................
-KKKKKKKKKKKKKKKK
-KsWWWWWWWWWWWWsK
-KWsWWWWWWWWWWsWK
-KWWsWWWWWWWWsWWK
-KWWWsWWWWWWsWWWK
-KWWWWsWWWWsWWWWK
-KWWWWWsRRsWWWWWK
-KWWWWsRrRRsWWWWK
-KWWWsWRRRRWsWWWK
-KWWsWWWRRWWWsWwK
-KwswwwwwwwwwwswK
-KKKKKKKKKKKKKKKK
-................
-................
+...KKKK.........
+..KWWWWK........
+..KWWWWK..KKKK..
+...KKKK..KWWWWK.
+....KK...KWWWWK.
+..KKKKKKKKKKKK..
+.KKWWWWKK.......
+.KWWWWWWK.......
+.KWWWWWWK.......
+.KKWWWWKK.......
+..KKKKKKKKKKKK..
+....KK...KWWWWK.
+...KKKK..KWWWWK.
+..KWWWWK..KKKK..
+..KWWWWK........
+...KKKK.........
 """,
     'system-design': """
 ................
@@ -266,40 +269,40 @@ KtSSSWWSTWWTTTSK
 .......KK.......
 """,
     'douglas': """
-.......KK.......
-......KRRK......
-.......KK.......
-.......KK.......
-..KKKKKKKKKKKK..
-.KwwwwwwwwwwssK.
-.KwKKKKKKKKKKsK.
-KKwKkkkkkkkkKsKK
-KsKKkMMkkMMkKKsK
-KsKKkMMkkMMkKKsK
-KKwKkkkkkkkkKsKK
-.KwKkkMMMMkkKsK.
-.KwKKKKKKKKKKsK.
-.KwsssssssssssK.
-..KKKKKKKKKKKK..
+................
+....KKKKKKKK....
+...KkwWWWWwkK...
+..KkkwWqqWwkkK..
+..KwkkkqQkkkwK..
+.KKWWwkkkkwWWKK.
+KrKWWWWWWWWWWKrK
+KrKWXXXXXXXXWKrK
+KpKXqQXXXXqQXKSK
+KpKXqqXXXXqqXKSK
+KpKwXXXXXXXXwKSK
+.KKWwwXXXXwwWKK.
+..KkWWWWWWWWkK..
+...KkwwwwwwkK...
+....KKKKKKKK....
 ................
 """,
     'project': """
-................
-..KKKKKKKKKKKK..
-.KyyyyyyyyyyyYK.
-KyYYYYYYYYYYYYAK
-KyYYYYYYYYYYYYAK
-KyYKKYYKKYYKKYAK
-KyYKKYYKKYYKKYAK
-KyYYYYYYYYYYYYAK
-KyYYYYYYYYYYYYAK
-KYYYYYYYYYYYYAAK
-.KAAAAAAAAAAAAK.
-..KKKKKAAKKKKK..
-......KAAK......
-......KAK.......
-......KK........
-................
+....XXXXXXXX....
+..XXHHHHHHHHXX..
+.XHHhhHHHHHHHHX.
+.XHhhHHHhHHHHHX.
+XHHhHHHhHHHHHHHX
+XHHHHHHHHHHHHHHX
+XHHFHHHFFHHFFHHX
+XXFFFFFFFFFFFFXX
+KqKXXXXFFXXXXKqK
+KqKXqqXFFXqqXKqK
+KFKqXXqFFqXXqKFK
+.KFXXXXFFXXXXFK.
+.KFFFFXqqXFFFFK.
+..KKfFFFFFFfKK..
+...KkWWRRWWkK...
+..KkkkWRRWkkkK..
 """,
     'suite': """
 ................
@@ -358,10 +361,10 @@ def draw_wordmark():
     (ASSETS / 'wordmark.svg').write_text(svg(c.width, c.height, c.paths()), encoding='utf-8')
 
 
-def draw_cat():
-    c = Canvas(24, 27)
-    c.sprite(1, 15, CAT_BODY, True); c.sprite(1, 1, CAT_FACE, True); c.sprite(17, 18, TAIL_A)
-    (ASSETS / 'cat.svg').write_text(svg(24, 27, c.paths()), encoding='utf-8')
+def draw_dog():
+    c = Canvas(26, 30)
+    c.sprite(20, 18, TAIL); c.sprite(0, 17, DOG_BODY, True); dog_face(c, 0, 1)
+    (ASSETS / 'dog.svg').write_text(svg(26, 30, c.paths()), encoding='utf-8')
 
 
 # ---------------------------------------------------------------- 풍경(가로로 이어 붙는다)
@@ -544,10 +547,10 @@ def draw_scene():
         c.put(rx + 5, y + 4, 'M'); c.put(rx + 7, y + 4, 'Y' if i % 2 else 'M')
     c.rect(rx + 2, base + 1 - 1, 4, 1, 'K'); c.rect(rx + 18, base, 4, 1, 'K')
 
-    # 상자와 고양이
+    # 상자와 시바견
     crate(c, 146, base - 19); crate(c, 167, base - 19); crate(c, 156, base - 38)
-    kx, ky = 157, base - 64
-    c.sprite(kx, ky + 14, CAT_BODY, True); c.sprite(kx, ky, CAT_FACE, True)
+    kx, ky = 156, base - 67
+    c.sprite(kx, ky + 16, DOG_BODY, True); dog_face(c, kx, ky)
 
     # 풀꽃과 버섯
     for fx, color in [(3, 'R'), (50, 'Y'), (113, 'P'), (144, 'W')]:
@@ -566,8 +569,8 @@ def draw_scene():
     layer('blink', lambda e: e.rect(mx + 10 + 8, my + 19, 2, 1, 'W'))
     layer('led', lambda e: [e.put(rx + 5, ry + 8 + i * 8, '#2b7a58') for i in (0, 2, 5)])
     layer('led b', lambda e: [e.put(rx + 7, ry + 8 + i * 8, '#8a6a2a' if i % 2 else '#2b7a58') for i in (1, 3, 4)])
-    layer('tail-a', lambda e: e.sprite(kx + 16, ky + 17, TAIL_A))
-    layer('tail-b', lambda e: e.sprite(kx + 16, ky + 17, TAIL_B))
+    layer('tail-a', lambda e: e.sprite(kx + 20, ky + 17, TAIL))
+    layer('tail-b', lambda e: e.sprite(kx + 19, ky + 15, TAIL))
     layer('tail-a', lambda e: [e.put(dx + 51 + ox, base - 34 - oy, 'W') for ox, oy in ((0, 0), (1, 1), (0, 2), (1, 3))])
     layer('tail-b', lambda e: [e.put(dx + 51 + ox, base - 34 - oy, 'W') for ox, oy in ((1, 0), (0, 1), (1, 2), (0, 3))])
     style = ('.blink{animation:f 1.2s steps(1) infinite}.led{animation:f 1.7s steps(1) infinite}.led.b{animation-duration:2.3s}'
@@ -581,7 +584,7 @@ def draw_scene():
 
 def face_canvas(size, x, y):
     c = Canvas(size, size)
-    c.sprite(x, y, CAT_FACE, True)
+    dog_face(c, x, y)
     return c
 
 
@@ -593,7 +596,7 @@ def symbol(name, canvas):
 def draw_icons():
     sheet = (ASSETS / 'icons.svg').read_text(encoding='utf-8')
     head = sheet[:sheet.index('<!-- 아래는')]
-    made = [symbol('mark', face_canvas(18, 0, 2))]
+    made = [symbol('mark', face_canvas(20, 0, 1))]
     cells, width = word_cells('THISISNEW', 1)
     path = ''.join(f'M{x} {y}h1v1h-1z' for x, y in sorted(cells))
     made.append(f'<symbol id="wordmark" viewBox="0 0 {width} 7"><path shape-rendering="crispEdges" d="{path}"/></symbol>')
@@ -607,7 +610,7 @@ def draw_icons():
     icon.rect(0, 0, 24, 24, '#a8def5'); icon.rect(0, 20, 24, 4, '#4fae62'); icon.rect(0, 20, 24, 1, '#8edb7c')
     for x, y in ((0, 0), (23, 0), (0, 23), (23, 23)):
         icon.put(x, y, None)
-    icon.sprite(3, 6, CAT_FACE, True)
+    dog_face(icon, 2, 5)
     (ASSETS / 'favicon.svg').write_text(svg(24, 24, icon.paths()), encoding='utf-8')
     return icon
 
@@ -623,7 +626,7 @@ def raster(icon):
     small.resize((48, 48), Image.NEAREST).save(ASSETS / 'favicon.ico', sizes=[(48, 48), (32, 32), (16, 16)])
     apple = Image.new('RGBA', (30, 30), '#a8def5')
     apple.paste('#4fae62', (0, 24, 30, 30)); apple.paste('#8edb7c', (0, 24, 30, 25))
-    face = image(face_canvas(18, 0, 0)); apple.alpha_composite(face, (6, 9))
+    face = image(face_canvas(20, 0, 0)); apple.alpha_composite(face, (5, 9))
     apple.resize((180, 180), Image.NEAREST).convert('RGB').save(ASSETS / 'apple-touch-icon.png', optimize=True)
 
 
@@ -631,5 +634,5 @@ if __name__ == '__main__':
     draw_land()
     draw_scene()
     draw_wordmark()
-    draw_cat()
+    draw_dog()
     raster(draw_icons())

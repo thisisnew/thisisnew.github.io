@@ -5,7 +5,7 @@
 .about-page article :is(p,li){text-wrap:pretty}
 .about-page .nowrap{white-space:nowrap}
 
-.about-page .profile{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:28px 48px;padding-block:56px 158px;background:url(cat.svg) calc(50% + 40px) calc(100% - 34px)/72px auto no-repeat,url(hero-land.svg) 0 100%/960px auto repeat-x,linear-gradient(#7cc8f0,#c4eafa 70%,#dff4fc);color:var(--ink)}
+.about-page .profile{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:28px 48px;padding-block:56px 158px;background:url(dog.svg) calc(50% + 40px) calc(100% - 34px)/78px auto no-repeat,url(hero-land.svg) 0 100%/960px auto repeat-x,linear-gradient(#7cc8f0,#c4eafa 70%,#dff4fc);color:var(--ink)}
 .about-page h1{color:var(--ink);font-size:clamp(40px,5vw,56px);font-weight:750;line-height:1.15;letter-spacing:-.03em}
 .about-page .role{margin-top:8px;color:var(--ink);font-size:19px;font-weight:600}
 .about-page .contact{padding:0;list-style:none}

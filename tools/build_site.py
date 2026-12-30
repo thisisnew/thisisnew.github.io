@@ -190,7 +190,7 @@ def site_bar(page):
     """홈이 아닌 페이지 맨 위에 붙는 이동 막대."""
     current = ' aria-current="page"' if page['path'] == 'about.html' else ''
     return ('<header class="site-bar"><a class="site-bar-brand" href="/" aria-label="THISISNEW">'
-            '<svg class="site-bar-mark" viewBox="0 0 18 18" aria-hidden="true"><use href="/assets/icons.svg#mark"/></svg>'
+            '<svg class="site-bar-mark" viewBox="0 0 20 20" aria-hidden="true"><use href="/assets/icons.svg#mark"/></svg>'
             '<svg class="site-bar-name" viewBox="0 0 65 7" aria-hidden="true"><use href="/assets/icons.svg#wordmark"/></svg></a>'
             '<nav class="site-bar-links" aria-label="사이트 메뉴"><a href="/?category=all#archive">목록</a>'
             f'<a href="/about.html"{current}>소개</a>'
