@@ -77,6 +77,7 @@ for(const [series,slug,repo,word,hit] of [['project','dougle-dev','dougle','Haik
   else if(await p.locator('.dougle-nav a[rel="next"]').count()!==0)throw Error(slug+' last');
  }
  await p.locator('.dougle-nav a', {hasText:'연재 목록'}).click();
+ await p.waitForURL(u=>u.searchParams.get('category')===series,{waitUntil:'load'}); // 목록을 거르는 스크립트가 돈 뒤에 센다
  if(!p.url().includes('category='+series)||await p.locator('.post:visible').count()!==6)throw Error(slug+' return');
 }
 console.log('PASS: Dougle and DOUGLAS archives, search, all six lessons each, previous/next and return at two widths');
