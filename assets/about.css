@@ -1,0 +1,7 @@
+/* 소개 페이지 */
+body:not(:has(.layout)) main.about-page{max-width:830px!important}
+.about-page{word-break:keep-all;overflow-wrap:anywhere}
+.about-page li{margin:.5em 0;line-height:1.9}
+.about-page article a{text-decoration:underline;text-underline-offset:3px}
+.about-page .skills{display:flex;flex-wrap:wrap;gap:10px;padding:0;list-style:none}
+.about-page .skills li{margin:0;padding:4px 12px;border:2px solid #a69c80;border-radius:3px;font-weight:650}

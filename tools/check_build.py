@@ -11,7 +11,7 @@ SITE = 'https://thisisnew.github.io'
 out = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / '_site').resolve()
 errors = []
 pages = sorted(out.rglob('*.html'))
-sources = [ROOT / 'index.html', *(ROOT / 'posts').rglob('*.html'), *(ROOT / 'learning').rglob('*.html')]
+sources = [ROOT / 'index.html', ROOT / 'about.html', *(ROOT / 'posts').rglob('*.html'), *(ROOT / 'learning').rglob('*.html')]
 if len(pages) != len(sources):
     errors.append(f'페이지 수가 다름: 원본 {len(sources)}, 결과 {len(pages)}')
 

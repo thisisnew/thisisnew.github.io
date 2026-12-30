@@ -84,3 +84,7 @@ python3 tools/build_site.py
 python3 tools/check_build.py
 python3 -m http.server 8000 -d _site
 ```
+
+## 소개 페이지
+
+`about.html`은 이름, 하는 일, 기술, 연락 수단을 담은 페이지입니다. 홈의 사이드바와 첫 화면에서 연결하며, 스타일은 `assets/about.css`에 있습니다. 배포할 때 다른 페이지와 똑같이 공유 정보와 테마 버튼을 넣습니다.

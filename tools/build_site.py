@@ -20,6 +20,7 @@ SITE_NAME = 'THISISNEW 개발 블로그'
 AUTHOR = '김동현'
 OG_IMAGE = SITE + '/assets/og-default.png'
 STATIC = ['assets', 'posts', 'learning']
+TOP_PAGES = ['about.html']
 RSS_LIMIT = 30
 KST = datetime.timezone(datetime.timedelta(hours=9))
 # 이전 판과 본문 단어가 이보다 적게 겹치면 '크게 바뀐 글'로 보고 수정일을 표시한다.
@@ -76,7 +77,7 @@ def read_dates():
     if git('rev-parse', '--is-shallow-repository').strip() == 'true':
         raise SystemExit('작성일을 구하려면 전체 Git 기록이 필요합니다(checkout fetch-depth: 0).')
     history = collections.defaultdict(list)
-    log = git('log', '--reverse', '--format=C %aI', '--raw', '--no-abbrev', '--no-renames', '--', 'posts', 'learning')
+    log = git('log', '--reverse', '--format=C %aI', '--raw', '--no-abbrev', '--no-renames', '--', 'posts', 'learning', *TOP_PAGES)
     when = None
     for line in log.splitlines():
         if line.startswith('C '):
@@ -128,9 +129,12 @@ def social_tags(page):
                  'url': page['url'], 'mainEntityOfPage': page['url'], 'image': OG_IMAGE,
                  'datePublished': published, 'dateModified': revised}
         del data['name']
+    if page['path'] == 'about.html':
+        data = {'@context': 'https://schema.org', '@type': 'ProfilePage', 'url': page['url'], 'inLanguage': 'ko',
+                'mainEntity': data['author'] | {'jobTitle': '백엔드 엔지니어'}}
     tags = [f'<meta property="{key}" content="{esc(value)}">' for key, value in properties.items()]
     tags.append('<meta name="twitter:card" content="summary_large_image">')
-    if is_post or page['path'] == 'index.html':
+    if is_post or page['path'] in ('index.html', 'about.html'):
         body = json.dumps(data, ensure_ascii=False).replace('<', '\\u003c')
         tags.append(f'<script type="application/ld+json">{body}</script>')
     return tags
@@ -210,14 +214,14 @@ def build(out):
     index = (ROOT / 'index.html').read_text(encoding='utf-8')
     cards = read_cards(index)
     dates = read_dates()
-    sources = ['index.html', *sorted(str(p.relative_to(ROOT)) for d in ('posts', 'learning') for p in (ROOT / d).rglob('*.html'))]
+    sources = ['index.html', *TOP_PAGES, *sorted(str(p.relative_to(ROOT)) for d in ('posts', 'learning') for p in (ROOT / d).rglob('*.html'))]
     unlisted = [s for s in sources if s.startswith('posts/') and s not in cards]
     if unlisted:
         raise SystemExit(f'홈 목록에 없는 글: {unlisted}')
     undated = [s for s in sources if s != 'index.html' and s not in dates]
     if undated:
         raise SystemExit(f'아직 커밋되지 않아 작성일이 없는 글: {undated}')
-    latest = max(published for published, _ in dates.values())
+    latest = max(published for path, (published, _) in dates.items() if path not in TOP_PAGES)
     pages = []
     for path in sources:
         text = (ROOT / path).read_text(encoding='utf-8')
