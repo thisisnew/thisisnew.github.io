@@ -1,18 +1,17 @@
-/* 소개 페이지. 왼쪽에 구역 이름, 오른쪽에 내용을 두고 성과만 옅은 초록 바탕으로 구분한다. */
+/* 소개 페이지. 왼쪽에 구역 이름, 오른쪽에 내용을 두고 성과만 옅은 파랑 바탕으로 구분한다. */
 .about-page{--page:1000px;--name:184px;margin:0;padding:0 0 96px;line-height:1.75;overflow-wrap:break-word}
 .about-page :is(.profile,article){padding-inline:max(24px,calc((100% - var(--page))/2))}
 .about-page :is(p,ul,ol,dl,dd,h1,h2,h3,h4){margin:0}
 .about-page article :is(p,li){text-wrap:pretty}
 .about-page .nowrap{white-space:nowrap}
 
-.about-page .profile{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:28px 48px;padding-block:72px 60px;background:var(--navy);color:var(--navy-text)}
-.about-page h1{color:#fdfdfe;font-size:clamp(40px,5vw,56px);font-weight:750;line-height:1.15;letter-spacing:-.03em}
-.about-page .role{margin-top:12px;color:var(--navy-soft);font-size:19px;font-weight:500}
+.about-page .profile{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:28px 48px;padding-block:56px 158px;background:url(cat.svg) calc(50% + 40px) calc(100% - 34px)/72px auto no-repeat,url(hero-land.svg) 0 100%/960px auto repeat-x,linear-gradient(#7cc8f0,#c4eafa 70%,#dff4fc);color:var(--ink)}
+.about-page h1{color:var(--ink);font-size:clamp(40px,5vw,56px);font-weight:750;line-height:1.15;letter-spacing:-.03em}
+.about-page .role{margin-top:8px;color:var(--ink);font-size:19px;font-weight:600}
 .about-page .contact{padding:0;list-style:none}
-.about-page .contact a{display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--navy-text);text-decoration:underline;text-decoration-color:var(--navy-line);text-underline-offset:5px}
-.about-page .contact a:hover{color:var(--signal);text-decoration-color:currentColor}
-.about-page .contact a:focus-visible{outline-color:var(--signal)!important}
-.about-page .contact .icon{width:20px;height:20px;color:var(--signal)}
+.about-page .contact a{display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:rgba(38,48,79,.45);text-underline-offset:5px}
+.about-page .contact a:hover{color:var(--blue-deep);text-decoration-color:currentColor}
+.about-page .contact .icon{width:20px;height:20px}
 
 .about-page .block{display:grid;grid-template-columns:var(--name) minmax(0,1fr);gap:0 40px;padding:56px 0;border-bottom:1px solid var(--rule)}
 .about-page .block:last-child{border-bottom:0}
@@ -21,8 +20,8 @@
 .about-page h4{color:var(--soft);font-size:15px;font-weight:600;line-height:1.75}
 .about-page .block-body{font-size:16.5px}
 .about-page .block-body>p+p{margin-top:16px}
-.about-page article a{color:var(--green);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
-.about-page article a:hover{color:var(--green-deep);text-decoration-thickness:2px}
+.about-page article a{color:var(--blue);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.about-page article a:hover{color:var(--blue-deep);text-decoration-thickness:2px}
 .about-page article ul{padding-left:1.15em;list-style:disc}
 .about-page article li::marker{color:#8d97ab}
 .about-page article ul li+li{margin-top:6px}
@@ -33,7 +32,7 @@
 .about-page .career>li{position:relative;padding:0 0 40px 30px}
 .about-page .career>li:last-child{padding-bottom:0}
 .about-page .career>li::before{content:"";position:absolute;left:0;top:8px;width:13px;height:13px;border:2.5px solid #8d97ab;border-radius:50%;background:var(--paper)}
-.about-page .career>li:first-child::before{border-color:var(--green);background:var(--green)}
+.about-page .career>li:first-child::before{border-color:var(--blue);background:var(--blue)}
 .about-page .career>li:not(:last-child)::after{content:"";position:absolute;left:5.5px;top:27px;bottom:-2px;width:2px;background:var(--rule)}
 .about-page .career ul{margin-top:10px}
 
@@ -41,8 +40,8 @@
 .about-page .part{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:0 12px;margin-top:16px}
 .about-page .part li{line-height:1.7}
 .about-page .result{padding:14px 18px;border-radius:8px;background:var(--tint)}
-.about-page .result h4{color:var(--green-deep)}
-.about-page .result li::marker{color:var(--green)}
+.about-page .result h4{color:var(--blue-deep)}
+.about-page .result li::marker{color:var(--blue)}
 .about-page .part:not(.result){padding-inline:18px}
 
 .about-page article .made{padding:0;list-style:none}
@@ -62,7 +61,7 @@
 @media(max-width:600px){
 .about-page{padding-bottom:56px}
 .about-page :is(.profile,article){padding-inline:18px}
-.about-page .profile{flex-direction:column;align-items:flex-start;gap:20px;padding-block:44px 32px}
+.about-page .profile{flex-direction:column;align-items:flex-start;gap:20px;padding-block:32px 146px;background-position:calc(100% - 24px) calc(100% - 34px),0 100%,0 0}
 .about-page .role{margin-top:8px;font-size:17px}
 .about-page .block-body{font-size:15.5px}
 .about-page .career>li{padding-left:26px;padding-bottom:34px}
