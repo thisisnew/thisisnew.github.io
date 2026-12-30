@@ -6,13 +6,15 @@ from html.parser import HTMLParser
 from urllib.parse import urlsplit,unquote
 ROOT=Path(__file__).resolve().parents[1]
 class Page(HTMLParser):
- def __init__(self):super().__init__(convert_charrefs=True);self.ids=[];self.links=[];self.text=[];self.details=0;self.summary=0;self.code=0;self.stack=[];self.errors=[]
+ def __init__(self):super().__init__(convert_charrefs=True);self.ids=[];self.links=[];self.text=[];self.details=0;self.summary=0;self.questions=0;self.code=0;self.stack=[];self.errors=[]
  def handle_starttag(self,tag,attrs):
   a=dict(attrs)
   if 'id'in a:self.ids.append(a['id'])
   if tag in ['a','link'] and a.get('href'):self.links.append(a['href'])
   if tag in ['script','img'] and a.get('src'):self.links.append(a['src'])
-  if tag=='details':self.details+=1
+  if tag=='details':
+   self.details+=1
+   self.questions+='question' in a.get('class','').split()
   if tag=='summary':self.summary+=1
   if tag=='code':self.code+=1
  def handle_data(self,s):self.text.append(s)
@@ -42,7 +44,22 @@ def verify():
   if '~~~' in s:errors.append(f'{n} unrendered Markdown code fence')
   if x.details<15 or x.details!=x.summary:errors.append(f'{n} incomplete details/summary')
   if 'https://kafka.apache.org/43/' not in s:errors.append(f'{n} missing versioned source')
-  rows.append({'lesson':n,'bytes':len(s.encode()),'text_chars':len(''.join(x.text)),'questions':x.details,'code_blocks':s.count('<pre')})
+  if 'data-reading-version="course-v1"' not in s:errors.append(f'{n} no new lesson body')
+  for cls in ('kafka-course-diagram','kafka-course-lab','kafka-course-check'):
+   if len(re.findall(r'class="[^"]*\b'+re.escape(cls)+r'\b[^"]*"',s))!=1:errors.append(f'{n} missing or duplicated {cls}')
+  if x.questions != (39 if n==1 else 16):errors.append(f'{n} existing interview questions not preserved: {x.questions}')
+  for section in ('revision-runtime','revision-boundary','revision-jdbc','revision-foundations','revision-code'):
+   if x.ids.count(section)!=1:errors.append(f'{n} old reference anchor missing: {section}')
+  if 'Java 21 JDK에는 java와 javac가 모두 필요' in s or '오프셋 번호가 중간에 비어 있을 때다음 계산기는' in s:
+   errors.append(f'{n} duplicated common material in individual lesson')
+  if 'href="/learning/kafka/course-reference.html"' not in s:errors.append(f'{n} common reference link missing')
+
+  rows.append({'lesson':n,'bytes':len(s.encode()),'text_chars':len(''.join(x.text)),'questions':x.details,'interview_questions':x.questions,'code_blocks':s.count('<pre')})
+ ref=ROOT/'learning/kafka/course-reference.html'
+ if ref not in pages:errors.append('missing shared Kafka reference')
+ else:
+  required=['lab-start','revision-runtime','revision-boundary','revision-jdbc','revision-foundations','revision-test','lesson-tests']+['revision-code-'+g for g in ('producer-consumer','operations','connect','streams','protocol','security')]
+  if any(pages[ref].ids.count(i)!=1 for i in required):errors.append('shared Kafka reference missing required anchors')
  result={'lessons':len(rows),'pages':len(pages),'errors':errors,'lessons_detail':rows,'external_urls':sorted(externals)}
  (ROOT/'learning/site-checks.json').write_text(json.dumps(result,ensure_ascii=False,indent=2))
  print(json.dumps({k:v for k,v in result.items() if k not in ['lessons_detail','external_urls']},ensure_ascii=False,indent=2));return not errors

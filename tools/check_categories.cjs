@@ -83,4 +83,5 @@ for(const width of [390,1440]){
  if(!p.url().includes('category='+series)||await p.locator('.post:visible').count()!==size)throw Error(slug+' return');
 }
 console.log('PASS: all dev-log archives, search, every lesson, previous/next and return at two widths');
+await require('./check_kafka_course.cjs').checkKafkaCourse(p,'http://localhost:8123',!root.endsWith('/_site'));
 if(errors.length)throw Error(errors.join('\n'));console.log('PASS: desktop/mobile category counts, numeric order, search, URL restore, no overflow, article return links, no JS errors');await b.close();server.close()})().catch(e=>{console.error(e);process.exit(1)});
