@@ -1,24 +1,24 @@
 /* 사이트 공통: 색·글꼴·초점. 대문은 home.css, 글은 post-common.css, 소개는 about.css가 맡는다. */
 :root{
   color-scheme:light!important;
-  --paper:#f7f8fa;--surface:#fdfdfe;--ink:#1f2433;--soft:#4b5263;--rule:#dde1e8;--rule-strong:#c3cad6;
-  --green:#1b7a4b;--green-deep:#145c39;--tint:#e9f3ee;--code-bg:#eef1f6;
-  --navy:#17233f;--navy-deep:#101a31;--navy-line:#3d4c70;--navy-soft:#b6c1d8;--navy-text:#eef2fa;--signal:#7fd6a8;
+  --paper:#f4f9fd;--surface:#fefeff;--ink:#1f2946;--soft:#4a5674;--rule:#d5e2ee;--rule-strong:#b3c6da;
+  --blue:#1c62b5;--blue-deep:#174b8b;--tint:#e1f0fb;--code-bg:#e9f1f8;--sky:#a8def5;--grass:#4fae62;
+  --navy:#26304f;--navy-deep:#101a31;--navy-line:#3d4c70;--navy-soft:#b6c1d8;--navy-text:#eef2fa;--signal:#7fd6a8;
   --sans:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
   --mono:"JetBrains Mono Variable","JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Pretendard Variable",monospace;
   --bar-h:56px;
   /* 예전 글이 쓰는 이름 */
-  --bg:#f7f8fa!important;--side:#fdfdfe!important;--panel:#fdfdfe!important;--text:#1f2433!important;--fg:#1f2433!important;
-  --muted:#4b5263!important;--line:#dde1e8!important;--accent:#1b7a4b!important
+  --bg:#f4f9fd!important;--side:#fefeff!important;--panel:#fefeff!important;--text:#1f2946!important;--fg:#1f2946!important;
+  --muted:#4a5674!important;--line:#d5e2ee!important;--accent:#1c62b5!important
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{background:var(--paper)!important;color:var(--ink)!important;font-family:var(--sans)!important;line-height:1.75;word-break:keep-all;overflow-wrap:break-word;-webkit-tap-highlight-color:rgba(27,122,75,.12)}
-a{color:var(--green)}
+body{background:var(--paper)!important;color:var(--ink)!important;font-family:var(--sans)!important;line-height:1.75;word-break:keep-all;overflow-wrap:break-word;-webkit-tap-highlight-color:rgba(28,98,181,.12)}
+a{color:var(--blue)}
 h1,h2,h3{color:var(--ink);letter-spacing:-.022em;text-wrap:balance}
 :where(pre){max-width:100%;overflow-x:auto}
 button,input{font:inherit;color:inherit}
-:where(a,button,input,summary,[tabindex]):focus-visible{outline:2px solid var(--green)!important;outline-offset:3px;border-radius:4px}
-::selection{background:#cfe6da;color:var(--ink)}
+:where(a,button,input,summary,[tabindex]):focus-visible{outline:2px solid var(--blue)!important;outline-offset:3px;border-radius:4px}
+::selection{background:#bfe2f8;color:var(--ink)}
 .icon{width:1.15em;height:1.15em;fill:currentColor;flex:none;vertical-align:-.18em}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

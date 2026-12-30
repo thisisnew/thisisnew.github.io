@@ -154,7 +154,7 @@ def head_tags(page, text):
     tags.append(f'<link rel="alternate" type="application/rss+xml" title="{SITE_NAME}" href="/rss.xml">')
     if page['path'] == 'index.html':
         return tags
-    tags += ['<meta name="theme-color" content="#f7f8fa">', FONT]
+    tags += ['<meta name="theme-color" content="#fefeff">', FONT]
     if page['path'].startswith('posts/'):
         tags += [CODE_FONT, '<script src="/assets/post.js" defer></script>']
     # 소개 페이지는 about.css 가 맡고, 글 스타일은 글마다 다른 스타일보다 뒤에 읽혀야 한다.
@@ -189,8 +189,9 @@ BACK = '<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/
 def site_bar(page):
     """홈이 아닌 페이지 맨 위에 붙는 이동 막대."""
     current = ' aria-current="page"' if page['path'] == 'about.html' else ''
-    return ('<header class="site-bar"><a class="site-bar-brand" href="/">'
-            '<svg class="site-bar-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons.svg#mark"/></svg>THISISNEW</a>'
+    return ('<header class="site-bar"><a class="site-bar-brand" href="/" aria-label="THISISNEW">'
+            '<svg class="site-bar-mark" viewBox="0 0 18 18" aria-hidden="true"><use href="/assets/icons.svg#mark"/></svg>'
+            '<svg class="site-bar-name" viewBox="0 0 65 7" aria-hidden="true"><use href="/assets/icons.svg#wordmark"/></svg></a>'
             '<nav class="site-bar-links" aria-label="사이트 메뉴"><a href="/?category=all#archive">목록</a>'
             f'<a href="/about.html"{current}>소개</a>'
             '<a class="site-bar-icon" href="https://github.com/thisisnew" aria-label="GitHub">'
@@ -198,13 +199,13 @@ def site_bar(page):
 
 
 def version_assets(text):
-    """CSS·JS 주소에 내용 해시를 붙여, 배포한 뒤 예전 파일이 화면에 남지 않게 한다."""
+    """CSS·JS·SVG 주소에 내용 해시를 붙여, 배포한 뒤 예전 파일이 화면에 남지 않게 한다."""
     def add(match):
         file = ROOT / match[2].lstrip('/')
         if not file.is_file():
             raise SystemExit(f'없는 파일을 가리킵니다: {match[2]}')
-        return f'{match[1]}{match[2]}?v={hashlib.sha256(file.read_bytes()).hexdigest()[:8]}"'
-    return re.sub(r'((?:href|src)=")(/assets/[^"?#]+\.(?:css|js))(?:\?[^"#]*)?"', add, text)
+        return f'{match[1]}{match[2]}?v={hashlib.sha256(file.read_bytes()).hexdigest()[:8]}{match[3] or ""}"'
+    return re.sub(r'((?:href|src)=")(/assets/[^"?#]+\.(?:css|js|svg))(?:\?[^"#]*)?(#[^"]*)?"', add, text)
 
 
 def unify_top(page, text):
