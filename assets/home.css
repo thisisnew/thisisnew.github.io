@@ -24,6 +24,7 @@
 /* 어두운 화면. 하늘색 첫 화면은 그대로 두고 글자색만 되돌린다. */
 body.light .hero h1{color:#362f4b!important}
 body.light .hero p{color:#2d3b43!important}
+.hero p span{display:inline-block}
 body.light .layout .sidebar{background:#282d48!important;border-right-color:#8e8aa6!important;box-shadow:inset -8px 0 #343b55}
 body.light .sidebar .brand{color:#ffebaa!important}
 body.light .sidebar .brand span{color:#ff9d8f!important}
