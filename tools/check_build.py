@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """build_site.py 결과를 확인한다: python tools/check_build.py [_site]"""
+import json
 import re
 import sys
 from pathlib import Path
@@ -31,10 +32,22 @@ for page in pages:
         errors.append(f'{path}: canonical 주소가 다름')
     if is_post:
         once('작성일', r'<p class="post-dates"><time datetime="(\d{4}-\d\d-\d\d)">')
+    if once('og:url', r'<meta property="og:url" content="([^"]*)"') != url:
+        errors.append(f'{path}: og:url 주소가 다름')
+    for name in ('og:title', 'og:description', 'og:image'):
+        once(name, rf'<meta property="{name}" content="([^"]+)"')
+    if is_post:
+        data = json.loads(once('JSON-LD', r'(?s)<script type="application/ld\+json">(.*?)</script>') or '{}')
+        if not all(data.get(k) for k in ('headline', 'datePublished', 'dateModified', 'author')):
+            errors.append(f'{path}: JSON-LD 항목이 빠짐')
 
 cards = re.findall(r'<div class="date">[^<]* · \d{4}\.\d\d\.\d\d</div>', (out / 'index.html').read_text(encoding='utf-8'))
 if len(cards) != sum(1 for p in pages if p.parent.name == 'posts'):
     errors.append(f'홈 카드 작성일 {len(cards)}개')
+
+for name in ('favicon.ico', 'assets/favicon.svg', 'assets/apple-touch-icon.png', 'assets/og-default.png'):
+    if not (out / name).is_file():
+        errors.append(f'{name} 없음')
 
 print('\n'.join(errors) if errors else f'PASS: {len(pages)} pages')
 sys.exit(bool(errors))

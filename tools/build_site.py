@@ -7,6 +7,7 @@ import argparse
 import collections
 import datetime
 import html
+import json
 import re
 import shutil
 import subprocess
@@ -14,6 +15,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = 'https://thisisnew.github.io'
+SITE_NAME = 'THISISNEW 개발 블로그'
+AUTHOR = '김동현'
+OG_IMAGE = SITE + '/assets/og-default.png'
 STATIC = ['assets', 'posts', 'learning']
 KST = datetime.timezone(datetime.timedelta(hours=9))
 # 이전 판과 본문 단어가 이보다 적게 겹치면 '크게 바뀐 글'로 보고 수정일을 표시한다.
@@ -105,12 +109,41 @@ def date_line(published, revised):
     return line + '</p>'
 
 
+def social_tags(page):
+    """카카오톡·슬랙 미리보기와 검색 결과에 쓰이는 정보."""
+    is_post = page['path'].startswith('posts/')
+    properties = {
+        'og:type': 'article' if is_post else 'website', 'og:site_name': SITE_NAME, 'og:locale': 'ko_KR',
+        'og:title': page['title'], 'og:description': page['description'], 'og:url': page['url'],
+        'og:image': OG_IMAGE, 'og:image:width': '1200', 'og:image:height': '630',
+    }
+    data = {'@context': 'https://schema.org', '@type': 'WebSite', 'name': SITE_NAME, 'url': SITE + '/',
+            'inLanguage': 'ko', 'author': {'@type': 'Person', 'name': AUTHOR, 'url': 'https://github.com/thisisnew'}}
+    if is_post:
+        published, revised = page['published'].isoformat(), page['revised'].isoformat()
+        properties |= {'article:published_time': published, 'article:modified_time': revised}
+        data |= {'@type': 'BlogPosting', 'headline': page['title'], 'description': page['description'],
+                 'url': page['url'], 'mainEntityOfPage': page['url'], 'image': OG_IMAGE,
+                 'datePublished': published, 'dateModified': revised}
+        del data['name']
+    tags = [f'<meta property="{key}" content="{esc(value)}">' for key, value in properties.items()]
+    tags.append('<meta name="twitter:card" content="summary_large_image">')
+    if is_post or page['path'] == 'index.html':
+        body = json.dumps(data, ensure_ascii=False).replace('<', '\\u003c')
+        tags.append(f'<script type="application/ld+json">{body}</script>')
+    return tags
+
+
 def head_tags(page, text):
     tags = []
     if not re.search(r'<meta name="description"', text):
         tags.append(f'<meta name="description" content="{esc(page["description"])}">')
     if not re.search(r'<link rel="canonical"', text):
         tags.append(f'<link rel="canonical" href="{page["url"]}">')
+    tags += ['<link rel="icon" href="/favicon.ico" sizes="32x32">',
+             '<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">',
+             '<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">']
+    tags += social_tags(page)
     if page['path'] != 'index.html':
         tags.append('<link rel="stylesheet" href="/assets/post-common.css">')
     return tags
@@ -147,6 +180,7 @@ def build(out):
     out.mkdir(parents=True)
     for name in STATIC:
         shutil.copytree(ROOT / name, out / name)
+    shutil.copy(ROOT / 'assets/favicon.ico', out / 'favicon.ico')
     index = (ROOT / 'index.html').read_text(encoding='utf-8')
     cards = read_cards(index)
     dates = read_dates()
