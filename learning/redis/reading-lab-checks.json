@@ -1,7 +1,7 @@
 {
-  "checkedAt": "2026-12-30T09:30:12.970644+00:00",
+  "checkedAt": "2026-12-30T10:01:47.809682+00:00",
   "version": "Redis server v=7.2.5 sha=f60370ce:0 malloc=libc bits=64 build=78c463b9fbac562e",
-  "scope": "Pinned Redis 7.2.5 native local subprocesses, random loopback ports, ephemeral files. Selected new beginner examples. Equivalent CLI commands, not Docker invocation. Synthetic network/availability examples and long-term performance/durability are not covered. Benchmark values are local observations, not production measurements.",
+  "scope": "Pinned Redis 7.2.5 native local subprocesses, random loopback ports, ephemeral files. Selected new beginner examples. Equivalent CLI commands, not Docker invocation. One-replica WAIT shortfall and clean SHUTDOWN SAVE/PEL restart are tested; network partitions, actual external side effects and long-term performance/durability are not covered. Benchmark values are local observations, not production measurements.",
   "status": "pass",
   "checks": [
     {
@@ -27,7 +27,7 @@
     {
       "chapter": 1,
       "check": "CONFIG GET port (random localhost test port)",
-      "actual": "33413"
+      "actual": "55589"
     },
     {
       "chapter": 1,
@@ -43,15 +43,20 @@
       "chapter": 2,
       "check": "INFO memory",
       "actual": {
-        "used_memory": "1115280",
-        "used_memory_rss": "4612096",
+        "used_memory": "1115144",
+        "used_memory_rss": "4616192",
         "mem_not_counted_for_evict": "0"
       }
     },
     {
       "chapter": 2,
-      "check": "MEMORY USAGE study:stock:7",
-      "actual": "64"
+      "check": "SET study:memory:sample 10",
+      "actual": "OK"
+    },
+    {
+      "chapter": 2,
+      "check": "MEMORY USAGE study:memory:sample",
+      "actual": 64
     },
     {
       "chapter": 3,
@@ -125,6 +130,25 @@
       ]
     },
     {
+      "chapter": 8,
+      "check": "REPLICAOF 127.0.0.1 33221",
+      "actual": "OK"
+    },
+    {
+      "chapter": 8,
+      "check": "one connected replica, same CLI connection: SET, WAIT 2 100, GET",
+      "actual": [
+        "OK",
+        "1",
+        "paid"
+      ]
+    },
+    {
+      "chapter": 8,
+      "check": "GET study:order:731",
+      "actual": "paid"
+    },
+    {
       "chapter": 20,
       "check": "slowlog threshold",
       "actual": "10000"
@@ -147,12 +171,12 @@
     {
       "chapter": 23,
       "check": "pipeline 1",
-      "actual": "GET study:bench: 23255.81 requests per second, p50=0.031 msec"
+      "actual": "GET study:bench: 20408.16 requests per second, p50=0.031 msec"
     },
     {
       "chapter": 23,
       "check": "pipeline 10",
-      "actual": "GET study:bench: 249999.98 requests per second, p50=0.031 msec"
+      "actual": "GET study:bench: 200000.00 requests per second, p50=0.031 msec"
     },
     {
       "chapter": 24,
@@ -197,22 +221,52 @@
     {
       "chapter": 28,
       "check": "XADD message id",
-      "actual": "1798623012947-0"
+      "actual": "1798624907596-0"
     },
     {
       "chapter": 28,
       "check": "pending before ACK",
-      "actual": "1\n1798623012947-0\n1798623012947-0\nworker1\n1"
+      "actual": "1\n1798624907596-0\n1798624907596-0\nworker1\n1"
     },
     {
       "chapter": 28,
-      "check": "XACK study:orders lab 1798623012947-0",
+      "check": "XACK study:orders lab 1798624907596-0",
       "actual": "1"
     },
     {
       "chapter": 28,
       "check": "pending after ACK",
       "actual": "0"
+    },
+    {
+      "chapter": 28,
+      "check": "XGROUP CREATE study:restart:orders lab 0 MKSTREAM",
+      "actual": "OK"
+    },
+    {
+      "chapter": 28,
+      "check": "clean SHUTDOWN SAVE, RDB exists",
+      "actual": true
+    },
+    {
+      "chapter": 28,
+      "check": "pending after clean restart",
+      "actual": "1\n1798624907666-0\n1798624907666-0\nworker1\n1"
+    },
+    {
+      "chapter": 28,
+      "check": "XAUTOCLAIM after clean restart",
+      "actual": "0-0\n1798624907666-0\norder\n731"
+    },
+    {
+      "chapter": 28,
+      "check": "XACK study:restart:orders lab 1798624907666-0",
+      "actual": "1"
+    },
+    {
+      "chapter": 28,
+      "check": "pending after recovered worker ACK",
+      "actual": 0
     },
     {
       "chapter": 29,

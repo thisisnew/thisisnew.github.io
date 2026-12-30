@@ -33,6 +33,10 @@ for n in range(31):
  if 'data-series="redis"' not in s or 'pixel-quest.css' not in s:errors.append(f'skin {n}')
  if q.diagrams!=1 or q.walkthroughs!=1:errors.append(f'missing diagram or worked exercise {n}')
  if not q.topics or 'class="redis-intro"' not in s:errors.append(f'missing rewritten reading path {n}')
+ if 'data-reading-version="course-v3"' not in s or len(re.findall(r'<h2 id="lesson-[0-9]+">',s))<4:errors.append(f'course section hierarchy {n}')
+ if any(marker in s for marker in ('{{DIAGRAM}}','{{LAB}}')):errors.append(f'unresolved lesson marker {n}')
+ for required in ('lesson-practice','lesson-check','lesson-reference'):
+  if q.ids.count(required)!=1 or f'#{required}' not in q.links:errors.append(f'missing lesson navigation {n}: {required}')
  if '<h2' not in s or '공식' not in s:errors.append(f'content structure {n}')
  if not any(urlsplit(u).hostname in ('redis.io','docs.spring.io','github.com') for u in q.links):errors.append(f'no primary source link {n}')
  for href in q.links:
@@ -44,7 +48,7 @@ for n in range(31):
   target=target.resolve()
   if not target.exists():errors.append(f'{n} missing {href}')
   elif u.fragment and target in allpages and unquote(u.fragment) not in allpages[target].ids:errors.append(f'{n} anchor {href}')
- rows.append({'n':n,'sourceCharacters':len(raw),'questions':q.questions,'advancedTopics':q.topics,'diagrams':q.diagrams,'workedExercises':q.walkthroughs,'sections':len(q.ids)})
+ rows.append({'n':n,'sourceCharacters':len(raw),'questions':q.questions,'advancedTopics':q.topics,'diagrams':q.diagrams,'workedExercises':q.walkthroughs,'sections':len(q.ids),'primaryLessonHeadings':len(re.findall(r'<h2 id="lesson-[0-9]+">',s))})
 home=(ROOT/'index.html').read_text()
 if len(re.findall(r'class="post" data-category="redis"',home))!=31:errors.append('home Redis cards')
 if 'data-filter="redis"' not in home:errors.append('Redis filter')
