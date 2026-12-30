@@ -1,0 +1,52 @@
+/* Only the Kafka lesson and its common reference. Keep the existing site skin. */
+body[data-series="kafka"] > main .kafka-course-lesson,
+body[data-series="kafka"] > main .kafka-reference-body{min-width:0;max-width:100%}
+body[data-series="kafka"] > main .kafka-course-links{
+  display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 0 24px;padding:4px 0 9px;
+  border-bottom:1px solid var(--rule);font-size:15px;
+}
+body[data-series="kafka"] > main .kafka-course-links a{
+  display:inline-flex;align-items:center;min-height:44px;font-weight:600;
+}
+body[data-series="kafka"] > main .kafka-course-lesson > h2{
+  margin-top:46px!important;
+}
+body[data-series="kafka"] > main .kafka-course-diagram{
+  padding:16px;margin:26px 0;border:1px solid var(--rule);
+  background:var(--surface);border-radius:10px;max-width:100%;min-width:0;box-sizing:border-box;
+}
+body[data-series="kafka"] > main .kafka-course-diagram figcaption{
+  margin-bottom:12px;font-weight:700;line-height:1.55;color:var(--ink);
+}
+body[data-series="kafka"] > main .kafka-course-diagram .kafka-flow{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr));
+  list-style:none;gap:15px;padding:0!important;margin:0!important;
+}
+body[data-series="kafka"] > main .kafka-flow > li{
+  min-width:0;padding:12px;margin:0!important;border:1px solid var(--rule-strong);
+  background:var(--tint);border-radius:8px;color:var(--ink);overflow-wrap:anywhere;
+  font-size:14.5px!important;line-height:1.6!important;
+}
+body[data-series="kafka"] > main .kafka-flow > li > strong:first-child{display:block;margin-bottom:4px}
+body[data-series="kafka"] > main .kafka-course-lab{
+  margin:38px 0;padding:5px 0 14px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+}
+body[data-series="kafka"] > main .kafka-course-lab > h2{margin-top:18px!important}
+body[data-series="kafka"] > main .kafka-course-check{margin:38px 0 26px}
+body[data-series="kafka"] > main .kafka-reference-placeholder{margin:6px 0;padding:0}
+body[data-series="kafka"] > main .kafka-reference-body > :is(section,div){min-width:0}
+body[data-series="kafka"] > main .kafka-legacy{column-count:1}
+body[data-series="kafka"] > main .kafka-legacy-actions{
+  display:flex;flex-wrap:wrap;gap:8px;margin:16px 0!important;
+}
+body[data-series="kafka"] > main .kafka-course-footer{
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 20px;
+  border-top:1px solid var(--rule);padding:18px 0;margin:38px 0 0!important;
+}
+body[data-series="kafka"] > main .kafka-course-footer a{min-height:44px;display:inline-flex;align-items:center}
+body[data-series="kafka"] > main .kafka-course-lesson :is(pre,pre code){white-space:pre-wrap!important;overflow-wrap:anywhere}
+body[data-series="kafka"] > main .kafka-course-lesson table{overflow-x:auto;max-width:100%}
+@media(max-width:640px){
+  body[data-series="kafka"] > main .kafka-course-diagram .kafka-flow{grid-template-columns:minmax(0,1fr);gap:10px}
+  body[data-series="kafka"] > main .kafka-flow > li{font-size:15px!important}
+}

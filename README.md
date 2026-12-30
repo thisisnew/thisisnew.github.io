@@ -7,13 +7,15 @@ The 2026-10-19 revision uses Apache Kafka 4.3 documentation and pins runnable
 Kafka examples to 4.3.1 / Java 21. Each lesson contains topic-specific flow,
 analogy, internals, operational decisions, constructed failure scenarios,
 experiments, executable Java/Spring source, and expandable interview answers.
-Common standalone background is explicitly labelled and separately audited.
+The 2026-12-30 rewrite replaces every Kafka lesson body with a coherent, example-led lesson. Prior detailed topics and interview answers remain folded; repeated setup, foundations, commit boundary, JDBC, and six shared Java code variants are consolidated in `learning/kafka/course-reference.html`. The new exercises distinguish expected output, simulated examples, and actual CI coverage.
 
 - `learning/verification.html`: verification scope and results
 - `learning/source-manifest.json`: 83 retrieved official pages and SHA-256 hashes
 - `learning/lesson-audit.json`: per-lesson source and content metadata
 - `learning/site-checks.json`: static links, anchors, sections and Q&A checks
-- `learning/browser-checks.json`: desktop/mobile and answer controls
+- `learning/browser-checks.json`: historical desktop/mobile and answer controls
+- `learning/kafka/course-reference.html`: one shared setup and common examples
+- `tools/check_kafka_course.cjs`: current Kafka desktop/mobile reading and navigation checks in CI
 - `examples/kafka-lab`: pinned Maven project, tests and isolated real-broker lab
 
 ```bash
@@ -21,7 +23,7 @@ python tools/verify_site.py
 cd examples/kafka-lab
 mvn test
 # Separate isolated broker, not a production cluster:
-# docker run --rm --name kafka-study -p 9092:9092 apache/kafka:4.3.1
+# docker run --rm --name kafka-study -p 127.0.0.1:9092:9092 apache/kafka:4.3.1
 mvn exec:java -Dexec.mainClass=study.Lab
 mvn test -Dkafka.it=true
 ```
@@ -33,13 +35,11 @@ Single-broker smoke tests do not prove RF=3 durability, KRaft quorum failure,
 TLS/SASL/ACL, tiered storage plugins or MM2 disaster recovery.
 
 `tools/revise_kafka.py` assembles the labelled additions from authored notes,
-source files and common modules. Re-running it replaces its own blocks, rather
-than duplicating them. Existing authored sections are preserved; common generic
-filler is removed. Source manifest and verification records are separate records
+source files and common modules. It belongs to the previous revision; do not rerun it against the current canonical `posts/kafka-study-NN.html` files, as it can reintroduce the repeated blocks. Edit the published lesson HTML and the common reference directly. Source manifest and verification records are separate records
 of retrieval/testing, not inferred from text length.
 
 GitHub Actions checks static content, compiles examples, tests topology and offset
-boundaries, runs Kafka 4.3.1 + Spring integration, then deploys static pages only.
+boundaries, runs Kafka 4.3.1 + Spring integration and the new CourseBrokerTest / CourseStreamsTest learning checks, then deploys static pages only.
 
 ## JVM 학습 연재
 
