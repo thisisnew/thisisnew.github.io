@@ -1,55 +1,48 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 100개를 보여 주려고 상품마다 가격을 한 번씩 물어봅니다. DB가 한 번에 답하는 데 10ms라면 전체 시간은 얼마일까요?"><title>AWS 20 · 쿼리는 빠른데 상품 목록은 왜 1초나 걸릴까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-20.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 20 / 22 · 기초부터 읽기</p><h1>쿼리는 빠른데 상품 목록은 왜 1초나 걸릴까?</h1><p class="lead">상품 100개를 보여 주려고 상품마다 가격을 한 번씩 물어봅니다. DB가 한 번에 답하는 데 10ms라면 전체 시간은 얼마일까요?</p></header><article><section class="walk beginner"><pre><code>상품 1 가격 조회   10ms
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 목록의 가격 조회를 여러 차례 순서대로 호출할 때 드는 시간을 계산하고, 묶어서 조회할 때 주의할 점을 설명합니다."><title>AWS 20 · AWS 성능 설계: DB 조회와 네트워크 요청 최적화 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-20.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 20 / 22 · 기초부터 읽기</p><h1>AWS 성능 설계: DB 조회와 네트워크 요청 최적화</h1><p class="lead">상품 목록의 가격 조회를 여러 차례 순서대로 호출할 때 드는 시간을 계산하고, 묶어서 조회할 때 주의할 점을 설명합니다.</p></header><article><section class="walk beginner"><pre><code>상품 1 가격 조회   10ms
 상품 2 가격 조회   10ms
-계속해서 100번 요청</code></pre><h3><span class="seq">1</span> 한 번씩 기다리면 시간이 더해집니다</h3><p>가격 하나를 받고 나서 다음 가격을 요청합니다. 한 번 오가는 데 10ms이므로 100번이면 1,000ms, 약 1초입니다.</p>
-<p>DB가 실제 계산하는 시간 외에도 요청을 보내고 응답을 받는 시간이 들어 있습니다.</p>
-<h3><span class="seq">2</span> 상품 번호를 모아서 보냅니다</h3><p>화면에 필요한 상품 번호 100개를 먼저 모읍니다. 가격 테이블에서 이 번호들에 해당하는 행을 묶어서 조회합니다.</p>
-<p>결과를 상품 번호별로 정리하면 원래 화면 순서대로 가격을 채울 수 있습니다.</p>
-<h3><span class="seq">3</span> 한 번에 가져올 양도 정합니다</h3><p>사진 원본과 설명 전체까지 가져오면 전송량이 커집니다. 필요한 번호와 가격만 읽어 비교합니다.</p>
-<p>요청 한 번이 너무 커지면 20개씩 다섯 번 가져오는 방법도 있습니다. 실제 시간은 묶음 크기별로 다시 재야 합니다.</p><section class="try-it"><h3>20개씩 5번 조회하면 무조건 50ms일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>기존 10ms에 5만 곱하면 된다</summary><p><strong>다시 생각해 보세요.</strong> 10ms는 한 상품만 조회했을 때 측정한 값입니다. 요청 횟수만 알면 총시간을 확정할 수 없습니다.</p></details><details name="choice" class="choice"><summary>묶음 하나가 걸리는 시간부터 재야 한다</summary><p><strong>맞습니다.</strong> 가격 20개를 읽고 보내는 비용이 한 개 때와 다를 수 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-21.html">다음 글 · 주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까? →</a></section><details class="extension"><summary>더 공부하기 · 성능 심화 2: 데이터 접근과 네트워크 왕복을 줄이는 설계</summary><p class="subtitle"><strong>목록 화면 한 번에 DB를 101번 호출하는 이유는 뭘까?</strong></p>
+계속해서 100번 요청</code></pre><h3><span class="seq">1</span> 왕복 요청이 쌓이는 시간</h3><p>상품 100개의 가격을 한 건씩 요청하고 응답을 받은 뒤 다음 요청을 보내는 경우입니다. 한 번 요청하고 응답을 받는 데 10ms가 걸린다면 100번은 1,000ms, 약 1초입니다.</p><p>실제 DB의 계산 외에도 통신과 요청을 여러 번 처리하는 비용이 있습니다.</p><h3><span class="seq">2</span> 조회할 상품 번호를 모아 보내기</h3><p>목록에 필요한 상품 번호 100개를 모아 가격 테이블에서 해당하는 행을 묶어서 조회합니다. 매 상품마다 별도의 요청을 보낼 필요가 없어집니다.</p><p>DB가 반환한 순서가 화면의 상품 순서와 다를 수 있으므로 상품 번호를 기준으로 연결해 화면에 표시합니다.</p><h3><span class="seq">3</span> 조회하는 데이터의 양도 확인하기</h3><p>가격만 보여 주는 화면에서 사진 원본과 상품 설명 전체까지 읽으면 DB가 처리하고 전송할 데이터의 양이 늘어납니다. 필요한 열만 읽도록 변경하고 응답 시간과 반환 데이터 크기를 비교합니다.</p><p>묶음이 너무 크면 20개씩 다섯 번 읽는 방식도 검토할 수 있습니다. 최적의 묶음 크기는 측정으로 정합니다.</p><section class="try-it"><h3>20개씩 5번 조회하면 무조건 50ms일까요?</h3><details name="choice" class="choice"><summary>기존 10ms에 5만 곱하면 된다</summary><p><strong>다시 생각해 보세요.</strong> 10ms는 한 상품만 조회했을 때 측정한 값입니다. 요청 횟수만 알면 총시간을 확정할 수 없습니다.</p></details><details name="choice" class="choice"><summary>묶음 하나가 걸리는 시간부터 재야 한다</summary><p><strong>맞습니다.</strong> 가격 20개를 읽고 보내는 비용이 한 개 때와 다를 수 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-21.html">다음 글 · AWS 비용 설계: 태그와 공용 비용 배분 (COST 1~4) →</a></section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>목록 화면 한 번에 DB를 101번 호출하는 이유는 뭘까?</strong></p>
 <p>목록을 한 번 조회한 다음 각 행의 상세 정보를 따로 읽으면 100행에 101번이 됩니다. 같은 형태의 쿼리가 ID만 바꿔 반복되는지 확인해 보세요.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">한 번에 가져오는 쪽이 더 느려지는 경우</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">화면에는 한 번, 서버에서는 101번</a></li>
-<li><a href="#section-2">PERF 3: 접근 패턴이 저장소를 결정한다</a></li>
-<li><a href="#section-3">인덱스·쿼리·파일 형식</a></li>
-<li><a href="#section-4">캐시는 일관성과 실패를 추가한다</a></li>
-<li><a href="#section-5">PERF 4: 거리와 왕복 횟수</a></li>
-<li><a href="#section-6">연결·프로토콜·페이로드</a></li>
-<li><a href="#section-7">보안·신뢰성과의 트레이드오프</a></li>
-<li><a href="#section-8">가상 사례와 검증 절차</a></li>
-<li><a href="#worked-example">한 번에 가져오는 쪽이 더 느려지는 경우</a></li>
+<aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">묶음 조회 비용</a> · <a href="#section-9">면접 질문</a> · <a href="#section-12">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">상품 목록 조회의 N+1 요청</a></li>
+<li><a href="#section-2">PERF 3: 데이터 저장 방식 선택</a></li>
+<li><a href="#section-3">인덱스, 쿼리와 파일 형식</a></li>
+<li><a href="#section-4">캐시 사용과 일관성</a></li>
+<li><a href="#section-5">PERF 4: 통신 거리와 왕복 횟수</a></li>
+<li><a href="#section-6">연결 관리, 프로토콜, 전송량</a></li>
+<li><a href="#section-7">보안 및 신뢰성 고려</a></li>
+<li><a href="#section-8">성능 개선 테스트</a></li>
+<li><a href="#worked-example">묶음 조회 비용</a></li>
 <li><a href="#section-9">면접 질문과 답변</a></li>
-<li><a href="#section-10">데이터를 덜 읽고 덜 옮기는 것이 빠른 이유</a></li>
-<li><a href="#section-11">빠름과 정확성을 함께 유지하기</a></li>
-<li><a href="#section-12">순차 호출 백 번과 큰 호출 한 번</a></li>
-<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">화면에는 한 번, 서버에서는 101번</h2>
-<p>발주 100개를 한 번 조회하고 각 발주의 공급사 이름을 하나씩 읽는다고 해 봅시다. 캐시가 없고 매번 DB를 호출하면 1 + 100번입니다. 순차 호출 한 번에 왕복만 3ms라면 쿼리 실행 시간을 빼고도 약 303ms가 걸립니다.</p>
-<p>100개 발주에 등장하는 공급사가 12곳이라면 중복을 뺀 ID 12개를 모아 한 번에 조회할 수 있습니다. 앱에서 ID로 이름을 연결하면 총 두 번의 왕복으로 줄어듭니다. 이때 왕복에 드는 시간은 6ms입니다.</p>
-<h2 id="section-2">PERF 3: 접근 패턴이 저장소를 결정한다</h2>
-<p>관계형 트랜잭션과 유연한 조인이 중요한지, key로 단건을 빠르게 찾는지, 그래프를 순회하는지, 대량 열 집계를 하는지 분리합니다. 단일 DB로 모든 요구를 해결할 수도 있지만 전문 저장소를 추가하면 데이터 동기화와 운영 복잡성이 생깁니다. 목적별 저장소는 성능을 얻는 대신 복제·일관성·실패 경계를 추가하는 선택입니다.</p>
-<p>PERF03-BP01~05는 저장소 선택, 구성 옵션, 성능 지표, 쿼리 개선, 캐싱을 포함합니다. 저장 공간만 늘려도 IOPS나 처리량이 함께 늘어나는지는 제품과 유형에 따라 다릅니다.</p>
+<li><a href="#section-10">읽는 데이터와 전송량 줄이기</a></li>
+<li><a href="#section-11">성능과 데이터 정확성</a></li>
+<li><a href="#section-12">순차 호출과 묶음 호출 비교</a></li>
+<li><a href="#section-13">공식 문서</a></li></ol></details></aside><h2 id="section-1">상품 목록 조회의 N+1 요청</h2>
+<p>발주 100개를 한 번 조회하고 각 발주의 공급사 이름을 별도로 조회한다고 가정합니다. 캐시를 사용하지 않으면 처음 발주 목록 1번과 공급사 100번, 총 101번의 DB 호출이 발생합니다. 왕복 시간이 3ms씩 걸리고 순차 실행한다면 실제 DB 실행 시간을 빼도 303ms입니다.</p><p>100개 발주에 공급사 12곳만 등장한다면 중복을 제거한 공급사 ID 12개로 한 번에 조회합니다. 앱에서 결과를 ID로 연결하면 왕복 호출에 걸리는 시간이 3ms × 2 = 6ms로 줄어듭니다.</p><h2 id="section-2">PERF 3: 데이터 저장 방식 선택</h2>
+<p>저장소를 고를 때는 여러 행을 하나의 트랜잭션으로 처리하거나 유연하게 조인해야 하는지, 키 하나로 자주 읽는지, 관계를 탐색하는 그래프 질의를 하는지, 특정 열을 대량으로 집계하는지 구분합니다.</p><p>하나의 DB에서 모든 요구사항을 충족할 수도 있습니다. 목적에 맞는 별도 DB를 도입해 성능을 높일 수 있지만 둘 이상의 저장소에 변경을 반영하고, 한쪽이 실패하거나 데이터가 달라졌을 때 복구할 운영 방식도 마련해야 합니다.</p><p>PERF03-BP01~05는 저장소 선택, 구성 옵션, 성능 지표, 쿼리 개선, 캐싱을 포함합니다. 저장 공간만 늘려도 IOPS나 처리량이 함께 늘어나는지는 제품과 유형에 따라 다릅니다.</p>
 <p>read replica는 읽기를 옮기지만 복제 지연이 있고 partition key 분산은 쓰기 집중을 줄이지만 조회 fan-out을 늘릴 수 있습니다. 선택할 때 데이터 크기뿐 아니라 요청 분포와 변경 빈도를 기록합니다.</p>
-<h2 id="section-3">인덱스·쿼리·파일 형식</h2>
+<h2 id="section-3">인덱스, 쿼리와 파일 형식</h2>
 <p>인덱스는 찾는 경로를 줄이지만 쓰기와 저장 비용을 추가합니다. <code>warehouse_id, created_at</code> 인덱스가 창고별 시간 범위 조회에 유용할 수 있지만 모든 쿼리를 해결하지는 않습니다. 실제 실행 계획·읽은 행 수·정렬·임시 테이블·잠금 대기를 확인해야 합니다. <code>SELECT *</code> 대신 필요한 열, N+1 대신 적절한 일괄 조회, 큰 offset 대신 안정된 정렬 키를 이용한 페이지 방식 등을 요구에 맞게 검토합니다.</p>
 <p>분석 파일은 행 지향 JSON/CSV와 열 지향 Parquet의 접근 비용이 다릅니다. 날짜 파티션은 관련 없는 파일을 건너뛰는 데 도움이 되지만 지나친 세분화와 작은 파일은 메타데이터 오버헤드를 늘릴 수 있습니다.</p>
 <p>“압축하면 무조건 빠르다”도 아닙니다. 전송·디스크 읽기는 줄지만 CPU 비용이 늘므로 병목과 포맷·엔진 지원에 따라 검증합니다.</p>
 <p>IOPS·처리량·지연은 각각 횟수·바이트량·시간입니다. 4KiB 랜덤 읽기와 1MiB 순차 읽기는 같은 요청 수라도 전혀 다른 대역폭을 필요로 합니다. 인스턴스와 볼륨, 클라이언트 동시 요청 수가 함께 결과를 결정합니다.</p>
 <p>제품의 최대 수치를 서로 더하는 대신 end-to-end 경로의 가장 좁은 구간을 찾습니다.</p>
-<h2 id="section-4">캐시는 일관성과 실패를 추가한다</h2>
-<p>cache-aside는 읽기 미스 시 DB에서 가져와 채우는 방식입니다. 쓰기 후 삭제를 했어도 경쟁 중인 오래된 읽기가 뒤늦게 캐시를 다시 채울 수 있습니다.</p>
+<h2 id="section-4">캐시 사용과 일관성</h2>
+<p>캐시 우선 조회 방식(cache-aside)은 읽기 미스 시 DB에서 가져와 채우는 방식입니다. 쓰기 후 삭제를 했어도 경쟁 중인 오래된 읽기가 뒤늦게 캐시를 다시 채울 수 있습니다.</p>
 <p>TTL만 짧게 잡는 것은 오래된 값의 기간을 제한하는 수단이지 모든 경쟁을 해결하는 증명은 아닙니다. 데이터 버전·단일 갱신 책임·업무상 허용 지연에 따라 전략을 정합니다.</p>
 <p>cache stampede는 많은 요청이 동시에 미스나 만료를 만나 원본에 몰리는 현상입니다. TTL jitter, 요청 병합, 사전 갱신, 허용 가능한 stale 응답 등을 검토합니다.</p>
 <p>negative caching은 존재하지 않는 값의 반복 조회를 줄일 수 있지만 나중에 생성된 데이터가 늦게 보일 수 있습니다. hot key는 특정 데이터 하나에 부하가 집중되는 문제이므로 전체 캐시 노드를 늘리는 것만으로 선형 해결되지 않을 수 있습니다.</p>
 <p>캐시가 죽었을 때 모든 요청을 DB로 보내는 무제한 fallback은 DB까지 무너뜨릴 수 있습니다. 제한된 동시성·중요 요청 우선·일부 기능 축소를 설계합니다. 적중률뿐 아니라 원본 부하, p99, stale 결과, 메모리와 eviction을 측정해야 합니다.</p>
-<h2 id="section-5">PERF 4: 거리와 왕복 횟수</h2>
+<h2 id="section-5">PERF 4: 통신 거리와 왕복 횟수</h2>
 <p>광속과 경로 때문에 멀리 있는 서비스와의 통신에는 지연 하한이 있습니다. 왕복 50ms가 필요한 순차 호출 20개는 다른 비용을 빼도 약 1초가 됩니다. 병렬화·batching·캐시·데이터와 컴퓨팅의 근접 배치로 왕복을 줄일 수 있습니다.</p>
 <p>하지만 병렬화는 상대 시스템에 순간 부하를 늘릴 수 있고 batch는 응답을 모으는 대기 시간을 추가합니다.</p>
 <p>PERF04-BP01~07은 네트워크 영향 이해, 기능 평가, 전용 연결/VPN 선택, LB, 프로토콜, 위치, 지표 기반 조정입니다. Direct Connect는 경로가 일정하다는 특성을 살펴봅니다.</p>
 <p>VPN은 암호화와 인터넷 경로를 함께 고려합니다. CloudFront의 콘텐츠 캐시와 Global Accelerator의 네트워크 전달도 목적에 맞게 구분해야 합니다. 사용자와 가깝게 배치하는 것과 DB와 가깝게 배치하는 것의 이득이 다를 수 있습니다.</p>
-<h2 id="section-6">연결·프로토콜·페이로드</h2>
+<h2 id="section-6">연결 관리, 프로토콜, 전송량</h2>
 <p>HTTP 연결 재사용은 매번 TCP/TLS 연결을 만드는 비용을 줄입니다. HTTP/2 등의 다중화는 여러 요청의 전송 패턴을 바꾸지만 애플리케이션 병목을 자동 제거하지는 않습니다.</p>
 <p>클라이언트·프록시·LB·서버가 실제로 어떤 프로토콜을 사용하는지 확인해야 합니다. 커넥션 풀을 너무 작게 잡으면 대기하고 너무 크게 잡으면 상대 한도와 자원을 압박합니다.</p>
 <p>압축은 대역폭을 줄이지만 CPU를 사용하고 작은 응답에서는 이점이 작을 수 있습니다. MTU·패킷 손실·재전송·DNS 지연·TLS handshake도 측정 대상입니다.</p>
 <p>jumbo frame은 경로 전체가 지원해야 하며 일부 구간 불일치가 있으면 기대와 다른 동작이 생길 수 있습니다. 단일 서버에서 잘 된 설정을 인터넷 전체 경로에 그대로 적용하지 않습니다.</p>
-<h2 id="section-7">보안·신뢰성과의 트레이드오프</h2>
+<h2 id="section-7">보안 및 신뢰성 고려</h2>
 <p>모든 계층을 같은 AZ에 두면 일부 교차 AZ 지연·비용을 줄일 수 있지만 장애 격리가 약해집니다. 검사를 줄이면 지연이 줄 수 있지만 필요한 보안을 포기해서는 안 됩니다.</p>
 <p>먼저 최소 보안·가용성 목표를 정하고 그 안에서 성능을 최적화합니다. CDN 캐시 키를 단순화해 적중률을 높일 때 사용자별 응답이 섞이지 않는지도 확인합니다.</p>
 <table>
@@ -86,12 +79,12 @@
 <td>장애 영역 집중</td>
 </tr>
 </tbody></table>
-<h2 id="section-8">가상 사례와 검증 절차</h2>
+<h2 id="section-8">성능 개선 테스트</h2>
 <p>API 한 건이 상품 100개를 순차 조회하고 각 호출 왕복이 10ms였다면 네트워크 대기만 약 1초입니다. 서버 크기 변경보다 일괄 조회나 필요한 데이터 사전 집계가 효과적일 수 있습니다.</p>
 <p>그러나 일괄 응답이 지나치게 커지면 메모리·직렬화·timeout 문제가 생기므로 적절한 batch 크기를 측정합니다.</p>
 <p>실험은 baseline을 잡고 쿼리 수·응답 바이트·DB 읽은 행·연결 대기·p99를 기록한 뒤 한 변수를 바꿉니다. 목표 지연을 만족했더라도 CPU와 비용이 크게 증가하지 않았는지 확인합니다.</p>
 <p>캐시가 따뜻한 상태와 비어 있는 상태를 모두 봐야 운영 배포 직후의 성능을 예상할 수 있습니다.</p>
-<h2 id="worked-example">한 번에 가져오는 쪽이 더 느려지는 경우</h2>
+<h2 id="worked-example">묶음 조회 비용</h2>
 <p>발주 한 건에 상품 50개를 조인하면 상위 발주 정보가 최대 50행에 반복됩니다. 목록에 필요한 값이 상품 수뿐이라면 모든 상품 설명까지 전송할 이유가 없습니다. 실제 반환 행 수와 응답 바이트를 함께 보세요.</p>
 <table><thead><tr><th scope="col">조회 방식</th><th scope="col">왕복 3ms로 계산한 시간</th></tr></thead><tbody><tr><td>발주와 공급사를 건별 조회</td><td>101 × 3 = 303ms</td></tr>
 <tr><td>공급사 ID 12개를 한 건씩 조회</td><td>13 × 3 = 39ms</td></tr>
@@ -103,25 +96,25 @@
 <details class="question"><summary>네트워크 대역폭이 충분한데 왜 느린가요?</summary><div class="answer"><p>대역폭은 한 번에 얼마나 운반하는지, 지연은 왕복에 얼마나 걸리는지입니다. 작은 요청을 순차로 많이 보내면 대역폭은 남아도 지연이 누적됩니다. 패킷 손실·연결 수립·DNS·애플리케이션 대기도 분리해 측정합니다.</p></div></details>
 <details class="question"><summary>같은 AZ에 모으면 성능상 최선인가요?</summary><div class="answer"><p>일부 통신 지연과 비용은 줄 수 있지만 AZ 장애의 공통 영향을 키웁니다. 요구하는 가용성과 데이터 손실 목표를 먼저 만족해야 합니다. 성능 최적화는 다른 필수 목표를 무시하는 선택이 아닙니다.</p></div></details>
 
-<h2 id="section-10">데이터를 덜 읽고 덜 옮기는 것이 빠른 이유</h2>
+<h2 id="section-10">읽는 데이터와 전송량 줄이기</h2>
 <h3>10행을 돌려주려고 몇 행을 읽었을까?</h3>
 <p>최근 발주 10건을 보여 주는 쿼리가 30만 행을 검사한 뒤 정렬하고 있다면 응답 크기는 작아도 DB가 할 일은 많습니다. 조회 조건과 정렬 순서를 함께 보고 인덱스를 검토하세요. 추가한 뒤에는 검사한 행 수와 실행 시간뿐 아니라 저장 공간과 쓰기 지연도 비교합니다.</p>
 <p>애플리케이션에서도 필요하지 않은 열과 큰 JSON·이미지·중복 데이터를 매번 가져오면 DB와 네트워크·직렬화 비용이 함께 증가합니다. 한 요청을 더 빠르게 만드는 방법은 더 강한 CPU뿐 아니라 불필요한 작업 자체를 제거하는 것입니다.</p>
 <p>다만 데이터 크기를 줄이는 변경이 사용자 기능이나 검증 정보를 잃지 않는지 확인합니다.</p>
 <h3>N+1을 왕복 횟수로 이해하기</h3>
-<p>주문 목록 한 번을 읽은 뒤 각 주문의 상품을 따로 100번 조회한다고 합시다. 개별 쿼리가 빠르더라도 네트워크 왕복과 DB 실행 준비가 누적됩니다. 가상으로 각 순차 호출의 왕복만 5ms라면 100회에 500ms가 들 수 있습니다. 배치 조회나 적절한 join·fetch 전략으로 왕복을 줄이는 선택을 검토합니다.</p>
-<p>무조건 한 SQL로 합치면 된다는 뜻은 아닙니다. 큰 join이 중복 행을 폭발시키거나 pagination 의미를 바꿀 수 있습니다. 데이터를 어떤 크기로 읽고 조립할지, 필요한 열·행과 인덱스, 실행 계획을 함께 봅니다. 최적화는 호출 횟수 하나가 아니라 전체 작업량을 줄이는 방향이어야 합니다.</p>
-<h3>캐시를 시간차가 있는 복사본으로 이해하기</h3>
-<p>캐시는 원본과 별도로 보관한 복사본입니다. 복사본이 있다는 사실은 언제 갱신하고 언제 버리고 장애 때 무엇을 줄지 결정해야 한다는 뜻입니다. 상품 소개는 잠시 오래된 값을 허용할 수 있지만 결제 가능 잔액이나 재고 확정 판단은 같은 계약으로 처리하면 위험합니다. 캐시 적용 단위를 API와 데이터의 의미에 맞춥니다.</p>
-<p>TTL을 짧게 하면 최신성에 유리하지만 원본 조회가 늘고, 길게 하면 원본 부하가 줄지만 오래된 값의 위험이 커집니다. TTL 만료 순간의 동시 요청, 존재하지 않는 키 반복 조회, 인기 키 하나에 집중되는 요청을 각각 생각합니다.</p>
+<p>주문 목록 한 번을 읽은 뒤 각 주문의 상품을 따로 100번 조회한다고 합시다. 개별 쿼리가 빠르더라도 네트워크 왕복과 DB 실행 준비가 누적됩니다. 가상으로 각 순차 호출의 왕복만 5ms라면 100회에 500ms가 들 수 있습니다.</p>
+<p>배치 조회나 적절한 join·fetch 전략으로 왕복을 줄이는 선택을 검토합니다.</p><p>무조건 한 SQL로 합치면 된다는 뜻은 아닙니다. 큰 join이 중복 행을 폭발시키거나 pagination 의미를 바꿀 수 있습니다. 데이터를 어떤 크기로 읽고 조립할지, 필요한 열·행과 인덱스, 실행 계획을 함께 봅니다.</p>
+<p>최적화는 호출 횟수 하나가 아니라 전체 작업량을 줄이는 방향이어야 합니다.</p><h3>캐시를 시간차가 있는 복사본으로 이해하기</h3>
+<p>캐시는 원본과 별도로 보관한 복사본입니다. 복사본이 있다는 사실은 언제 갱신하고 언제 버리고 장애 때 무엇을 줄지 결정해야 한다는 뜻입니다. 상품 소개는 잠시 오래된 값을 허용할 수 있지만 결제 가능 잔액이나 재고 확정 판단은 같은 계약으로 처리하면 위험합니다.</p>
+<p>캐시 적용 단위를 API와 데이터의 의미에 맞춥니다.</p><p>TTL을 짧게 하면 최신성에 유리하지만 원본 조회가 늘고, 길게 하면 원본 부하가 줄지만 오래된 값의 위험이 커집니다. TTL 만료 순간의 동시 요청, 존재하지 않는 키 반복 조회, 인기 키 하나에 집중되는 요청을 각각 생각합니다.</p>
 <p>만료 시간 분산, 요청 합치기, 제한된 negative caching 같은 방법은 서로 다른 문제를 겨냥합니다. 실제 최신성 요구와 실패 처리를 먼저 정합니다.</p>
 <h3>네트워크 성능은 대역폭만이 아니다</h3>
-<p>대역폭은 단위 시간에 옮길 수 있는 양, 지연은 왕복에 걸리는 시간입니다. 넓은 고속도로도 목적지가 멀면 첫 도착은 늦습니다. 작은 요청을 순차로 많이 보내는 작업은 대역폭보다 왕복 지연이 중요할 수 있고 대용량 파일 전송은 대역폭·병렬성·읽기 쓰기 속도가 중요할 수 있습니다.</p>
+<p>대역폭은 단위 시간에 옮길 수 있는 양, 지연은 왕복에 걸리는 시간입니다. 전송할 수 있는 양이 많아도 데이터가 이동하는 왕복 시간은 여전히 걸립니다. 작은 요청을 순차로 많이 보내는 작업은 대역폭보다 왕복 지연이 중요할 수 있고 대용량 파일 전송은 대역폭·병렬성·읽기 쓰기 속도가 중요할 수 있습니다.</p>
 <p>연결을 매번 새로 만들면 DNS·TCP·TLS 같은 준비 비용이 반복될 수 있습니다. 연결 재사용은 이를 줄일 수 있지만 오래된 연결, idle timeout, 풀 크기, 장애 후 재연결을 관리해야 합니다.</p>
 <p>압축은 전송 바이트를 줄이되 CPU 비용을 쓰고, 이미 압축된 자료는 효과가 작을 수 있습니다. 모든 요청에 같은 최적화를 적용하지 않습니다.</p>
 <h3>위치를 가까이 두되 장애 경계는 유지하기</h3>
-<p>앱과 DB를 가까이 두면 지연·전송 경로가 유리할 수 있습니다. 하지만 모든 복제본을 같은 장애 범위에 모으면 신뢰성을 해칠 수 있습니다. 성능만 보고 다중 AZ 구성을 제거하는 것은 요구 자체를 바꾸는 선택일 수 있습니다. 지연 목표와 장애 목표를 함께 만족하는 위치·복제·읽기 경로를 설계합니다.</p>
-<table>
+<p>앱과 DB를 가까이 두면 지연·전송 경로가 유리할 수 있습니다. 하지만 모든 복제본을 같은 장애 범위에 모으면 신뢰성을 해칠 수 있습니다. 성능만 보고 다중 AZ 구성을 제거하는 것은 요구 자체를 바꾸는 선택일 수 있습니다.</p>
+<p>지연 목표와 장애 목표를 함께 만족하는 위치·복제·읽기 경로를 설계합니다.</p><table>
 <thead>
 <tr>
 <th>증상</th>
@@ -150,13 +143,13 @@
 <td>재사용·사전 준비·초기화 축소</td>
 </tr>
 </tbody></table>
-<h2 id="section-11">빠름과 정확성을 함께 유지하기</h2>
+<h2 id="section-11">성능과 데이터 정확성</h2>
 <details class="question"><summary>캐시 적중률 99%면 잘 설계된 것인가요?</summary><div class="answer"><p>적중률만으로는 데이터 정확성과 실제 지연·비용을 알 수 없습니다. 중요하지 않은 작은 요청만 적중하고 비싼 요청은 계속 miss일 수 있고 오래된 값이 많이 적중할 수도 있습니다.</p><p><strong>평가:</strong> 요청 유형별 적중률, 원본 부하 감소, 사용자 지연, 낡은 데이터 허용 범위, 장애 시 동작을 함께 봅니다. 캐시가 업무 계약을 만족하는지가 먼저입니다.</p></div></details>
 <details class="question"><summary>압축은 네트워크 비용을 줄이니 항상 켜야 하나요?</summary><div class="answer"><p>압축·해제 CPU와 지연, 데이터의 압축 가능성, 작은 payload의 오버헤드를 비교해야 합니다. JPEG 같은 이미 압축된 데이터는 추가 이점이 작을 수 있습니다.</p><p><strong>실험:</strong> 같은 데이터에서 전송 바이트와 전체 응답 시간, CPU·비용을 측정합니다. 전송량만 줄고 CPU 포화로 지연이 늘었다면 요구에 맞는 개선이 아닐 수 있습니다.</p></div></details>
 <details class="question"><summary>읽기 replica를 사용자와 가까운 리전에 두면 끝인가요?</summary><div class="answer"><p>읽기 지연은 줄일 수 있지만 복제 지연과 최신성, 쓰기 위치, 리전 간 전송·복구를 검토해야 합니다. 사용자에게 가까워도 방금 쓴 정보가 아직 없으면 업무 문제가 생길 수 있습니다.</p><p><strong>선택:</strong> 읽기 종류별로 허용하는 지연된 데이터 범위를 정하고 중요한 직후 조회는 다른 경로를 사용할 수 있습니다. 거리 최적화와 일관성 설계를 분리해서 설명합니다.</p></div></details>
 <details class="question"><summary>DB 쿼리가 10ms인데 API는 왜 1초인가요?</summary><div class="answer"><p>연결 풀 대기, 여러 쿼리의 합, 외부 호출, 결과 변환, 직렬화, 큐 대기, 네트워크 전송이 더해질 수 있습니다. 한 SQL 실행 시간은 전체 요청 시간의 일부입니다.</p><p><strong>조사:</strong> 요청 전체 trace를 단계별로 나누고 측정 시작·끝이 어디인지 확인합니다. DB 서버가 기록한 실행 시간과 애플리케이션이 느낀 호출 시간도 다를 수 있습니다.</p></div></details>
 
-<h2 id="section-12">순차 호출 백 번과 큰 호출 한 번</h2>
+<h2 id="section-12">순차 호출과 묶음 호출 비교</h2>
 <p>상품 100개의 정보를 원격 서비스에서 가져옵니다. 현재는 순차로 100번 호출하고 각 왕복은 10ms입니다. 한 번에 묶는 API를 만들면 항상 100배 빨라질까요?</p>
 <details class="question"><summary>풀이와 조건이 바뀌었을 때의 답</summary><div class="answer"><p><strong>줄일 수 있는 부분:</strong> 순차 왕복 시간만 단순 합산하면 1초입니다. 묶음 호출은 연결·왕복·요청 준비의 반복을 줄일 수 있습니다. 하지만 서버의 조회·계산과 데이터 전송은 여전히 필요합니다.</p><p><strong>새 비용:</strong> 큰 payload, 메모리 사용, 한 항목 실패의 처리, timeout과 최대 요청 크기를 고려합니다. 너무 큰 배치보다 제한된 크기의 여러 배치가 적합할 수도 있습니다.</p><p><strong>비교:</strong> 순차·제한 병렬·배치 방식의 전체 지연과 원격 서버 부하를 같은 입력에서 측정합니다. 무제한 병렬화는 상대 서비스를 과부하시키고 우리 연결 풀도 소모할 수 있습니다.</p><p><strong>조건 변경:</strong> 각 다음 요청이 이전 결과에 의존한다면 단순 배치가 불가능할 수 있습니다. 데이터 의존성과 업무 의미를 먼저 확인해야 올바른 최적화입니다.</p></div></details>
 
@@ -168,4 +161,4 @@
 <li><a href="https://docs.aws.amazon.com/athena/latest/ug/performance-tuning.html">Athena 성능 최적화</a></li>
 <li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html">CloudFront 캐시 정책</a></li>
 </ul>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-19.html">← 19 · 서버를 두 배로 키우면 처리 시간은 절반이 될까?</a><a href="/posts/aws-study-21.html">21 · 주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-19.html">← 19 · AWS 성능 설계: 실행 시간과 컴퓨팅 자원 선택</a><a href="/posts/aws-study-21.html">21 · AWS 비용 설계: 태그와 공용 비용 배분 (COST 1~4) →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

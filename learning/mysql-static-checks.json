@@ -3,69 +3,69 @@
   "errors": [],
   "pages": [
     {
-      "file": "posts/mysql-study-02.html",
+      "file": "posts/mysql-study-09.html",
       "questions": 12,
-      "text_chars": 13447
-    },
-    {
-      "file": "posts/mysql-study-11.html",
-      "questions": 12,
-      "text_chars": 12915
+      "text_chars": 13134
     },
     {
       "file": "posts/mysql-study-04.html",
       "questions": 12,
-      "text_chars": 13426
-    },
-    {
-      "file": "posts/mysql-study-12.html",
-      "questions": 12,
-      "text_chars": 14216
-    },
-    {
-      "file": "posts/mysql-study-09.html",
-      "questions": 12,
-      "text_chars": 13398
-    },
-    {
-      "file": "posts/mysql-study-06.html",
-      "questions": 12,
-      "text_chars": 12980
-    },
-    {
-      "file": "posts/mysql-study-01.html",
-      "questions": 12,
-      "text_chars": 13799
+      "text_chars": 13197
     },
     {
       "file": "posts/mysql-study-07.html",
       "questions": 12,
-      "text_chars": 12916
+      "text_chars": 12708
+    },
+    {
+      "file": "posts/mysql-study-12.html",
+      "questions": 12,
+      "text_chars": 14044
     },
     {
       "file": "posts/mysql-study-10.html",
       "questions": 12,
-      "text_chars": 13026
+      "text_chars": 12854
     },
     {
-      "file": "posts/mysql-study-05.html",
+      "file": "posts/mysql-study-02.html",
       "questions": 12,
-      "text_chars": 13244
+      "text_chars": 13216
     },
     {
-      "file": "posts/mysql-study-03.html",
+      "file": "posts/mysql-study-06.html",
       "questions": 12,
-      "text_chars": 13374
+      "text_chars": 12730
+    },
+    {
+      "file": "posts/mysql-study-11.html",
+      "questions": 12,
+      "text_chars": 12638
     },
     {
       "file": "posts/mysql-study-08.html",
       "questions": 12,
-      "text_chars": 13812
+      "text_chars": 13671
+    },
+    {
+      "file": "posts/mysql-study-03.html",
+      "questions": 12,
+      "text_chars": 13160
+    },
+    {
+      "file": "posts/mysql-study-05.html",
+      "questions": 12,
+      "text_chars": 13060
+    },
+    {
+      "file": "posts/mysql-study-01.html",
+      "questions": 12,
+      "text_chars": 13563
     },
     {
       "file": "learning/mysql/index.html",
       "questions": 0,
-      "text_chars": 2688
+      "text_chars": 2869
     }
   ]
 }

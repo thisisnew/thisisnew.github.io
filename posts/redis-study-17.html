@@ -1,45 +1,44 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="앱이 A에 재고를 물었더니 B로 보내라고 답했다. 다음 요청도 B로 보내야 할지는 MOVED인지 ASK인지에 달려 있다."><title>Redis 17 · Redis가 다른 서버로 가라고 할 때 주소를 저장해도 될까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-17.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 17 / 30 · 기초부터 읽기</p><h1>Redis가 다른 서버로 가라고 할 때 주소를 저장해도 될까?</h1><p class="lead">앱이 A에 재고를 물었더니 B로 보내라고 답했다. 다음 요청도 B로 보내야 할지는 MOVED인지 ASK인지에 달려 있다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">Spring에서 상품 재고를 Redis에 보관 중이다. 오늘은 평소처럼 A 서버에 <code>GET</code> 명령을 보냈는데 값 대신 조금 이상한 답이 돌아왔다. B 서버에 다시 물어보라는 것이다. 한 번 더 요청하면 값을 얻을 수 있다. 그런데 다음부터 A를 건너뛰고 바로 B로 가면 될까?</p>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">심화 자료</a></nav><p>그 답을 보낸 이유에 따라 다르다. Redis Cluster에는 <code>MOVED</code>와 <code>ASK</code>라는 두 가지 응답이 있다. 이름만 외우면 금방 헷갈리니, 이번에는 두 상품이 어디에 저장되어 있는지를 직접 따라가 보자. 서버 이름과 42번 슬롯은 설명을 위한 가상 예시이며 k1과 k2는 같은 슬롯에 속하는 실제 키의 이름을 줄여 부른 것이다.</p>
-
-<h2 id="lesson-1">Redis가 여러 대라면 어디에 연결해야 할까?</h2>
-<p>Redis Cluster는 모든 데이터를 하나의 서버에 저장하지 않는다. 키 이름을 정해진 해시 함수로 계산하여 0~16383 사이 번호를 부여한다. 그 번호가 슬롯이다. 어떤 Redis 서버는 앞쪽 번호를, 다른 서버는 뒤쪽 번호를 맡는다. 슬롯은 키의 위치를 알아내기 위한 분류 번호일 뿐, 키마다 서로 다른 번호가 생긴다고 보장하지는 않는다.</p>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="슬롯 소유권이 바뀔 때 MOVED와 이전 중 ASK를 받았을 때의 올바른 재요청 방법."><title>Redis 17 · Redis Cluster의 MOVED와 ASK | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-17.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 17 / 30 · 기초부터 읽기</p><h1>Redis Cluster의 MOVED와 ASK</h1><p class="lead">슬롯 소유권이 바뀔 때 MOVED와 이전 중 ASK를 받았을 때의 올바른 재요청 방법.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">GET을 보냈는데 Redis가 다른 주소로 가라고 답한다. MOVED라면 슬롯 담당 주소를 갱신해야 하고, ASK라면 이번 요청만 다른 노드에서 실행해야 한다. 42번 슬롯에 속한 두 키를 k1, k2라고 부르고, 이 두 키가 이동하는 동안 어떤 응답이 오는지 살펴보자.</p>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">Cluster 클라이언트와 슬롯 맵</h2>
+<p>Redis Cluster는 키의 바이트를 정해진 해시 규칙으로 계산해 0~16383 사이 번호를 만든다. 이 번호가 슬롯이다. 서로 다른 키도 같은 슬롯에 속할 수 있다.</p>
 <p>상품 k1과 k2는 모두 42번 슬롯에 속한다고 하자. 이 슬롯의 담당 서버는 A다. Spring에서 사용하는 Cluster 대응 Redis 라이브러리는 각 번호의 담당 서버가 어디인지 표로 기억한다. 처음 연결할 Redis 주소(seed)는 이 표를 가져올 출발점이다. 매번 Redis A에게 모든 명령을 전송해서 A가 다른 Redis로 일을 전달하는 방식은 아니다. 라이브러리가 키의 번호를 계산하여 현재 담당 서버로 직접 연결한다.</p>
 <pre>앱의 주소록: 42번 → A:6379
 앱 → A : GET k1
 A → 앱 : 10</pre>
-<p>이상 없다. 같은 슬롯에 속한 k2도 A에 보내면 된다. 그렇다면 주소록이 실제 구성과 달라졌을 때를 생각해 보자.</p>
+<p>이상 없다. 같은 슬롯에 속한 k2도 A에 보내면 된다. 그렇다면 슬롯 맵이 실제 구성과 달라졌을 때를 생각하자.</p>
 
-<h2 id="lesson-2">담당자가 정말로 바뀌었다면 MOVED</h2>
-<p>Redis 서버를 추가한 운영자가 A가 담당하던 42번 슬롯 전체를 B에 옮겼다고 하자. k1과 k2도 B로 이전되었다. 앱은 아직 주소록을 갱신하지 못했다. 아래처럼 A에게 묻는다.</p>
+<h2 id="lesson-2">MOVED: 담당 노드 변경</h2>
+<p>A가 맡던 42번 슬롯과 모든 키를 B로 옮기는 작업이 끝났지만 앱의 슬롯 맵은 예전 정보라고 하자. A에 GET을 보내면 아래와 같이 응답할 수 있다.</p>
 <pre>앱 → A : GET k1
 A → 앱 : MOVED 42 B:6379
 앱 → B : GET k1
 B → 앱 : 10</pre>
 <p>MOVED는 현재 42번 슬롯의 담당 서버가 B라고 알려 주는 응답이다. 앱은 요청을 B에 다시 보낸 후, 자신이 보관하던 42번 슬롯의 담당 정보도 바꿔야 한다. 다음에 k2를 요청할 때부터 B로 직접 보내면 된다. 같은 변경 과정에서 여러 슬롯의 담당자가 바뀌었을 수 있으므로 Cluster 대응 라이브러리는 MOVED를 계기로 구성 정보 전체를 새로 조회하기도 한다. 주소를 영원히 캐싱하는 것이 아니라 구성 변경을 계속 반영하는 것이다.</p>
 
-<h2 id="lesson-3">그런데 왜 모든 데이터를 한꺼번에 보내지 않을까?</h2>
-<p>이제 슬롯 이전이 완료되기 전으로 돌아가 보자. 운영자가 42번 슬롯의 키를 옮기기 시작했다. 첫 번째 k1은 B로 옮겼지만 두 번째 k2는 아직 A에 있다. 네트워크로 데이터를 전송하는 작업에 시간이 들기 때문에 충분히 생길 수 있는 상태다. 아래는 그 순간이다.</p>
+<h2 id="lesson-3">ASK: 아직 이동 중인 슬롯</h2>
+<p>이번에는 이전 도중의 상황이다. k1은 B로 이동했지만 k2는 A에 남아 있다. 모든 키를 전송하는 작업에는 시간이 걸리므로 두 서버에 나뉘어 있을 수 있다.</p>
 <table><thead><tr><th>공식 담당</th><th>A에 있는 것</th><th>B에 있는 것</th></tr></thead><tbody><tr><td>42번: A</td><td>k2의 재고 20</td><td>k1의 재고 10</td></tr></tbody></table>
-<p>앱의 주소록에는 그대로 A가 적혀 있고, 실제로 A가 아직 슬롯의 공식 담당자다. A에게 <code>GET k2</code>를 보내면 20을 줄 수 있다. 하지만 k1은 A에서 이미 사라졌다. A는 42번 슬롯을 옮기는 중이고 자기 서버에 k1이 없기 때문에 이때 <code>ASK 42 B:6379</code>라고 답한다. 이번 k1 요청은 B로 보내라는 임시 안내다. A에 없는 키가 꼭 B에 있다는 뜻은 아니다. 원래 존재하지 않은 키라면 B에서도 값 없음 응답을 받을 수 있다. 여기에서 MOVED처럼 주소록을 B로 바꾸면 k2까지 B로 보내게 된다. k2는 지금 A에 있기 때문에 아직 그렇게 해서는 안 된다.</p>
+<p>앱의 슬롯 맵에는 그대로 A가 적혀 있고, 실제로 A가 아직 슬롯의 공식 담당자다. A에게 <code>GET k2</code>를 보내면 20을 줄 수 있다. 하지만 k1은 A에서 이미 사라졌다. A는 42번 슬롯을 옮기는 중이고 자기 서버에 k1이 없기 때문에 이때 <code>ASK 42 B:6379</code>라고 답한다. 이번 k1 요청은 B로 보내라는 임시 안내다. A에 없는 키가 꼭 B에 있다는 뜻은 아니다. 원래 존재하지 않은 키라면 B에서도 값 없음 응답을 받을 수 있다. 여기에서 MOVED처럼 슬롯 맵을 B로 바꾸면 k2까지 B로 보내게 된다. k2는 지금 A에 있기 때문에 아직 그렇게 해서는 안 된다.</p>
 
-<h2 id="lesson-4">ASKING을 먼저 보내야 하는 이유</h2>
-<p>B도 42번 슬롯의 공식 담당자가 A라는 사실을 알고 있다. 앱이 아무런 표시 없이 B에게 <code>GET k1</code>을 보내면 B는 다시 A가 담당이라고 안내할 수 있다. A는 B로 가라고 하고 B는 A로 가라고 하면 한 요청이 계속 두 서버 사이를 오가게 된다. 이 문제를 해결할 방법이 <code>ASKING</code>이다. A에게 ASK를 받은 앱은 B에게 먼저 ASKING을 보내고, 그 연결에 바로 이어서 <code>GET k1</code>을 보낸다. B는 현재 이 서버가 가져오는 중인 슬롯에 대해 다음 명령 한 번을 처리한다.</p>
+<h2 id="lesson-4">ASKING과 같은 연결</h2>
+<p>B는 아직 42번 슬롯의 담당자가 A임을 알고 있다. A에서 ASK 응답을 받은 클라이언트가 곧바로 B에 GET을 보내면 다시 MOVED를 받는 등 요청이 오갈 수 있다. 그래서 B에 먼저 <code>ASKING</code>을 보내고 같은 연결에서 GET을 보낸다. 가져오는 중인 슬롯의 다음 명령 한 번을 허용하는 방법이다.</p>
 <p>중요한 점은 <strong>같은 연결</strong>이다. B에게 ASKING을 보내고 Redis 연결을 반납한 다음, 다른 연결에서 GET을 실행하면 ASKING의 효과가 적용되지 않는다. 클라이언트 라이브러리가 이 두 명령을 적절한 연결에서 처리해야 한다. 이제 두 응답을 한 그림에 겹쳐 비교하자.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">같은 B로 가라는 응답인데 의미가 다르다</figcaption><ol class="redis-diagram-grid redis-compare"><li><span class="redis-diagram-label">MOVED</span><span class="redis-diagram-value">현재 42번 슬롯의 소유자는 B → 다음 요청도 B부터 시도</span></li><li><span class="redis-diagram-label">ASK</span><span class="redis-diagram-value">42번 일부 키의 이동 중 안내 → 이번 요청만 B</span></li><li><span class="redis-diagram-label">ASKING</span><span class="redis-diagram-value">B의 같은 연결에서 명령 1회 허용</span></li><li><span class="redis-diagram-label">이동 완료</span><span class="redis-diagram-value">소유권 변경 후 MOVED, 주소 정보 갱신</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
-<p>실제로 어느 단계에서 주소록이 바뀌고 ASKING은 어디에서 한 번 쓰이는지 다음 순서에서 확인할 수 있다. 아래는 서버에 그대로 붙여 넣는 셸 명령이 아니라, 앱과 Redis 사이에서 오가는 가상의 요청과 응답을 그려 놓은 예제다.</p>
+<p>실제로 어느 단계에서 슬롯 맵이 바뀌고 ASKING은 어디에서 한 번 쓰이는지 다음 순서에서 확인할 수 있다. 아래는 서버에 그대로 붙여 넣는 셸 명령이 아니라, 앱과 Redis 사이에서 오가는 가상의 요청과 응답을 그려 놓은 예제다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">요청을 실제 연결 단위로 한 번 따라가 보기</h2><p class="redis-lab-link"><a href="/posts/redis-study-13.html#section-8">Cluster 6노드 실습 환경 준비 (13편) →</a></p><p>아래는 가상의 42번 슬롯과 A/B 서버로 단순화한 전송 순서다. 실제 슬롯 번호와 포트는 임의이며 라이브러리 내부에서 수행하는 과정을 설명한다. 서버에 그대로 복사할 명령이 아니다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>App → A : GET k1</code></div><p class="redis-lab-expected"><strong>예상: </strong>A → App : ASK 42 B:6379</p><p>이동 중인 k1만 B에 있다.</p></li><li><div class="redis-lab-command"><code>App → B : ASKING</code></div><p class="redis-lab-expected"><strong>예상: </strong>B → App : OK</p><p>다음 명령을 해당 연결에서 처리하도록 요청한다.</p></li><li><div class="redis-lab-command"><code>App → B (같은 연결) : GET k1</code></div><p class="redis-lab-expected"><strong>예상: </strong>B → App : 값</p><p>ASKING만 보내고 연결을 반납하거나 다른 연결에서 GET하면 의도한 상태가 적용되지 않는다.</p></li><li><div class="redis-lab-command"><code>다음 키 k2 조회</code></div><p class="redis-lab-expected"><strong>예상: </strong>App → A : GET k2</p><p>아직 A가 42번 공식 소유자이므로 기존 표를 사용한다.</p></li><li><div class="redis-lab-command"><code>나중에 모든 키 이동 완료</code></div><p class="redis-lab-expected"><strong>예상: </strong>A → App : MOVED 42 B:6379</p><p>이제 앱은 B를 담당으로 기록할 수 있다.</p></li></ol><div class="redis-lab-conclusion"><p>MOVED와 ASK는 네트워크 응답으로 결과를 받은 명시적 경로 안내다. 앱이 타임아웃으로 응답 자체를 받지 못한 경우에는 명령이 실행됐는지 모른다. 이 경우를 같은 규칙으로 무한히 재시도하면 중복 쓰기를 일으킬 수 있다. 실제 Cluster-aware 클라이언트는 이런 리다이렉션과 슬롯 맵 갱신을 처리한다.</p></div></section>
 <p>즉, ASK를 처리한 뒤에도 42번의 담당은 A로 남아 있다. k2까지 이전하고 슬롯 소유권이 B로 변경된 다음 A가 MOVED를 보내면 그때 공식 주소를 B로 고친다.</p>
 
-<h2 id="lesson-5">앱은 언제 다시 요청해도 될까?</h2>
-<p>MOVED와 ASK는 요청할 곳을 Redis가 명확하게 알려 준 응답이다. 그 응답을 반환한 서버는 해당 명령을 거기서 정상 처리한 결과를 내놓은 것이 아니므로 Cluster 클라이언트가 새 경로로 요청한다. 이와 달리 앱이 타임아웃으로 아무 응답도 받지 못한 상황이라면 서버가 명령을 실행하지 않은 것인지, 실행했는데 답만 사라진 것인지 모른다. 재고를 1 감소시키는 쓰기를 같은 주문에 또 실행하면 재고가 2개 차감될 수 있다. 경로 재안내와 업무 재실행을 같은 재시도로 취급해서는 안 된다.</p>
-<p>또 같은 슬롯의 여러 키가 이동 중 서로 다른 서버로 갈라져 있으면 <code>TRYAGAIN</code> 응답이 일시적으로 생길 수 있다. 처음부터 슬롯 번호가 다른 키들을 다중 키 명령에 넣으면 <code>CROSSSLOT</code>이 생긴다. 앞의 상황에서는 짧게 기다린 뒤 제한된 범위에서 재시도해 볼 수 있지만, 뒤의 상황은 키의 이름이나 업무 처리 단위를 수정해야 한다. Spring 쪽에서 Redis 연결의 Cluster 설정과 토폴로지(서버 구성) 갱신 설정을 확인하고, 업무 쓰기가 불확실하게 끝났을 때는 주문 ID 같은 식별자로 이미 처리됐는지 확인하는 방법을 따로 마련해야 한다.</p><h2 class="lesson-check-heading">읽은 내용 확인하기</h2><pre><code>MOVED 42 B:6379
+<h2 id="lesson-5">리다이렉션과 업무 재시도 구분</h2>
+<p>MOVED나 ASK는 Redis가 다른 서버에 요청하라고 알려 준 경우다. 타임아웃으로 아무 답도 없었던 경우와 다르다. 타임아웃이 났을 때 실제 쓰기가 실행됐는지 모르는 상태에서 DECR을 반복하면 재고가 두 번 차감될 수 있다.</p>
+<p>또 같은 슬롯의 여러 키가 이동 중 서로 다른 서버로 갈라져 있으면 <code>TRYAGAIN</code> 응답이 일시적으로 생길 수 있다. 처음부터 슬롯 번호가 다른 키들을 다중 키 명령에 넣으면 <code>CROSSSLOT</code>이 생긴다. 앞의 상황에서는 짧게 기다린 뒤 제한된 범위에서 재시도해 볼 수 있지만, 뒤의 상황은 키의 이름이나 업무 처리 단위를 수정해야 한다. Spring 쪽에서 Redis 연결의 Cluster 설정과 토폴로지(서버 구성) 갱신 설정을 확인하고, 업무 쓰기가 불확실하게 끝났을 때는 주문 ID 같은 식별자로 이미 처리됐는지 확인하는 방법을 따로 마련해야 한다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>MOVED 42 B:6379
 ASK 42 B:6379
-42는 예시 슬롯 번호입니다.</code></pre><section class="try-it" id="lesson-check"><h3>ASK를 받은 직후 같은 슬롯의 다른 키를 조회한다면 어디부터 갈까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>무조건 B</summary><p><strong>다시 생각해 보세요.</strong> ASK는 이번 요청에 해당하는 안내입니다. 이후 요청의 담당까지 바꾸는 답은 MOVED입니다.</p></details><details name="choice" class="choice"><summary>기존에 알고 있던 A</summary><p><strong>맞습니다.</strong> 다른 키는 아직 A에 있을 수 있습니다. 새 담당 정보가 오기 전까지 이번 안내만 B에 적용합니다.</p></details></section><a class="continue" href="/posts/redis-study-18.html">다음 글 · 한 서버에서만 응답이 없는데 곧바로 교체하면 안 될까? →</a></section><details class="extension" id="lesson-reference"><summary>심화 자료와 면접 문답</summary><p>필요한 주제를 펼치면 세부 동작과 설정, 소스 코드, 면접 문답을 볼 수 있다.</p><p class="subtitle"><strong>MOVED와 ASK가 둘 다 다른 서버로 가라는 뜻이라면 차이는 뭘까?</strong></p>
+42는 예시 슬롯 번호입니다.</code></pre><section class="try-it" id="lesson-check"><h3>ASK를 받은 직후 같은 슬롯의 다른 키를 조회한다면 어디부터 갈까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>무조건 B</summary><p><strong>다시 생각해 보세요.</strong> ASK는 이번 요청에 해당하는 안내입니다. 이후 요청의 담당까지 바꾸는 답은 MOVED입니다.</p></details><details name="choice" class="choice"><summary>기존에 알고 있던 A</summary><p><strong>맞습니다.</strong> 다른 키는 아직 A에 있을 수 있습니다. 새 담당 정보가 오기 전까지 이번 안내만 B에 적용합니다.</p></details></section><a class="continue" href="/posts/redis-study-18.html">다음 글 · Redis Cluster 장애 감지와 replica 선거 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>MOVED와 ASK가 둘 다 다른 서버로 가라는 뜻이라면 차이는 뭘까?</strong></p>
 <p>다음 요청도 그곳으로 보낼지가 다르다. <code>MOVED</code>는 슬롯 경로를 갱신할 단서이고 <code>ASK</code>는 이번 요청만 옮겨 처리하라는 안내다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-10">실습</a> · <a href="#worked-example">ASKING을 보내고 연결을 반납하면 왜 곤란할까?</a> · <a href="#section-13">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">키 두 개 중 하나만 이전됐다</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-10">격리 실습: 라우팅부터 관찰한다</a> · <a href="#worked-example">ASKING을 보내고 연결을 반납하면 왜 곤란할까?</a> · <a href="#section-13">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">키 두 개 중 하나만 이전됐다</a></li>
 <li><a href="#section-2">요청을 잘못된 노드에 보내면 누가 다시 보낼까?</a></li>
 <li><a href="#section-3">정상 상태에서 한 번의 GET이 지나가는 길</a></li>
-<li><a href="#section-4">MOVED는 슬롯 주소록을 고치라는 힌트다</a></li>
+<li><a href="#section-4">MOVED는 슬롯 맵을 고치라는 힌트다</a></li>
 <li><a href="#section-5">슬롯은 한 번에 이동하는 상자가 아니다</a></li>
 <li><a href="#section-6">ASKING은 다음 요청 한 번을 위한 입장권이다</a></li>
 <li><a href="#section-7">다중 키 연산: 같은 슬롯과 같은 실행 장소</a></li>
@@ -55,7 +54,7 @@ ASK 42 B:6379
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td><code>ASK</code> 731 B</td><td>B에 <code>ASKING</code>을 보낸 뒤 같은 연결에서 원래 명령을 보낸다.</td></tr>
 <tr><td>다음 수량 조회</td><td><code>ASK</code>만 받았다면 기존 경로를 유지한다. A가 수량을 읽을 수 있다.</td></tr>
 <tr><td><code>MOVED</code> 731 B</td><td>B가 담당한다는 정보로 경로를 갱신하거나 슬롯 표를 다시 읽는다.</td></tr></tbody></table>
-<p>전제는 Redis Open Source Cluster의 전통적인 슬롯 이동 프로토콜이다. 관리형 서비스는 프록시로 일부 과정을 가리거나 운영 API를 제한할 수 있다. 클라이언트 라이브러리의 자동 라우팅 정책도 버전별로 다르다. 원문 17장의 설명을 기반으로 하되, 최신 문서에서 <code>CLUSTER SHARDS</code>와 <code>ASKING</code>의 의미를 교차 확인했다. 새로운 기능이 기존 프로토콜을 모두 대체한다고 가정하지 않는다.</p>
+<p>전제는 Redis Open Source Cluster의 전통적인 슬롯 이동 프로토콜이다. 관리형 서비스는 프록시로 일부 과정을 가리거나 운영 API를 제한할 수 있다. 클라이언트 라이브러리의 자동 라우팅 정책도 버전별로 다르다. <code>CLUSTER SHARDS</code>는 슬롯 구성을 조회하고, <code>ASKING</code>은 ASK 리디렉션을 받았을 때 목적지 서버에 다음 명령을 보내기 전에 사용한다. 새로운 기능이 기존 프로토콜을 모두 대체한다고 가정하지 않는다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">요청을 잘못된 노드에 보내면 누가 다시 보낼까?</h2>
 </summary><div class="redis-topic-body"><p>장바구니 키가 속한 슬롯이 A에서 B로 옮겨 갔다. 클라이언트는 아직 A가 담당한다고 알고 있어 A에 조회를 요청한다. A는 <code>MOVED</code> 응답에 슬롯 번호와 B의 주소를 담아 돌려준다. <strong>클라이언트가 B에 다시 요청한다.</strong> 이 과정에서 네트워크를 한 번 더 왕복한다.</p>
 <p>그런데 <code>INCR</code>를 보낸 직후 연결이 끊겼다면 어떨까? 응답만 사라졌을 수도 있다. 이미 3에서 4로 늘어난 수량을 다시 늘리면 5가 된다. 그래서 주소를 안내받은 경우와 실행 결과를 모르는 경우에는 재시도 기준이 다르다.</p>
@@ -70,11 +69,11 @@ ASK 42 B:6379
 <li>요청을 받은 노드는 자신의 슬롯 맵과 역할을 확인한다.</li>
 <li>자신이 처리할 수 있으면 명령을 실행하여 결과를 응답한다.</li>
 </ol>
-<p>클러스터의 노드 ID와 클라이언트가 접속하는 endpoint는 다르다. 노드 ID는 클러스터 구성에서 노드의 식별 정보이고 endpoint는 네트워크 위치다. 주소가 바뀌어도 정체성이 유지될 수 있으며 같은 주소에 전혀 다른 노드가 생길 수도 있다.</p>
+<p>Cluster의 노드 ID는 구성원 식별에 사용하고 endpoint는 클라이언트가 연결할 주소다. 주소가 바뀌어도 ID를 유지할 수 있고, 같은 주소에 새 노드가 들어오면 ID가 달라질 수 있다.</p>
 <p>애플리케이션이 접속 가능한 주소를 노드가 광고해야 한다. Docker 내부 IP를 외부 애플리케이션에 광고하면 최초 seed 연결은 성공해도 실제 키 요청이 실패할 수 있다.</p>
 <p>Seed는 클러스터 전체를 대표하는 영구 프록시가 아니다. 최초 토폴로지를 발견하기 위한 출발점이다. 따라서 seed 하나에 접속된다는 확인만으로 운영 준비가 끝나지 않는다.</p>
 <p>클라이언트가 발견한 모든 필요한 노드 주소에 접근할 수 있는지, TLS 이름과 인증 조건도 맞는지 확인해야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-4">MOVED는 슬롯 주소록을 고치라는 힌트다</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-4">MOVED는 슬롯 맵을 고치라는 힌트다</h2>
 </summary><div class="redis-topic-body"><p>다음 응답은 구조를 설명하는 가상 예시이며 슬롯 번호를 해당 키에 대해 실측한 결과가 아니다.</p>
 <pre><code class="language-text">GET example-key
 -MOVED 3999 redis-b.example.internal:6379
@@ -126,9 +125,9 @@ B → 클라이언트: 값
 <p>명령 사이에 다른 요청이 끼어들어도 안 된다. 고수준 라이브러리를 우회하여 이를 직접 구현하는 일은 권장하지 않는다. <a href="https://redis.io/docs/latest/commands/asking/">ASKING 명령</a></p>
 <p>다음 요청 k2는 여전히 A로 보내야 한다. ASK를 MOVED처럼 처리하여 전체 슬롯의 목적지를 B로 바꾸면 아직 A에 남은 키를 잘못 찾는다. 정상적인 B는 ASKING 없는 요청을 A로 돌려보낼 수 있어 최종적으로 동작할 수 있지만 불필요한 왕복, redirect 제한 초과, 관측 혼란이 생긴다.</p>
 <p>프로토콜이 오류를 어느 정도 교정한다고 해서 클라이언트 구현이 올바른 것은 아니다.</p>
-<p>모든 키가 이동한 뒤 운영 도구는 슬롯 소유권을 B로 확정한다. 이제 A는 해당 슬롯에 MOVED를 돌려주고 클라이언트는 주소록을 B로 갱신한다. “키 이동”과 “소유권 확정”은 서로 연관되지만 동일한 사건이 아니다.</p>
+<p>모든 키가 이동한 뒤 운영 도구는 슬롯 소유권을 B로 확정한다. 이제 A는 해당 슬롯에 MOVED를 돌려주고 클라이언트는 슬롯 맵을 B로 갱신한다. “키 이동”과 “소유권 확정”은 서로 연관되지만 동일한 사건이 아니다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-7">다중 키 연산: 같은 슬롯과 같은 실행 장소</h2>
-</summary><div class="redis-topic-body"><p><code>MGET a b</code>, <code>MSET a 1 b 2</code>, 여러 키에 접근하는 Lua 스크립트 등은 Cluster의 키 배치 제약을 고려해야 한다. 같은 물리 노드에 우연히 놓였더라도 슬롯이 다르면 기본적인 다중 키 명령은 <code>CROSSSLOT</code>으로 거부될 수 있다. 노드 단위가 아니라 슬롯 단위로 검증하는 이유는 이후 리샤딩에서도 일관된 경계를 유지하기 위해서다.</p>
+</summary><div class="redis-topic-body"><p>MGET, MSET, 여러 키를 사용하는 Lua 스크립트는 키가 동일 슬롯에 배치되는지 확인한다. 물리적으로 같은 노드에 있더라도 서로 다른 슬롯의 다중 키 명령은 CROSSSLOT 오류가 발생할 수 있다. 리샤딩으로 슬롯 담당자가 바뀌어도 유지되는 제약이다.</p>
 <p>같은 태그로 같은 슬롯에 묶으면 정상 상태에서는 하나의 노드가 처리할 수 있다. 그러나 이동 중에는 그 슬롯의 키가 A와 B로 갈라질 수 있다. 모든 관련 키가 같은 쪽에 존재하면 실행할 수 있지만 필요한 키들이 양쪽에 나뉘거나 존재하지 않는 키 때문에 안전하게 실행 위치를 결정하기 어려운 경우 <code>TRYAGAIN</code>이 발생할 수 있다.</p>
 <p>이는 서로 다른 슬롯을 사용한 설계 오류인 CROSSSLOT과 다르다. 전자는 잠시 뒤 해결될 가능성이 있는 이동 상태이고, 후자는 키 설계나 명령 구성을 바꾸어야 한다.</p>
 <table>
@@ -188,7 +187,7 @@ final class CartReader {
 }
 </code></pre>
 <p>이 예시에서 <code>items</code> 값은 문자열로 저장된 작은 장바구니 요약이라고 가정한다. 실제 Hash/List 타입으로 저장했다면 <code>opsForValue()</code>가 아니라 타입에 맞는 API를 선택해야 한다. 예시 이름을 보고 자료형을 혼용하지 않는다. 없는 키의 반환값도 처리하고 두 값의 조합이 업무적으로 어떤 버전을 의미하는지 정의해야 한다.</p>
-<p>회원별 태그는 회원 단위 연산을 쉽게 한다. 반면 모든 장바구니를 <code>{cart}</code>라는 하나의 태그에 넣으면 전부 한 슬롯에 몰린다. Cluster를 늘려도 그 핫 슬롯은 여러 primary로 나뉘지 않는다. 태그는 “오류를 없애는 장식”이 아니라 샤딩의 최소 업무 단위다. 아주 큰 판매자·테넌트를 태그로 삼으면 그 한 고객이 병목을 독점할 수 있다.</p>
+<p>회원 ID를 태그로 쓰면 한 회원의 관련 키를 같은 슬롯에 넣을 수 있다. 모든 장바구니에 {cart}라는 태그를 쓰면 전체 키가 같은 슬롯에 몰린다. 노드를 추가해도 한 슬롯을 여러 primary로 쪼갤 수 없으므로, 실제로 한 번에 처리할 업무 범위까지만 태그에 포함한다. 규모가 큰 판매자나 테넌트에 부하가 집중되는지도 측정한다.</p>
 <p>고객 A의 장바구니와 고객 B의 장바구니를 반드시 함께 갱신해야 하는 요구가 생기면 단순히 모든 고객을 같은 태그로 바꾸지 않는다. 업무의 원본 데이터을 관계형 DB에서 트랜잭션으로 처리하고 Redis를 파생 캐시로 둘지, 보상 작업과 상태 전이를 설계할지 판단한다. Redis 키 배치는 비즈니스 원자성 요구를 없애 주지 않는다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-9">재시도는 두 층으로 나누어야 한다</h2>
 </summary><div class="redis-topic-body"><p>드라이버의 redirect 처리는 Redis 프로토콜의 라우팅 문제를 해결한다. 서비스의 재시도는 주문 생성, 재고 차감처럼 업무 결과를 다룬다. 두 층이 각각 세 번 재시도하면 최악의 경우 시도 수가 곱해질 수 있다.</p>
@@ -277,11 +276,11 @@ redis-cli -c -p 7000 MGET 'cart:{user:42}:items' 'cart:{user:42}:version'
 
 <details class="redis-topic"><summary><h2 id="section-14">참고 자료</h2>
 </summary><div class="redis-topic-body"><p>17장 원문은 Cluster 명세 중 요청을 다른 노드로 보내는 redirection과 운영 중 구성 변경인 live reconfiguration을 다룬다.</p>
-<p>multi-key와 replica read도 포함한다. 여기서는 이를 Spring 호출 경로와 업무 재시도 문제로 확장했다. MOVED는 주소록을 갱신해야 한다는 뜻이고, ASK는 이번 요청만 우회하라는 뜻이다.</p>
+<p>multi-key와 replica read도 포함한다. 여기서는 이를 Spring 호출 경로와 업무 재시도 문제로 확장했다. MOVED는 슬롯 맵을 갱신해야 한다는 뜻이고, ASK는 이번 요청만 우회하라는 뜻이다.</p>
 <p>TRYAGAIN은 일시적으로 실행할 수 없다는 뜻이다. CROSSSLOT은 설계 오류를 나타내고, timeout은 결과를 확정할 수 없는 상황이다. 각각 다른 문제로 다뤄야 한다.</p>
 <ul>
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">공식 Cluster 명세: 이동과 라우팅</a></li>
 <li><a href="https://redis.io/docs/latest/commands/asking/">ASKING 연결 상태</a></li>
 <li><a href="https://redis.io/docs/latest/commands/cluster-setslot/">CLUSTER SETSLOT의 상태 전이</a></li>
 </ul>
-</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-16.html">← 16 · 장바구니와 버전을 한 번에 읽으려면 키 이름을 어떻게 지을까?</a><a href="/posts/redis-study-18.html">18 · 한 서버에서만 응답이 없는데 곧바로 교체하면 안 될까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-16.html">← 16 · Redis Cluster 키 설계: 해시 태그와 CROSSSLOT</a><a href="/posts/redis-study-18.html">18 · Redis Cluster 장애 감지와 replica 선거 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

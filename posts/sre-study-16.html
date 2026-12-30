@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>알림 37건이면 장애도 37건일까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="구글 Escalator, Outalator 사례와 월별 집계를 이용해 장애 대응과 운영 부담을 분석한다."><title>장애 기록과 통계: 알림 수와 사건 수는 다르다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,14 +11,14 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 16</p><h1>알림 37건이면 장애도 37건일까?</h1></header><article><aside class="callout">장애 추적 · Escalator와 Outalator, 사건 기록과 월간 통계 읽기</aside><nav class="toc"><a href="#s0">1. 지난달 장애가 37건이었다고?</a><a href="#s1">2. 같은 18분을 세 팀이 따로 기록하면</a><a href="#s2">3. 구글의 Escalator와 Outalator는 무엇이 다를까?</a><a href="#s3">4. 한 사건에 시각을 몇 개 저장해야 할까?</a><a href="#s4">5. 태그는 많이 붙일수록 찾기 쉬울까?</a><a href="#s5">6. 지난달보다 알림이 절반으로 줄었다. 좋아진 걸까?</a><a href="#s6">7. 작은 장애 열두 건이 큰 장애 한 건보다 먼저 고칠 일일 때</a><a href="#s7">8. 회의 전에 10분만 쓴다면 어떤 목록을 열까?</a><a href="#s8">9. 다시 월요일 회의로 돌아가자</a></nav><h2 id="s0">1. 지난달 장애가 37건이었다고?</h2>
-<p>월요일 운영 회의에서 주문팀이 말한다. “지난달 긴급 알림이 37건이었습니다.” 회의록에는 ‘주문 장애 37건’이라고 적힌다. 회고 문서를 검색해 보니 달랑 한 편이다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 16</p><h1>장애 기록과 통계: 알림 수와 사건 수는 다르다</h1></header><article><aside class="callout">사건 추적과 운영 통계</aside><nav class="toc"><a href="#s0">1. 알림 37건이 장애 37건일까</a><a href="#s1">2. 같은 장애를 여러 팀이 기록한 경우</a><a href="#s2">3. Escalator와 Outalator의 역할</a><a href="#s3">4. 사건의 주요 시각과 기록 항목</a><a href="#s4">5. 태그 이름을 정하는 기준</a><a href="#s5">6. 월별 알림과 사건 통계 읽기</a><a href="#s6">7. 작은 반복 문제의 누적 비용</a><a href="#s7">8. 운영 회의에서 확인할 기록</a><a href="#s8">9. 장애 보고에서 숫자를 정확하게 쓰기</a></nav><h2 id="s0">1. 알림 37건이 장애 37건일까</h2>
+<p>운영 회의에서 지난달 주문팀에 긴급 알림이 37건 왔다고 보고했는데 회의록에는 장애 37건이라고 적혔다. 같은 장애에서 여러 알림이 울릴 수 있으므로 둘은 다른 수치다.</p>
 <p>37건이 맞을까, 한 건이 맞을까?</p>
 <p>14장과 15장에서 다룬 가상의 주문 장애를 다시 꺼내 보자. 다섯 지역 중 세 곳에서 라우터가 주문 서버를 찾지 못했다. 각 지역과 각 서버가 따로 경보를 보냈다면 한 사건이 수십 번 기록될 수 있다. 반대로 회고를 쓸 정도로 크지 않은 작은 장애는 회고 목록에 한 줄도 남지 않는다.</p>
 <aside class="callout">알림은 시스템이 보낸 신호다. 사건은 함께 조사하고 대응할 문제의 묶음이다. 회고는 그중 자세히 분석해 남기는 문서다.</aside>
-<p>이번에는 세 기록을 연결해 “다음 달에는 당직자의 어떤 일을 먼저 줄일까?”에 답해 보자.</p>
-<h2 id="s1">2. 같은 18분을 세 팀이 따로 기록하면</h2>
-<p>14시부터 14시 18분까지 주문이 불안정했다. 이번에는 그날의 가상 알림 기록을 추가한다. 모든 시각은 같은 날 같은 시간대다.</p>
+<p>알림, 사건, 회고를 서로 연결해 다음 운영 개선을 정하는 데 어떻게 쓰는지 알아본다.</p>
+<h2 id="s1">2. 같은 장애를 여러 팀이 기록한 경우</h2>
+<p>14시부터 14시 18분까지 주문이 불안정했던 가상의 장애에 알림 기록을 추가해 보자. 표의 시각은 같은 날짜와 시간대를 기준으로 한다.</p>
 <div class="grid"><table><tr><th>시각</th><th>받은 팀</th><th>알림 내용</th><th>건수</th></tr>
 <tr><td>14시 01분</td><td>주문팀</td><td>외부 주문 점검 실패</td><td>1</td></tr>
 <tr><td>14시 02분</td><td>라우팅팀</td><td>정상 대상으로 선택된 서버가 없음</td><td>3</td></tr>
@@ -27,8 +28,8 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <p>합은 37건이다. 이 표에선 반복해서 전송된 통지도 새 통지 한 건으로 세기로 했다. 원래 경보 규칙 종류는 훨씬 적다. 조치와 원인, 시간표를 대조한 뒤 하나의 주문 장애로 묶을 수 있다.</p>
 <p>소속 팀별 회의록에는 사건이 한 건씩 남을 수 있다. 회사 전체에서 장애 건수를 구할 때는 공통 사건 번호로 한 번만 센다. 반대로 몇 팀이 대응에 참여했는지 보려면 세 팀의 연결을 유지해야 한다.</p>
 <details><summary>같은 시간에 발생했으면 전부 하나로 합쳐도 될까?</summary><div class="answer"><p>14시 05분에 별도 정산 배치가 디스크 부족으로 멈췄다고 하자. 시각은 겹치지만 주문 경로를 복구해도 정산은 계속 멈춰 있다. 시간은 후보를 찾는 단서다. 영향을 받은 기능, 공통 의존성, 어떤 조치로 회복됐는지 확인한 뒤 묶는다.</p></div></details>
-<h2 id="s2">3. 구글의 Escalator와 Outalator는 무엇이 다를까?</h2>
-<p>새벽 2시. 경보가 주 담당자에게 전달됐다. 5분이 지나도 아무도 확인하지 않았다. 여기서 필요한 건 두 가지다. 당장 다른 사람이 사건을 맡게 해야 하고, 다음 날 누가 언제 무엇을 받았는지도 알 수 있어야 한다.</p>
+<h2 id="s2">3. Escalator와 Outalator의 역할</h2>
+<p>새벽 2시에 주 당직자에게 알림을 보냈지만 5분 동안 아무도 응답하지 않았다. 지금은 다른 담당자에게 전달해야 하고 나중에는 누구에게 언제 전달됐는지 조사할 수 있어야 한다.</p>
 <h3>Escalator · 누가 연락을 받았는지 확인한다</h3>
 <p>책 속 구글의 Escalator는 알림을 사람이 확인했는지 추적한다. 정해진 시간 동안 확인이 없으면 다음 연락 대상으로 넘긴다. 예를 들어 주 담당 다음에 보조 담당을 부르는 식이다. 여기서 5분은 설명을 위해 가정한 시간이다.</p>
 <p>‘확인’은 사람이 알림을 받았다고 응답했다는 뜻이다. 실제로 문제가 고쳐졌는지는 별도의 관측이 필요하다. 당직자가 10초 만에 확인하고 복구까지 한 시간이 걸릴 수도 있다.</p>
@@ -36,8 +37,8 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <p>구글의 장애 추적 도구 Outalator는 기존 알림 흐름에서 통지 사본을 받아 보관한다. 담당자가 바쁜 와중에 모든 경보를 새 시스템에 다시 입력하지 않아도 된다. 여러 대기열의 알림을 시각순으로 겹쳐 보면 어느 팀에서 무엇이 먼저 보였는지 비교할 수 있다.</p>
 <p>원래 통지는 보존하고 사건에 주석과 관련 정보를 붙인다. 책에 나온 시스템은 이메일 답장도 연결하고 중요한 주석을 표시할 수 있었다. 사람을 참조에 더한 답장 스무 개 사이에서 “14시 10분, 첫 지역 복원 후 주문 성공 확인” 한 줄을 바로 찾을 수 있다.</p>
 <details><summary>새로 추적 도구를 만들기 전에 왜 기존 경로부터 보나?</summary><div class="answer"><p>가장 바쁜 순간에 별도 양식을 열고 같은 내용을 다시 적으라고 하면 큰 사건일수록 기록이 빠지기 쉽다. 알림 시스템이 이미 가진 시각, 규칙, 대상, 확인 기록을 먼저 연결하고 사람에게는 자동으로 알 수 없는 판단과 맥락을 부탁하는 편이 낫다.</p></div></details>
-<h2 id="s3">4. 한 사건에 시각을 몇 개 저장해야 할까?</h2>
-<p>15장의 주문 장애를 사건 번호 ORD-17로 정리하자. 여기서 번호와 데이터 구조는 설명을 위한 예시다.</p>
+<h2 id="s3">4. 사건의 주요 시각과 기록 항목</h2>
+<p>15장의 주문 장애를 ORD-17이라는 사건으로 등록한다고 가정하자. 식별자와 저장 구조는 이 글의 설명을 위해 정한 예시다.</p>
 <div class="grid"><table><tr><th>필드</th><th>값</th><th>이 시각으로 무엇을 알까?</th></tr>
 <tr><td>고객 영향 시작</td><td>14시 00분</td><td>문제의 실제 출발점</td></tr>
 <tr><td>첫 감지</td><td>14시 01분</td><td>처음으로 이상을 알아챈 시각</td></tr>
@@ -50,8 +51,8 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <ul><li>통지 기록에는 원본 ID와 발생 시각, 규칙, 담당 팀, 확인 시각을 둔다. 같은 통지를 수집기가 다시 전달한 것과 시스템이 실제로 재통지한 것을 구별한다.</li><li>사건 기록에는 사건 번호와 고객 영향, 주요 시각, 현재 상태, 대표 담당자를 둔다. 여러 통지가 하나의 사건을 가리킬 수 있다.</li><li>주석에는 판단을 바꾼 증거와 조치 결과, 관련 배포 번호를 붙인다. 처음 가설이 틀렸다면 나중에 정정한 이유도 남긴다.</li><li>후속 작업에는 사건 번호와 작업 담당자, 기한, 검증 결과를 둔다. 하나의 개선으로 여러 사건을 줄일 수 있다면 관련 사건을 함께 연결한다.</li></ul>
 <p>이 네 가지를 처음부터 별도 시스템으로 개발할 필요는 없다. 기존 알림 이력과 이슈 관리 도구에 공통 사건 번호를 붙여 같은 질문에 답할 수 있는지부터 확인해도 된다.</p>
 <details><summary>원본 통지를 그대로 보관하면 민감한 값도 남지 않을까?</summary><div class="answer"><p>추적에 필요한 사실을 보존하되 개인정보와 인증 정보가 원본에 들어가지 않도록 발송 단계부터 관리한다. 이미 민감한 값이 포함된 자료라면 공유용 기록과 접근이 제한된 조사 자료를 나누고 보관 범위를 정한다.</p></div></details>
-<h2 id="s4">5. 태그는 많이 붙일수록 찾기 쉬울까?</h2>
-<p>같은 문제를 세 팀이 ‘설정’, ‘config’, ‘환경값’이라고 기록했다. 사람이 보면 비슷한 말인데 검색창에 config를 넣으면 한 팀의 기록만 나온다.</p>
+<h2 id="s4">5. 태그 이름을 정하는 기준</h2>
+<p>세 팀이 같은 유형의 문제를 “설정”, “config”, “환경값”으로 각각 기록한다면 나중에 한 가지 태그로 검색했을 때 일부만 찾게 된다.</p>
 <p>책의 Outalator는 자유롭게 태그를 달되 콜론으로 구분한 이름에 의미를 부여할 수 있었다. 원인과 조치처럼 자주 묻는 항목에는 공통 접두어를 두는 방식이다. 아래는 주문팀이 정했다고 가정한 예시다.</p>
 <div class="grid"><table><tr><th>태그</th><th>붙이는 근거</th></tr>
 <tr><td>service:order</td><td>고객이 주문을 끝내지 못했다</td></tr>
@@ -60,8 +61,8 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <tr><td>action:rollback</td><td>직전 설정을 복원했다</td></tr></table></div>
 <p>처음 신고가 왔을 때는 앞의 두 가지만 확실했다. 원인 태그는 증거가 생긴 뒤 붙였다. 롤백으로 회복됐다는 이유만으로 원인을 확정하지 않는다. 12장에서 본 것처럼 프로세스를 다시 띄우는 과정에서 다른 상태도 바뀔 수 있다.</p>
 <details><summary>잘못 울린 알림과 테스트 알림은 지우는 게 낫지 않나?</summary><div class="answer"><p>고객 장애 통계에서는 제외할 수 있다. 하지만 당직자가 받은 불필요한 호출 수를 셀 때는 중요하다. 테스트, 잘못 전달된 통지, 조치가 필요 없는 경보를 구분해 두면 같은 원본으로 다른 질문에 답할 수 있다.</p></div></details>
-<h2 id="s5">6. 지난달보다 알림이 절반으로 줄었다. 좋아진 걸까?</h2>
-<p>두 달의 운영 기록을 비교해 보자. 아래 집계는 앞의 ORD-17 한 건과 별개의 연습 데이터다. 월별 당직 교대 횟수는 같다고 가정한다.</p>
+<h2 id="s5">6. 월별 알림과 사건 통계 읽기</h2>
+<p>같은 수의 당직 교대가 있었던 두 달을 비교해 보자. 아래는 ORD-17과는 별도로 만든 월간 집계 예제다.</p>
 <div class="grid"><table><tr><th>항목</th><th>지난달</th><th>이번 달</th></tr>
 <tr><td>전체 긴급 통지</td><td>120건</td><td>60건</td></tr>
 <tr><td>확인된 사건</td><td>12건</td><td>15건</td></tr>
@@ -74,17 +75,17 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <p>지난달에 실제 조치가 필요했던 통지 24건은 그대로 두고 불필요한 통지만 60건 없앴다고 하자. 총 60건 중 24건이므로 비율은 40%다. 필요한 조치 수는 전혀 줄지 않았지만 당직자가 구별해야 할 소음이 줄었다.</p>
 <p>반대로 경보 전달 시스템이 고장 나서 전화가 줄었을 수도 있다. 그 경우에는 고객센터가 먼저 알려 준 사건이나 통지와 연결되지 않은 장애가 늘 수 있다. 그래서 고객 영향, 실제 호출 부담, 모니터링 누락을 서로 대조한다.</p>
 <details><summary>두 팀의 사건 수로 어느 팀이 더 잘하는지 비교해도 될까?</summary><div class="answer"><p>담당 서비스 개수, 트래픽, 당직 길이, 사건을 나누는 기준과 감시 범위가 다를 수 있다. 한 팀이 작은 사건까지 더 잘 기록하면 그 팀의 숫자가 커진다. 같은 팀의 이전 기간과 비교하고 정의가 같은 항목만 다른 팀과 대조한다.</p></div></details>
-<h2 id="s6">7. 작은 장애 열두 건이 큰 장애 한 건보다 먼저 고칠 일일 때</h2>
-<p>한 달에 한 번 보고서 생성이 20분 늦어진다. 다른 한편으로 공용 라이브러리 오류가 세 팀에서 매주 한 번씩 발생하고 매번 담당자가 15분을 쓴다. 4주 동안 3팀 × 4회 × 15분 = 180분이다.</p>
+<h2 id="s6">7. 작은 반복 문제의 누적 비용</h2>
+<p>보고서가 한 달에 한 번 20분 늦는 문제와, 공용 라이브러리 오류가 세 팀에서 매주 한 번씩 반복되는 문제를 비교하자. 후자가 건당 15분의 직접 대응을 필요로 하면 4주 동안 180분을 쓴다.</p>
 <p>각 팀에서는 월 한 시간짜리 문제다. 그래서 세 팀 모두 자기 작업 목록의 맨 아래로 미뤘다. 하지만 공통 원인을 한 번 고치면 한 달에 세 시간을 돌려받는다. 이처럼 서비스 하나의 회고만 읽어서는 잘 안 보이는 개선 후보가 있다.</p>
 <p>다만 여기서도 빈도만으로 순위를 정하면 안 된다. 보고서가 20분 늦는 바람에 결제 마감이 깨졌다면 영향이 훨씬 클 수 있다. 고객 피해, 직접 작업 시간, 개선 비용, 한 번에 도움받는 팀 수를 나란히 놓고 판단한다.</p>
-<h2 id="s7">8. 회의 전에 10분만 쓴다면 어떤 목록을 열까?</h2>
-<p>먼저 이번 주 새 사건과 지난주부터 남은 사건을 펼친다. 원본 통지 전체를 낭독하는 대신 중요한 주석이 표시된 사건부터 본다. 회의에선 다음 세 질문에 답해 보자.</p>
+<h2 id="s7">8. 운영 회의에서 확인할 기록</h2>
+<p>새로 발생한 사건과 아직 해결하지 못한 기존 사건을 함께 살핀다. 모든 통지를 순서대로 읽기보다는 실제 대응 부담과 피해가 큰 사건부터 확인한다.</p>
 <ul><li>이번 주에 또 일어난 문제는 무엇인가? 지난번 조치가 아직 적용되지 않았는지, 적용했는데 다른 경로가 남았는지 확인한다.</li><li>알림은 많이 받았지만 사람이 할 일이 없던 규칙은 무엇인가? 묶거나 티켓으로 바꿀 수 있는지 본다.</li><li>고객이 먼저 발견한 사건은 무엇인가? 이 문제를 감지했어야 할 팀이 실제로 연락을 받았는지 확인한다.</li></ul>
 <p>책에는 Bigtable 문제처럼 보이는 사건에서 정작 Bigtable 담당자에게는 알림이 가지 않은 것을 볼 수 있다면 직접 알려 줄 수 있다는 예가 나온다. 담당 팀이 조용하다는 사실도 조사할 단서다. 그 서비스가 정상이라는 증거로 쓰면 안 된다.</p>
 <details><summary>모든 알림에 사람을 지정해야 하나?</summary><div class="answer"><p>책에는 사람에게 바로 보내지 않고 추적 시스템에만 남겨 나중에 살펴보는 사용 방식도 나온다. 추세를 보려는 비긴급 신호에 유용하다. 지금 고객 피해를 줄일 수 있는 긴급 알림이라면 누가 받는지 따로 확인해야 한다.</p></div></details>
-<h2 id="s8">9. 다시 월요일 회의로 돌아가자</h2>
+<h2 id="s8">9. 장애 보고에서 숫자를 정확하게 쓰기</h2>
 <p>이제 첫 보고를 고쳐 쓸 수 있다. “주문 경로 장애 한 건에서 세 팀이 긴급 통지 37건을 받았습니다. 고객 영향은 18분이었고 추가 대조에 22분이 들었습니다. 다음 훈련에서는 중복 통지를 줄인 뒤에도 각 팀에 필요한 첫 신호가 도착하는지 확인하겠습니다.”</p>
 <p>13장에서는 당장 피해를 줄였고, 14장에서는 여러 팀의 조치를 조율했다. 15장에서는 왜 일어났는지 복원했다. 16장에서 그 기록은 다음 주에 같은 문제가 다시 발생했는지 확인할 기준이 된다.</p>
 <details><summary>복습 · 통지가 하나도 없는 사건도 기록할 수 있을까?</summary><div class="answer"><p>고객센터 신고로만 발견한 장애도 사건 번호를 만든다. 연결된 통지는 0개로 남기고 발견 경로를 기록한다. 통지에서 시작한 사건만 세면 모니터링이 놓친 문제가 통계에서도 사라진다.</p></div></details>
-<details><summary>복습 · 개선 후 가장 먼저 다시 볼 숫자는?</summary><div class="answer"><p>중복 통지를 줄이는 작업이라면 사건당 통지 수와 최초 감지 시각, 담당자 확인 누락을 같이 본다. 라우팅 설정 검사를 개선했다면 잘못된 적용이 실제로 차단됐는지와 같은 원인의 고객 장애가 줄었는지를 확인한다.</p></div></details></article><footer>읽은 글 · Gabe Krabbe, <a href="https://sre.google/sre-book/tracking-outages/">Site Reliability Engineering, Chapter 16. Tracking Outages</a>. 구글 사례는 책에 소개된 당시를 기준으로 하며 주문 서비스 상황과 실습은 설명을 위해 구성했다.<p><a href="/posts/sre-study-15.html">← “다음부터 주의하겠습니다”로 끝나지 않는 장애 회고</a></p><p><a href="/posts/sre-study-17.html">테스트가 다 통과했는데 왜 주문이 두 번 들어갔을까? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<details><summary>복습 · 개선 후 가장 먼저 다시 볼 숫자는?</summary><div class="answer"><p>중복 통지를 줄이는 작업이라면 사건당 통지 수와 최초 감지 시각, 담당자 확인 누락을 같이 본다. 라우팅 설정 검사를 개선했다면 잘못된 적용이 실제로 차단됐는지와 같은 원인의 고객 장애가 줄었는지를 확인한다.</p></div></details></article><footer>읽은 글 · Gabe Krabbe, <a href="https://sre.google/sre-book/tracking-outages/">Site Reliability Engineering, Chapter 16. Tracking Outages</a>. 구글 사례는 책에 소개된 당시를 기준으로 하며 주문 서비스 상황과 실습은 설명을 위해 구성했다.<p><a href="/posts/sre-study-15.html">← 장애 회고: 사람을 탓하지 않고 재발을 막는 방법</a></p><p><a href="/posts/sre-study-17.html">신뢰성 테스트: 주문 재시도부터 카나리 배포까지 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

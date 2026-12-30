@@ -9,8 +9,8 @@ for(const width of [390,1440]){
  const cards=await p.locator('.post:visible').evaluateAll(xs=>xs.map(x=>x.getAttribute('href')));
  const expected=Array.from({length:26},(_,i)=>'posts/system-design-study-'+String(i).padStart(2,'0')+'.html');
  if(JSON.stringify(cards)!==JSON.stringify(expected))throw Error('system design archive order');
- await p.fill('#search','로드밸런서를 어디에');
- if(await p.locator('.post:visible').count()!==1)throw Error('system design search');
+ await p.fill('#search',(await p.locator('.post[href="posts/system-design-study-01.html"] h3').textContent()).trim());
+ if(await p.locator('.post:visible').count()!==1||await p.locator('.post:visible').first().getAttribute('href')!=='posts/system-design-study-01.html')throw Error('system design search');
  await p.goto('http://localhost:8123/posts/system-design-study-00.html');
  if(await p.locator('article ol li a').count()!==25)throw Error('system design map links');
  if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('system design map overflow '+width);
@@ -49,7 +49,7 @@ for(const width of [390,1440]){
  await p.click('#topics-back');await home('topic list button');
  await p.click('#show-all a');if(await visible()!==203)throw Error('show all');
  await p.goto('http://localhost:8123/?category=unknown');await home('unknown category');
- await p.fill('#search','로드밸런서를 어디에');if(await visible()!==1)throw Error('home search');
+ await p.fill('#search',(await p.locator('.post[href="posts/system-design-study-01.html"] h3').textContent()).trim());if(await visible()!==1||await p.locator('.post:visible').first().getAttribute('href')!=='posts/system-design-study-01.html')throw Error('home search');
  await p.fill('#search','');await home('search cleared');
 }
 console.log('PASS: home shows topic cards, and topics, show-all, search and back/forward open and close the list');
@@ -65,7 +65,7 @@ for(const width of [390,1440]){
  const expected=Array.from({length:size},(_,i)=>'posts/'+slug+'-'+String(i+1).padStart(2,'0')+'.html');
  const found=await p.locator('.post:visible').evaluateAll(xs=>xs.map(x=>x.getAttribute('href')));
  if(JSON.stringify(found)!==JSON.stringify(expected))throw Error(slug+' archive order');
- await p.fill('#search',word);
+ await p.fill('#search',(await p.locator('.post[href="'+expected[hit]+'"] h3').textContent()).trim());
  if(await p.locator('.post:visible').count()!==1||await p.locator('.post:visible').getAttribute('href')!==expected[hit])throw Error(slug+' search');
  await p.fill('#search','');
  await p.locator('.post:visible').first().click();
@@ -86,18 +86,18 @@ console.log('PASS: all dev-log archives, search, every lesson, previous/next and
 // Reproduce the reader's actual archive-card click, not only direct article URLs.
 for(const width of [1440,390]){
  await p.setViewportSize({width,height:960});
- for(const [category,n] of [['kafka','05'],['redis','22']]){
+ for(const [category,slug] of [['kafka','kafka-study-05'],['redis','redis-study-22'],['mysql','mysql-study-06'],['jvm','jvm-study-01'],['aws','aws-study-18'],['system-design','system-design-study-01'],['sre','sre-study-01'],['project','dougle-dev-01'],['douglas','douglas-dev-01'],['suite','suite-dev-01']]){
   await p.goto('http://localhost:8123/?category='+category+'#archive');
-  const card=p.locator('.post:visible[href="posts/'+category+'-study-'+n+'.html"]');
+  const card=p.locator('.post:visible[href="posts/'+slug+'.html"]');
   const title=(await card.locator('h3').textContent()).trim();
   const summary=(await card.locator('p').textContent()).trim();
   await card.click();
-  await p.waitForURL('**/posts/'+category+'-study-'+n+'.html');
-  if((await p.locator('h1').textContent()).trim()!==title)throw Error('archive clicked title mismatch: '+category+' '+n);
-  if(await p.locator('meta[name="description"]').getAttribute('content')!==summary)throw Error('archive clicked summary mismatch: '+category+' '+n);
-  if(!(await p.title()).includes(title))throw Error('archive clicked browser title mismatch: '+category+' '+n);
+  await p.waitForURL('**/posts/'+slug+'.html');
+  if((await p.locator('h1').textContent()).trim()!==title)throw Error('archive clicked title mismatch: '+category+' '+slug);
+  if(await p.locator('meta[name="description"]').getAttribute('content')!==summary)throw Error('archive clicked summary mismatch: '+category+' '+slug);
+  if(!(await p.title()).includes(title))throw Error('archive clicked browser title mismatch: '+category+' '+slug);
  }
 }
-console.log('PASS: Kafka/Redis archive card clicks agree with article title, browser title and summary on desktop and mobile');
+console.log('PASS: all ten categories archive card clicks agree with article title, browser title and summary on desktop and mobile');
 await require('./check_kafka_course.cjs').checkKafkaCourse(p,'http://localhost:8123',!root.endsWith('/_site'));
 if(errors.length)throw Error(errors.join('\n'));console.log('PASS: desktop/mobile category counts, numeric order, search, URL restore, no overflow, article return links, no JS errors');await b.close();server.close()})().catch(e=>{console.error(e);process.exit(1)});

@@ -1,34 +1,35 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="두 Redis 서버에서 GET을 시험했다. A는 초당 더 많은 명령을 처리했고, B는 느린 요청의 응답 시간이 짧았다."><title>Redis 23 · 초당 10만 건을 처리한 서버가 왜 더 느리게 느껴질까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-23.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 23 / 30 · 기초부터 읽기</p><h1>초당 10만 건을 처리한 서버가 왜 더 느리게 느껴질까?</h1><p class="lead">두 Redis 서버에서 GET을 시험했다. A는 초당 더 많은 명령을 처리했고, B는 느린 요청의 응답 시간이 짧았다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">쇼핑몰의 상품 재고 조회에 사용할 Redis 서버 두 대를 비교하고 있다. 서버 A는 초당 10만 건, B는 초당 8만 건을 처리했다고 가정해 보자. 같은 예산이라면 10만 건을 처리한 서버가 언제나 더 좋은 선택일까? 아직 실제 쇼핑몰에서 필요한 것은 무엇인지 정하지 않았다.</p>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">심화 자료</a></nav><h2 id="lesson-1">처리한 건수와 한 사람이 기다린 시간은 서로 다르다</h2>
-<p>Redis가 1초 동안 완료한 명령이 10만 개라면 처리량은 100,000 ops/s다. ops/s는 1초당 명령 수라는 뜻이다. 웹 API 한 건이 Redis 명령을 세 번 호출할 수도 있으므로 Redis의 ops/s가 그대로 사용자 요청 수를 뜻하는 것은 아니다.</p>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="ops/s와 p99, 파이프라인 크기, 부하 생성 방식의 차이를 알면 더 공정한 Redis 성능 시험을 설계할 수 있다."><title>Redis 23 · redis-benchmark 사용법: 처리량과 응답 시간 비교 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-23.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 23 / 30 · 기초부터 읽기</p><h1>redis-benchmark 사용법: 처리량과 응답 시간 비교</h1><p class="lead">ops/s와 p99, 파이프라인 크기, 부하 생성 방식의 차이를 알면 더 공정한 Redis 성능 시험을 설계할 수 있다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">서버 A의 처리량은 초당 10만 건, B는 8만 건이라고 가정하자. A의 p99가 40ms, B는 8ms라면 어느 쪽이 더 나을까? 실제 서비스에 필요한 처리량과 응답시간을 정한 뒤 같은 부하에서 측정해야 비교할 수 있다.</p>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">처리량과 p99 응답 시간</h2>
+<p>초당 10만 개 명령을 완료했다면 처리량은 100,000 ops/s다. 웹 API 하나에 Redis 명령이 세 번 들어갈 수도 있으므로 명령 처리량과 웹 API 처리량을 동일하게 보지 않는다.</p>
 <p>한 고객이 요청을 보내고 응답을 받을 때까지 기다린 시간은 응답 시간 또는 지연(latency)이다. 서버가 많은 고객의 요청을 동시에 받아서 처리하는 상황에서는 전체적으로 완료하는 건수가 많더라도 개별 고객은 순서를 기다려야 할 수 있다. 식당이 한 시간 동안 손님 100명의 식사를 만들 수 있다는 사실만으로 손님 한 명이 주문하고 몇 분 만에 식사를 받을지 알 수 없는 것과 같다.</p>
 <p>응답 시간을 짧은 순서대로 정렬해 약 99%가 완료된 지점의 값을 p99라고 부른다. 1,000건의 Redis 요청에서 순위 기준으로 990번째 값이 40ms였다면 p99를 40ms로 구할 수 있다. 가장 느린 나머지 요청은 이보다 더 오래 걸렸을 수도 있다.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">두 서버의 가상 벤치마크 결과</figcaption><ol class="redis-diagram-grid redis-compare"><li><span class="redis-diagram-label">서버 A</span><span class="redis-diagram-value">100,000 ops/s · p99 40ms</span></li><li><span class="redis-diagram-label">서버 B</span><span class="redis-diagram-value">80,000 ops/s · p99 8ms</span></li><li><span class="redis-diagram-label">실제 요구가 60,000 ops/s라면</span><span class="redis-diagram-value">동일 요청량에서 p99와 실패율을 다시 측정</span></li><li><span class="redis-diagram-label">결과 선택</span><span class="redis-diagram-value">최대 처리량·응답 시간·요구 조건을 함께 고려</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
 <p>위 표는 가상 측정 결과다. A는 처리량이 큰 대신 p99가 40ms고, B는 처리량이 조금 낮지만 p99가 8ms다. 우리 서비스에 Redis 연산이 초당 6만 건 필요하고 Redis 호출의 목표 p99가 10ms라면 둘 다 같은 초당 6만 건 부하에서 다시 측정해야 한다. 표의 값은 각각 다른 부하에서 관찰한 것이므로 6만 건일 때도 차이가 그대로라고 단정할 수 없다.</p>
-<h2 id="lesson-2">동시 접속을 늘리지 않고도 처리량 숫자가 커지는 이유</h2>
-<p>상품 재고 값을 한 건씩 가져오는 클라이언트를 떠올려 보자. GET 하나를 보내고 결과를 받은 뒤에 다음 GET을 보낸다. 새 명령을 보내기 전 응답을 기다리는 동안에는 해당 클라이언트가 그 연결에 다음 작업을 추가하지 않는다. 계산을 단순하게 해서 GET 한 건의 왕복이 1ms이고 한 연결이 순차적으로 하나씩만 호출한다면 1초에 약 1,000건을 끝낼 수 있다.</p>
-<p>한 번에 GET 10개를 먼저 보내고 결과 10개를 함께 받는 방식으로 바꾸면 네트워크 왕복 대기를 줄일 수 있다. 이런 사용 방식을 파이프라인이라고 한다. 모든 명령이 같은 순간에 실행되는 것은 아니고 Redis는 각각을 실행해 결과를 보내야 한다. 요청과 응답 바이트 수, 필요한 버퍼 메모리도 존재한다. 큰 배치를 보내면 한 덩어리의 처리나 응답을 기다리는 시간이 길어질 수 있다.</p>
+<h2 id="lesson-2">파이프라인이 줄이는 비용</h2>
+<p>연결 하나에서 GET을 보내고 응답을 받아야 다음 GET을 보내는 방식은 왕복 시간의 영향을 받는다. GET 한 건의 왕복이 정확히 1ms라면 단순 계산으로 초당 약 1,000회의 요청을 처리할 수 있다.</p>
+<p>한 번에 GET 10개를 먼저 보내고 결과 10개를 함께 받는 방식으로 바꾸면 네트워크 왕복 대기를 줄일 수 있다. 이런 사용 방식을 파이프라인이라고 한다. 모든 명령이 같은 순간에 실행되는 것은 아니고 Redis는 각각을 실행해 결과를 보내야 한다. 요청과 응답 바이트 수, 필요한 버퍼 메모리도 존재한다. 큰 배치를 보내면 한 번에 보낸 명령의 처리나 응답을 기다리는 시간이 길어질 수 있다.</p>
 <p>파이프라인 10으로 얻은 높은 처리량을 파이프라인 1의 결과와 무조건 비교해서 서버 자체가 10배 빨라졌다고 할 수 없는 이유다. 이 기능이 여러 명령의 원자성이나 실패 시 롤백을 제공하는 것도 아니다.</p>
-<h2 id="lesson-3">비교할 서버가 달라도 요청은 같아야 한다</h2>
-<p>Redis의 성능을 시험하는 기본 도구인 <code>redis-benchmark</code>는 실행할 총 요청 수, 동시에 사용할 연결 수, 파이프라인 크기 등을 정해서 명령을 반복해서 보내 준다. <code>-n 1000</code>이면 총 명령 1,000번을, <code>-c 1</code>이면 동시에 연결 한 개를 사용하고, <code>-P 10</code>이면 연결당 한 번에 명령 10개씩 보내는 방식이다.</p>
+<h2 id="lesson-3">redis-benchmark 옵션과 비교 조건</h2>
+<p><code>redis-benchmark</code>는 정해 둔 수의 Redis 명령을 반복 실행하는 도구다. <code>-n 1000</code>은 요청 1,000번, <code>-c 1</code>은 연결 하나, <code>-P 10</code>은 연결 하나에서 명령을 10개씩 먼저 보내는 설정이다.</p>
 <p>우리가 원하는 것은 실제 쇼핑몰의 재고 조회 성능이다. 따라서 데이터도 가능한 비슷하게 구성해야 한다. 문자열 값 16바이트를 가져오는 GET 한 종류만 시험했는데 운영에서는 상품 설명이 수 KiB이고 여러 필드를 가진 Hash를 사용하는 경우라면 서버 연산 패턴과 전송량이 다르다. 인기 상품의 일부 키에 요청이 집중되는 상황인지, 여러 키에 분산되는지도 맞춰야 한다.</p>
 <p>A는 AOF 기록(변경한 명령을 파일에 남기는 방식)을 켜 둔 상태이고 B는 끈 상태라면 공정한 쓰기 성능 비교가 아니다. 복제와 TLS 암호화, 서버와 클라이언트 사이의 거리, 연결 수 역시 결과에 영향을 준다. 또 클라이언트 쪽 CPU가 먼저 다 찬다면 서버가 감당할 수 있는 최대 용량에 아직 도달하지 않았을 수 있다.</p>
-<h2 id="lesson-4">시험 도구에 보내는 양을 어떻게 정했는지도 중요하다</h2>
-<p>예를 들어 테스트 클라이언트 20개가 각자 응답을 받아야 다음 요청을 보낸다고 하자. 서버가 느려지면 클라이언트의 다음 호출 시점도 늦어지므로 실제 초당 요청량이 자동으로 감소한다. 기다리는 클라이언트 수가 정해져 있다는 의미에서 이를 닫힌 부하 모델이라고 부른다.</p>
+<h2 id="lesson-4">닫힌 부하 모델과 열린 부하 모델</h2>
+<p>테스트 클라이언트 20개가 각각 응답을 받아야 다음 요청을 보내는 방식을 닫힌 부하 모델이라고 한다. 서버가 느려지면 다음 요청 시점도 밀려 들어오는 실제 요청량이 줄어들 수 있다.</p>
 <p>반면 초당 6만 건의 요청이 고객으로부터 들어오는 상황을 재현하려면 앞선 응답이 늦어진다고 새 요청의 예정 시각을 모두 늦추면 안 된다. 목표 도착 빈도에 맞추는 열린 부하 모델에서는 서버가 뒤처질수록 대기열이 길어질 수 있다. 이때 응답을 받지 못한 요청과 타임아웃을 빼고 완료된 응답의 p99만 보면 문제를 실제보다 작게 보고할 위험이 있다. 보낸 건수, 처리한 건수, 아직 기다리는 건수, 실패한 건수를 따로 기록해야 한다.</p>
-<h2 id="lesson-5">한 번에 명령을 몇 개 보낼지만 바꿔서 관찰해 보자</h2>
-<p>아래 실습은 서버를 고르는 대규모 성능 시험 대신, 요청 수와 연결 수를 그대로 두고 파이프라인 크기만 변경하는 작은 비교다. 직접 만든 별도의 로컬 Redis에서 실행한다. 이 작은 샘플로 운영 서버의 처리량이나 응답 시간 목표를 보장할 수는 없다.</p>
+<h2 id="lesson-5">로컬에서 파이프라인 비교</h2>
+<p>아래에서는 별도로 준비한 로컬 Redis에 연결 수와 요청 수를 고정한 상태로 파이프라인 크기만 바꿔 실행한다. 작은 테스트 결과를 운영 서버의 성능 수치로 일반화하지 않는다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">같은 GET을 한 번에 보내는 수만 바꿔 보기</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편에서 직접 만든 별도 Redis 컨테이너 바깥의 호스트 터미널에서 아래 Docker 명령을 실행한다. 운영 서버에 벤치마크를 연결하지 않는다. 수치는 실행 환경마다 다르며 여기서는 1000 요청의 아주 작은 예제다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>docker exec redis-reading-lab redis-cli SET study:bench value</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>대상 값을 만든다.</p></li><li><div class="redis-lab-command"><code>docker exec redis-reading-lab redis-benchmark -n 1000 -c 1 -P 1 GET study:bench</code></div><p class="redis-lab-expected"><strong>예상: </strong>요청 수, 처리량, 지연 분포</p><p>연결 한 개, 한 번에 명령 한 개를 전송한다.</p></li><li><div class="redis-lab-command"><code>docker exec redis-reading-lab redis-benchmark -n 1000 -c 1 -P 10 GET study:bench</code></div><p class="redis-lab-expected"><strong>예상: </strong>같은 지표</p><p>파이프라인 10개를 묶어서 전송한다. 명령 수와 연결 수는 유지한다.</p></li><li><div class="redis-lab-command"><code>비교: throughput과 latency</code></div><p class="redis-lab-expected"><strong>예상: </strong>정확한 숫자는 실행 결과</p><p>한 번에 보내는 수가 바뀌었을 때 처리량, 개별 지연, 부하 생성기 병목이 어떻게 달라졌는지 확인한다.</p></li></ol><div class="redis-lab-conclusion"><p>두 번의 측정값만으로 일반적인 성능 우열을 확정하지 않는다. 워밍업과 반복, 실행 순서, 요청 패턴을 맞추어 비교한다. 파이프라인은 왕복을 줄이는 기술이지 트랜잭션 또는 원자성 기능이 아니다.</p></div><p class="redis-lab-proof"><strong>실제 확인: 로컬 Redis에 1,000번의 GET으로 파이프라인 1과 10을 각각 실행해 결과를 모았다. 한 번씩 실행한 관측값이므로 일반화 가능한 성능 비교가 아니다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
-<p>이제 서버 A와 B에 같은 데이터를 담고 같은 명령 조합을 보낸다. 애플리케이션의 예상 도착량에서 처리 완료량과 실패율, p99를 함께 측정한다. 실행을 여러 번 반복하고 처음 시작했을 때와 충분히 예열된 뒤의 결과를 구별한다. 어떤 서버를 선택할지는 초당 가장 많이 처리한 숫자가 아니라 우리가 요구하는 부하에서도 고객의 대기 시간과 실패율이 허용 범위에 드는지를 기준으로 판단한다. 응답 시간이 중요하지 않은 야간 배치라면 같은 결과라도 선택이 달라질 수 있다.</p><h2 class="lesson-check-heading">읽은 내용 확인하기</h2><pre><code>A  초당 100,000건  p99 40ms
-B  초당  80,000건  p99  8ms</code></pre><section class="try-it" id="lesson-check"><h3>p99가 8ms이면 가장 느린 요청도 8ms 이내일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>더 느린 요청이 있을 수 있다</summary><p><strong>맞습니다.</strong> p99보다 뒤에 남은 관측값은 더 클 수 있습니다. 최대 시간은 따로 봅니다.</p></details><details name="choice" class="choice"><summary>모든 요청이 8ms 이내다</summary><p><strong>다시 생각해 보세요.</strong> 99번째 부근의 값은 가장 마지막 값과 같다는 보장이 없습니다.</p></details></section><a class="continue" href="/posts/redis-study-24.html">다음 글 · Redis에 비밀번호를 걸었는데 왜 앱에서도 권한을 검사할까? →</a></section><details class="extension" id="lesson-reference"><summary>심화 자료와 면접 문답</summary><p>필요한 주제를 펼치면 세부 동작과 설정, 소스 코드, 면접 문답을 볼 수 있다.</p><p class="subtitle"><strong>초당 10만 건을 처리한 서버가 7만 건짜리보다 느릴 수 있을까?</strong></p>
+<p>이제 서버 A와 B에 같은 데이터를 담고 같은 명령 조합을 보낸다. 애플리케이션의 예상 도착량에서 처리 완료량과 실패율, p99를 함께 측정한다. 실행을 여러 번 반복하고 처음 시작했을 때와 충분히 예열된 뒤의 결과를 구별한다. 어떤 서버를 선택할지는 초당 가장 많이 처리한 숫자가 아니라 우리가 요구하는 부하에서도 고객의 대기 시간과 실패율이 허용 범위에 드는지를 기준으로 판단한다. 응답 시간이 중요하지 않은 야간 배치라면 같은 결과라도 선택이 달라질 수 있다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>A  초당 100,000건  p99 40ms
+B  초당  80,000건  p99  8ms</code></pre><section class="try-it" id="lesson-check"><h3>p99가 8ms이면 가장 느린 요청도 8ms 이내일까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>더 느린 요청이 있을 수 있다</summary><p><strong>맞습니다.</strong> p99보다 뒤에 남은 관측값은 더 클 수 있습니다. 최대 시간은 따로 봅니다.</p></details><details name="choice" class="choice"><summary>모든 요청이 8ms 이내다</summary><p><strong>다시 생각해 보세요.</strong> 99번째 부근의 값은 가장 마지막 값과 같다는 보장이 없습니다.</p></details></section><a class="continue" href="/posts/redis-study-24.html">다음 글 · Redis 보안: 네트워크, 인증, ACL과 앱 권한 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>초당 10만 건을 처리한 서버가 7만 건짜리보다 느릴 수 있을까?</strong></p>
 <p>처리량은 일정 시간에 끝낸 작업 수다. 사용자가 한 건을 얼마나 기다렸는지는 지연 분포로 따로 확인한다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-14">실습</a> · <a href="#worked-example">야간 배치라면 어느 쪽이 유리할까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">파이프라인 깊이만 바꾼 두 결과</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-14">안전한 소규모 실습 계획</a> · <a href="#worked-example">야간 배치라면 어느 쪽이 유리할까?</a> · <a href="#section-19">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">파이프라인 깊이만 바꾼 두 결과</a></li>
 <li><a href="#section-2">클라이언트를 늘리면 어디서부터 대기가 생길까?</a></li>
 <li><a href="#section-3">가장 먼저 단위를 정의한다</a></li>
-<li><a href="#section-4">실험 질문이 먼저이고 도구는 나중이다</a></li>
+<li><a href="#section-4">성능 실험의 비교 조건</a></li>
 <li><a href="#section-5">redis-benchmark를 어떻게 읽을까</a></li>
 <li><a href="#section-6">동기 요청 하나가 낮은 처리량을 보이는 이유</a></li>
-<li><a href="#section-7">Pipeline은 묶음 배송이지 트랜잭션이 아니다</a></li>
+<li><a href="#section-7">파이프라인과 트랜잭션의 차이</a></li>
 <li><a href="#section-8">데이터 크기와 키 분포가 바뀌면 실험도 바뀐다</a></li>
 <li><a href="#section-9">내구성 조건을 같게 맞추지 않으면 공정한 비교가 아니다</a></li>
 <li><a href="#section-10">부하 생성기 자신도 병목이 된다</a></li>
@@ -38,7 +39,7 @@ B  초당  80,000건  p99  8ms</code></pre><section class="try-it" id="lesson-ch
 <li><a href="#section-14">안전한 소규모 실습 계획</a></li>
 <li><a href="#section-15">Java로 측정할 때의 흔한 함정</a></li>
 <li><a href="#section-16">워밍업과 반복 실행을 왜 구분할까</a></li>
-<li><a href="#section-17">평균보다 꼬리를 보되 최대값만 숭배하지 않는다</a></li>
+<li><a href="#section-17">평균과 백분위수, 최대값 비교</a></li>
 <li><a href="#section-18">잘못된 보고서를 고쳐 쓰기</a></li>
 <li><a href="#worked-example">야간 배치라면 어느 쪽이 유리할까?</a></li>
 <li><a href="#section-19">면접과 복습: 조건을 붙여 답하기</a></li>
@@ -60,8 +61,8 @@ B  초당  80,000건  p99  8ms</code></pre><section class="try-it" id="lesson-ch
 <p>가상의 예를 들자. 정상 주문 한 건에 평균 4개 Redis 명령을 보낸다고 해도 명령 처리량을 단순히 4로 나눈 수치는 매우 거친 산술 상한일 뿐이다. 모든 명령 비용이 같지 않고, DB와 외부 결제 API가 함께 작동하며, 실제 요청은 균등하게 도착하지 않기 때문이다.</p>
 <p>재시도가 늘면 성공 주문 한 건당 명령 수가 더 많아진다. 성능 계획에서는 정상 경로와 실패·재시도 경로를 나누어야 한다.</p>
 <p>latency 역시 정의가 필요하다. 명령을 보내기 전부터 응답을 받을 때까지인지, 큐에서 기다린 시간까지인지, pipeline 전체 완료 시간인지, 개별 응답 시간인지 구분한다.</p>
-<p>여러 명령을 한 번에 보낸 경우 하나의 묶음 완료 시간을 각 명령의 지연처럼 해석하지 않는다. 도구의 출력 항목과 버전별 측정 방식을 확인한 뒤 보고서에 측정 경계를 적는다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-4">실험 질문이 먼저이고 도구는 나중이다</h2>
+<p>파이프라인에서 명령 묶음 전체 완료 시간과 각 명령의 응답 시간은 서로 다르다. 사용하는 벤치마크 도구의 버전과 출력 정의를 확인해 실제로 측정한 값을 기록한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-4">성능 실험의 비교 조건</h2>
 </summary><div class="redis-topic-body"><p>좋은 벤치마크는 “얼마나 빠른가?” 대신 좁은 질문으로 시작한다. 예를 들어 “동일한 상품 조회에서 연결 수 8과 32를 비교하면 p99와 처리량이 어떻게 달라지는가?”, “평균 1KiB 값이 8KiB로 커질 때 네트워크가 먼저 한계에 도달하는가?”, “우리 업무에서 실제로 묶을 수 있는 8개 요청에 pipeline을 적용하면 종단 간 지연이 줄어드는가?”가 좋은 질문이다.</p>
 <p>질문이 정해지면 독립 변수와 고정 조건을 나눈다. 연결 수의 효과를 시험한다면 다른 조건은 가능한 한 같게 유지한다. Redis 버전과 서버 설정, 데이터 크기와 요청 수를 고정한다.</p>
 <p>클라이언트 배치와 pipeline 길이도 맞춘다. 동시에 서버 버전도 올리고 pipeline도 늘리면 결과가 좋아져도 어느 변경이 원인인지 알기 어렵다. 여러 변수를 탐색해야 할 때도 각 실행의 조합을 표로 남겨 해석 가능성을 유지한다.</p>
@@ -79,8 +80,8 @@ B  초당  80,000건  p99  8ms</code></pre><section class="try-it" id="lesson-ch
 <p>단순한 사고 실험에서 한 연결이 매 요청마다 1ms를 기다리고 다른 비용이 없다고 가정하면 초당 약 1,000번의 왕복만 가능하다. 이는 실제 Redis 측정치가 아니라 시간의 역수로 계산한 교육용 예다.</p>
 <p>실제로는 인코딩, OS 스케줄링, 서버 처리, 응답 크기, 클라이언트 구현이 더해진다. 따라서 이 산술은 병목을 이해하는 힌트이지 용량 산정 공식이 아니다.</p>
 <p>여러 연결을 쓰면 한 연결이 응답을 기다리는 동안 다른 연결이 일을 제공할 수 있다. pipeline은 한 연결에서 여러 요청을 응답 대기 없이 연속으로 보내 왕복 대기의 영향을 줄인다.</p>
-<p>두 방법은 모두 동시 진행량을 늘리지만 동일한 기법은 아니다. 연결 수는 소켓과 연결 관리 자원을 늘리고, pipeline은 한 연결의 미완료 요청과 응답 버퍼를 늘린다. 목표는 무조건 크게 만드는 것이 아니라 업무 특성에 맞는 수준을 찾는 것이다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-7">Pipeline은 묶음 배송이지 트랜잭션이 아니다</h2>
+<p>연결 수를 늘리면 소켓과 연결 관리 비용이 늘고, 파이프라인 크기를 늘리면 한 연결의 미완료 요청과 응답 버퍼가 커진다. 어느 쪽이 적합한지는 실제 명령 조합과 값의 크기, 응답 시간 조건을 맞춰 시험한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-7">파이프라인과 트랜잭션의 차이</h2>
 </summary><div class="redis-topic-body"><p>우체국에 편지를 한 통씩 보내고 도착 확인을 기다리는 대신 여러 통을 한 번에 맡기면 왕복 횟수가 줄어든다. 이것이 pipeline의 직관이다. 하지만 편지들을 한 번에 맡겼다고 모두 하나의 원자적 업무가 되는 것은 아니다.</p>
 <p>Redis pipeline도 전송 방식의 최적화이며 MULTI/EXEC이나 Lua의 실행 의미와 구분해야 한다. 성능이 좋아졌다는 이유로 원자성이 추가되었다고 설명하면 정확성 사고로 이어진다.</p>
 <p>pipeline 길이를 늘리면 서버와 클라이언트가 버퍼링해야 하는 데이터가 커질 수 있다. 큰 응답을 많이 묶으면 네트워크와 메모리 압력이 올라간다. 앞선 응답을 기다리는 구조에서는 묶음 안의 느린 작업이 뒤의 완료 관찰을 지연시킬 수도 있다.</p>
@@ -259,7 +260,7 @@ public final class SmallMeasurement {
 <p>왜 달랐는지 원본 메트릭을 확인하고 분석에서 제외했다면 근거를 남긴다. 좋은 결과만 골라 보고하면 가장 필요한 운영 변동성을 감춘다.</p>
 <p>실험 순서도 영향을 줄 수 있다. A를 항상 먼저, B를 항상 나중에 실행하면 데이터 준비나 호스트 상태 변화가 B에 유리하거나 불리할 수 있다. 반복 순서를 바꾸거나 동일한 초기 상태를 다시 준비하여 편향을 줄인다.</p>
 <p>그렇다고 모든 실험에서 운영체제 캐시를 강제로 지우거나 시스템 전역 설정을 바꾸는 것은 아니다. 그런 조치는 영향 범위와 목적이 명확할 때만 별도로 승인받는다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-17">평균보다 꼬리를 보되 최대값만 숭배하지 않는다</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-17">평균과 백분위수, 최대값 비교</h2>
 </summary><div class="redis-topic-body"><p>평균은 전체 비용의 요약으로 유용하지만 일부 느린 요청을 가릴 수 있다. p95와 p99는 꼬리 부분을 보는 데 도움이 되며, timeout과 실패율을 함께 봐야 한다.</p>
 <p>최대값은 가장 느린 관측 하나를 알려 주지만 표본 수와 실행 길이에 민감하다. 10초 실험의 최대값과 10시간 실험의 최대값을 같은 조건의 숫자처럼 비교하면 안 된다.</p>
 <p>여러 인스턴스의 p99를 단순 평균하여 전체 p99라고 부르는 것도 피한다. 각 인스턴스의 요청 수와 분포가 다를 수 있기 때문이다. 가능한 경우 같은 정의의 히스토그램을 집계하고 전체 분포에서 분위수를 계산한다.</p>
@@ -267,7 +268,7 @@ public final class SmallMeasurement {
 <p>지연 개선의 성공 조건은 업무로 돌아가야 한다. 사용자가 기다릴 수 있는 시간, 실패 허용 수준, 비용 제약, 장애 시 여유를 반영하여 운영 지점을 정한다.</p>
 <p>실험에서 최대 처리량을 찾았더라도 그 값 그대로 평상시 목표 부하로 삼지 않는다. 장애 시 트래픽 이동, 백그라운드 작업, 재시도 급증 같은 상황을 위한 여유는 별도 검증 대상으로 둔다. 특정 비율 하나를 모든 시스템에 적용하는 만능 공식은 없다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-18">잘못된 보고서를 고쳐 쓰기</h2>
-</summary><div class="redis-topic-body"><p>나쁜 문장은 “Redis는 초당 30만 건을 처리하므로 주문 30만 TPS가 가능하다”다. 명령과 업무 단위를 혼동했고 조건이 빠졌다. 더 나은 문장은 “전용 환경에서 작은 값의 GET을 지정 연결 수와 pipeline 조건으로 실행했을 때 완료 명령 처리량을 관측했다.</p>
+</summary><div class="redis-topic-body"><p>작은 값의 GET 처리량 30만 ops/s를 측정했다고 주문 30만 TPS가 가능하다고 말할 수는 없다. 비교할 때는 명령 종류, 값 크기, 연결 수, 파이프라인 크기와 함께 완료한 명령 수를 기록한다.</p>
 <p>주문 경로, 영속성 조건, 네트워크 배치가 달라 운영 주문 용량으로 직접 환산할 수 없다”다. 숫자보다 제한을 길게 쓰는 것이 답답해 보여도 의사결정에는 더 정직하다.</p>
 <p>또 다른 나쁜 문장은 “pipeline 적용 후 열 배 빨라졌다”다. 처리량인지 지연인지부터 불명확하다. 더 나은 문장은 “독립 요청을 묶을 수 있는 구간에서 pipeline 길이를 변경한 실험의 완료 명령/s가 증가했으며, p99와 메모리 사용도 함께 변했다.</p>
 <p>의존적인 명령 구간에는 같은 개선을 적용할 수 없다”다. 무엇이 좋아지고 무엇이 바뀌었는지 각각 쓴다.</p>
@@ -286,21 +287,21 @@ public final class SmallMeasurement {
 <details class="question">
 <summary>단일 동기 연결에서 처리량이 낮으면 서버가 느린 것인가요?</summary><div class="answer">
 
-<p>그렇게 단정할 수 없습니다. 응답을 기다린 뒤 다음 명령을 보내는 구조에서는 네트워크 왕복과 클라이언트 대기가 처리량을 제한할 수 있습니다. 서버가 명령을 처리한 뒤 유휴 상태일 수도 있습니다.</p>
+<p>그렇게 단정할 수 없다. 응답을 기다린 뒤 다음 명령을 보내는 구조에서는 네트워크 왕복과 클라이언트 대기가 처리량을 제한할 수 있다. 서버가 명령을 처리한 뒤 유휴 상태일 수도 있습니다.</p>
 <p>연결 수나 pipeline을 통제하여 변화시키고 서버와 클라이언트 자원 사용을 함께 관찰해야 합니다. 단일 연결 실험은 그 애플리케이션 호출 구조의 성능으로는 의미가 있지만 서버 최대치와는 다릅니다.</p>
 </div></details>
 
 <details class="question">
 <summary>Pipeline 길이를 크게 할수록 항상 좋은가요?</summary><div class="answer">
 
-<p>아닙니다. 왕복 비용을 줄일 수 있지만 미완료 요청과 응답 버퍼가 커지고, 큰 응답에서는 메모리와 네트워크 압력이 늘 수 있습니다. 업무 명령 사이에 의존성이 있으면 임의로 묶을 수도 없습니다.</p>
+<p>아닙니다. 왕복 비용을 줄일 수 있지만 미완료 요청과 응답 버퍼가 커지고, 큰 응답에서는 메모리와 네트워크 압력이 늘 수 있다. 업무 명령 사이에 의존성이 있으면 임의로 묶을 수도 없습니다.</p>
 <p>실제로 가능한 묶음 크기를 기준으로 처리량뿐 아니라 꼬리 지연과 자원 사용을 비교합니다. pipeline은 원자성을 제공하는 기능이 아니라 전송 방식의 최적화라는 점도 분리해서 설명합니다.</p>
 </div></details>
 
 <details class="question">
 <summary>GET 테스트 전에 왜 데이터를 확인하나요?</summary><div class="answer">
 
-<p>없는 키를 조회하면 실제 값이 있는 조회와 응답 크기가 다릅니다. 준비한 키 공간과 조회 범위가 어긋나면 의도치 않게 miss 성능을 측정할 수 있습니다. 랜덤 SET 횟수와 실제 고유 키 수가 같다고 보장할 수도 없습니다.</p>
+<p>없는 키를 조회하면 실제 값이 있는 조회와 응답 크기가 다릅니다. 준비한 키 공간과 조회 범위가 어긋나면 의도치 않게 miss 성능을 측정할 수 있다. 랜덤 SET 횟수와 실제 고유 키 수가 같다고 보장할 수도 없습니다.</p>
 <p>대표 표본과 적중률을 검증하고 보고서에 hit와 miss의 구성 비율을 명시해야 합니다.</p>
 </div></details>
 
@@ -321,28 +322,28 @@ public final class SmallMeasurement {
 <details class="question">
 <summary>평균 지연과 최대 TPS만 있으면 충분한가요?</summary><div class="answer">
 
-<p>평균은 일부 느린 요청을 가릴 수 있고 최대 TPS는 지연과 오류율이 나쁜 포화 지점에서 나온 값일 수 있습니다. p95·p99·timeout·성공률과 자원 사용을 함께 봐야 합니다.</p>
+<p>평균은 일부 느린 요청을 가릴 수 있고 최대 TPS는 지연과 오류율이 나쁜 포화 지점에서 나온 값일 수 있다. p95·p99·timeout·성공률과 자원 사용을 함께 봐야 합니다.</p>
 <p>어떤 요청이 지연 계산에 포함되는지도 중요합니다. 실패한 요청을 제외하여 성공 지연만 좋아 보이는 결과를 사용자 경험 개선으로 해석하지 않습니다.</p>
 </div></details>
 
 <details class="question">
 <summary>왜 같은 실험을 반복하고 원본 로그를 보존하나요?</summary><div class="answer">
 
-<p>호스트 경쟁, 워밍업, 백그라운드 작업, 데이터 상태가 결과를 흔들 수 있기 때문입니다. 반복 실행의 변동 폭은 운영 안정성을 판단하는 자료가 됩니다. 원본 로그와 설정을 보존하면 이상 결과의 원인을 조사하고 다른 사람이 같은 조건을 재현할 수 있습니다.</p>
+<p>호스트 경쟁, 워밍업, 백그라운드 작업, 데이터 상태가 결과를 흔들 수 있기 때문입니다. 반복 실행의 변동 폭은 운영 안정성을 판단하는 자료가 됩니다. 원본 로그와 설정을 보존하면 이상 결과의 원인을 조사하고 다른 사람이 같은 조건을 재현할 수 있다.</p>
 <p>좋은 숫자만 골라 남기거나 불리한 실행을 이유 없이 제거하면 실험의 신뢰성이 사라집니다.</p>
 </div></details>
 
 <details class="question">
 <summary>Java Future를 반환하는 메서드 주변에 타이머를 두면 Redis 지연인가요?</summary><div class="answer">
 
-<p>대개는 Future를 생성하고 반환하기까지의 시간일 뿐 실제 Redis 작업 완료 시간을 포함하지 않을 수 있습니다. 원하는 측정 경계가 종단 간 완료라면 completion 시점까지 측정해야 합니다.</p>
+<p>대개는 Future를 생성하고 반환하기까지의 시간일 뿐 실제 Redis 작업 완료 시간을 포함하지 않을 수 있다. 원하는 측정 경계가 종단 간 완료라면 completion 시점까지 측정해야 합니다.</p>
 <p>callback executor 대기나 역직렬화가 포함되는지도 확인합니다. 동기·비동기라는 API 모양만으로 단위를 정하지 말고 실제 시작과 끝 사건을 정의해야 합니다.</p>
 </div></details>
 
 <details class="question">
 <summary>실습용 DB 번호만 바꾸면 운영 서버에서 benchmark를 해도 안전한가요?</summary><div class="answer">
 
-<p>아닙니다. 논리 DB 번호는 CPU, 메모리, 네트워크, 영속성 작업을 물리적으로 분리하지 않습니다. 별도 DB의 부하도 같은 서버의 다른 요청에 영향을 줄 수 있습니다.</p>
+<p>아닙니다. 논리 DB 번호는 CPU, 메모리, 네트워크, 영속성 작업을 물리적으로 분리하지 않습니다. 별도 DB의 부하도 같은 서버의 다른 요청에 영향을 줄 수 있다.</p>
 <p>전용 폐기 인스턴스를 사용하고 호스트 자원 공유까지 검토해야 합니다. 쓰기 테스트의 대상과 종료 조건을 확인하지 않은 채 기존 서버에 실행하는 것은 안전한 학습 방법이 아닙니다.</p>
 </div></details>
 
@@ -354,4 +355,4 @@ public final class SmallMeasurement {
 </div></details><details class="redis-topic"><summary><h2 id="section-21">공식 출처와 검증 범위</h2>
 </summary><div class="redis-topic-body"><p>주요 원문은 제공된 23장과 <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/benchmarks/">Redis benchmark 공식 문서</a>이며 2026-10-21에 공식 페이지 접근을 확인했다. pipeline 의미는 <a href="https://redis.io/docs/latest/develop/using-commands/pipelining/">Redis pipelining</a>, 서버 관찰 항목은 <a href="https://redis.io/docs/latest/commands/info/">INFO</a>를 참고한다. 문서 속 과거 장비의 수치를 현재 버전의 성능 보장으로 재사용하지 않는다.</p>
 <p>저장소에서 실제로 실행한 실습은 Redis 7.2.5와 Java 21.0.12.1에서 기본 명령, pipeline 응답 순서, MULTI/Lua의 오류 의미를 확인한 것이다. <code>learning/redis/lab-checks.json</code>에는 성능과 부하가 미검증 범위로 표시되어 있다. 본 장의 Java 계측 뼈대, benchmark 명령, 가상 처리량 표는 설계·해석 교육을 위한 자료이며 실측 결과가 아니다. 다음 장의 보안 설정 역시 성능과 분리된 기능이 아니라 실제 운영 조건의 일부라는 점을 연결해서 생각하자.</p>
-</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-22.html">← 22 · LATENCY LATEST에 적힌 120은 언제 생긴 지연일까?</a><a href="/posts/redis-study-24.html">24 · Redis에 비밀번호를 걸었는데 왜 앱에서도 권한을 검사할까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-22.html">← 22 · Redis LATENCY 모니터: 기록 시각과 지연 값</a><a href="/posts/redis-study-24.html">24 · Redis 보안: 네트워크, 인증, ACL과 앱 권한 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

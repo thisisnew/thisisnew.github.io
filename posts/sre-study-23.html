@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>서로 자기가 리더라는 서버가 둘이면 누굴 믿을까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="네트워크 분할의 문제를 과반수 정족수, Paxos 제안·수락 기록, 복제 상태 머신과 펜싱으로 설명한다."><title>분산 합의: 과반수와 Paxos로 결정 일관성 유지하기 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,22 +11,22 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 23장</p><h1>서로 자기가 리더라는 서버가 둘이면 누굴 믿을까?</h1></header><article><aside class="callout">과반수, Paxos, 임대와 오래된 리더의 쓰기</aside><nav class="toc"><a href="#s0">1. 침묵으로 알 수 없는 것</a><a href="#s1">2. 세 번째 복제본이 바꾸는 것</a><a href="#s2">3. Paxos에서 새 제안자가 먼저 하는 질문</a><a href="#s3">4. 결정 한 칸이 어떻게 서비스가 될까</a><a href="#s4">5. 다섯 대가 어디에 있는가</a></nav><p>두 서버가 쿠폰 마지막 한 장을 관리한다. A가 리더이고 B는 대기 중이다. B에게서 A가 5초째 보이지 않는다. B가 발급을 시작해도 될까?</p>
-<h2 id="s0">1. 침묵으로 알 수 없는 것</h2>
-<p>A의 전원이 꺼진 경우와 두 서버 사이의 선만 끊어진 경우에 B가 보는 화면은 같다. 두 번째 경우 A는 여전히 고객을 받고 있다. B도 발급하면 각자 남은 한 장을 내준다.</p>
-<p>네트워크가 갈라져 서로 소식을 주고받을 수 없는 상황을 분할이라고 한다. 이때 어느 쪽에 요청해도 정상 처리를 보장하면서 동시에 하나의 최신 순서까지 지키기는 어렵다. CAP에서 말하는 선택이 구체적으로 드러나는 순간이다.</p>
-<h2 id="s1">2. 세 번째 복제본이 바꾸는 것</h2>
-<p>A, B, C 중 둘의 동의가 필요하다고 정하자. A와 B가 결정에 참여했다. 나중에 B와 C가 모여도 B가 겹친다. 세 명 중 두 명을 두 번 고르면 한 명 이상 겹친다. 결정에 필요한 이런 집합을 정족수라고 한다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 23장</p><h1>분산 합의: 과반수와 Paxos로 결정 일관성 유지하기</h1></header><article><aside class="callout">여러 복제본이 서로 다른 결정을 하지 않도록 합의하는 방법이다. 단순히 리더를 선출하는 것만으로는 충분하지 않다.</aside><nav class="toc"><a href="#s0">1. 네트워크 분할과 중복 리더</a><a href="#s1">2. 정족수와 장애 허용 범위</a><a href="#s2">3. Paxos의 준비·수락 단계</a><a href="#s3">4. 복제 상태 머신과 리더 펜싱</a><a href="#s4">5. 복제본의 배치와 성능</a></nav><p>두 서버가 마지막 쿠폰 한 장을 관리한다고 하자. A가 현재 리더이고 B는 대기 중이다. B는 5초째 A와 통신할 수 없다. B에게는 A가 죽었는지, 서버 간 네트워크만 끊어졌는지 확인할 정보가 부족하다.</p>
+<h2 id="s0">1. 네트워크 분할과 중복 리더</h2>
+<p>네트워크만 끊어진 경우 A는 여전히 고객에게 쿠폰을 발급하고 있을 수 있다. B도 새 리더라고 생각해서 쿠폰을 발급한다면 두 고객에게 마지막 쿠폰을 하나씩 발급하게 된다.</p>
+<p>노드들이 서로 통신하지 못하는 경우를 네트워크 분할이라고 한다. 이런 경우에도 분할된 모든 쪽의 요청에 응답해야 하는지, 하나의 일관된 결정만 보장할 것인지 선택해야 한다. 이것이 CAP에서 설명하는 일관성과 가용성의 충돌이다.</p>
+<h2 id="s1">2. 정족수와 장애 허용 범위</h2>
+<p>A, B, C 중 두 복제본의 동의가 필요하다고 하자. A와 B가 결정에 참여했다면 다음에 B와 C가 모였을 때 이전 정보를 전달할 수 있는 B가 겹친다. 정족수(quorum)는 결정에 필요한 최소한의 참여 집합이다.</p>
 <aside class="callout"><strong>숫자를 바꿔 보자</strong><label>복제본 수 <input type="number" min="1" value="5"></label><label>접근할 수 없는 수 <input type="number" min="0" value="2"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>b>a?'복제본 수를 확인하자':'과반 '+(Math.floor(a/2)+1)+'대 · 남은 '+(a-b)+'대 · '+(a-b>Math.floor(a/2)?'수적으로 결정 가능':'새 결정 중단'))(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
 <p>세 대와 네 대는 모두 한 대의 장애까지 버틴다. 네 대 중 두 대는 절반이다. 다섯 대로 가면 두 대를 잃어도 세 대가 남는다. 이 계산은 고정된 구성의 과반수 방식이며 남은 노드끼리 통신해야 한다.</p>
-<details><summary>그냥 다수결로 매번 다시 뽑으면 될까?</summary><div class="answer"><p>겹친 B가 지난 결정을 잊거나 마음대로 뒤집으면 소용없다. 정족수의 겹침은 정보를 전달할 통로다. 무엇을 기록하고 다음 제안자가 어떤 값을 따라야 하는지가 합의 규약의 핵심이다.</p></div></details>
-<h2 id="s2">3. Paxos에서 새 제안자가 먼저 하는 질문</h2>
-<p>기록의 한 칸만 보자. 제안자는 더 높은 번호로 과반에게 준비를 요청한다. 응답자는 더 낮은 번호의 제안을 받지 않겠다고 약속하고 이전에 수락한 번호와 값이 있다면 알려 준다.</p>
-<p>응답 중 수락 기록이 있으면 제안자는 그중 번호가 가장 높은 값을 이어받는다. 없다면 새 값을 제안할 수 있다. 그 번호와 값을 과반이 수락하면 그 칸의 값이 정해진다. 약속과 수락 기록은 재시작해도 남아야 한다.</p>
+<details><summary>그냥 다수결로 매번 다시 뽑으면 될까?</summary><div class="answer"><p>겹친 노드가 이전에 수락한 값을 기억하고 새 제안자에게 알려 줘야 한다. 참여자가 겹친다는 수학적 성질만으로 합의가 자동으로 보장되지는 않는다. 무엇을 저장하고 어떤 조건에서 새 값을 수락할 수 있는지 정한 규약이 필요하다.</p></div></details>
+<h2 id="s2">3. Paxos의 준비·수락 단계</h2>
+<p>Paxos가 한 값을 결정하는 경우를 생각해 보자. 새 제안자는 이전보다 높은 제안 번호로 과반에 준비(prepare)를 요청한다. 응답자는 더 낮은 번호의 제안을 수락하지 않겠다고 약속하면서 이전에 수락한 제안 번호와 값이 있다면 함께 반환한다.</p>
+<p>제안자는 과반의 응답에서 가장 높은 번호로 수락된 값을 찾아 그 값을 제안한다. 수락 기록이 없다면 새 값을 제안할 수 있다. 두 번째 수락(accept) 단계에서 과반이 그 번호와 값을 수락하면 값이 결정된다. 약속과 수락 기록은 재시작해도 남아 있어야 한다.</p>
 <p>A와 B가 ‘주문 7에 발급’을 수락한 직후 답장이 사라졌다고 하자. 새 제안자가 B와 C에 묻는다. B가 그 값을 알려 주고 다른 수락 기록이 없다면 새 제안자도 주문 7을 이어 간다. 고객이 답을 못 받은 것과 값이 정해지지 않은 것은 다르다.</p>
-<h2 id="s3">4. 결정 한 칸이 어떻게 서비스가 될까</h2>
-<p>여러 칸에 명령을 순서대로 기록하고 각 복제본이 같은 초기 상태에서 같은 규칙으로 적용한다. 첫 명령으로 수량이 0이 되면 다음 발급은 거절된다. 이것이 복제 상태 머신이다. 각 서버가 제멋대로 현재 시각을 보고 결과를 바꾸면 같은 순서로 읽어도 어긋난다.</p>
-<details><summary>리더를 뽑았는데 왜 쓰기 번호까지 필요할까?</summary><div class="answer"><p>잠시 멈춘 옛 리더가 임대 기한이 지난 뒤 깨어날 수 있다. 외부 저장소가 새 리더의 번호 42를 기록한 뒤에는 이전 번호 41의 쓰기를 거부하도록 만들 수 있다. 저장소가 번호를 검사해야 효과가 있다.</p></div></details>
-<h2 id="s4">5. 다섯 대가 어디에 있는가</h2>
-<p>같은 전원에 세 대가 물려 있다면 전원 하나로 과반을 잃는다. 반대로 멀리 흩어 놓으면 과반 응답에 필요한 네트워크 왕복과 디스크 기록이 길어진다. 안정된 리더와 일괄 기록은 반복 비용을 줄이지만 묶음을 기다리는 시간도 생긴다.</p>
-<details><summary>한 대가 늘 뒤처져도 서비스는 되는데?</summary><div class="answer"><p>다른 한 대를 점검할 때 그 느린 복제본이 과반에 꼭 필요해질 수 있다. 복제 지연, 리더 교체, 결정 시간과 장애 구역별 남는 표를 점검 전에 확인한다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 23장 · Managing Critical State — Distributed Consensus for Reliability. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-22.html">← 서버 한 대가 멈췄는데 왜 전부 쓰러질까?</a></p><p><a href="/posts/sre-study-24.html">새벽 두 시 정산, 실행 직후 서버가 죽었다 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<h2 id="s3">4. 복제 상태 머신과 리더 펜싱</h2>
+<p>명령의 결정 순서를 기록하고 각 복제본에서 같은 초기 상태와 동일한 규칙으로 적용하면 복제 상태 머신을 구성할 수 있다. 첫 발급 명령으로 수량이 0이 되면 이후 발급 명령은 거절된다. 노드마다 현재 시각을 제멋대로 읽는 등 결정적이지 않은 처리를 하면 같은 기록을 적용해도 결과가 달라질 수 있다.</p>
+<details><summary>리더를 뽑았는데 왜 쓰기 번호까지 필요할까?</summary><div class="answer"><p>기한이 지난 예전 리더가 일시 정지 상태에서 깨어나더라도 외부 저장소에는 쓰기를 할 수 없어야 한다. 새 리더가 더 큰 번호 42로 저장소에 접근한 뒤 이전 번호 41을 사용하는 요청을 거절하게 하는 펜싱 방식을 사용할 수 있다. 실제 저장소에서 번호를 검사해야 효과가 있다.</p></div></details>
+<h2 id="s4">5. 복제본의 배치와 성능</h2>
+<p>복제본 다섯 대 중 세 대가 같은 전원을 사용한다면 전원 장애 하나로 과반을 잃을 수 있다. 멀리 떨어뜨리면 장애를 분리할 수 있지만 과반 응답과 디스크 기록에 드는 시간이 늘어날 수 있다. 리더를 안정적으로 유지하고 기록을 일괄 처리하면 비용을 줄일 수 있고, 일괄 처리를 기다리는 시간은 별도로 고려한다.</p>
+<details><summary>한 대가 늘 뒤처져도 서비스는 되는데?</summary><div class="answer"><p>다른 한 대를 점검할 때 그 느린 복제본이 과반에 꼭 필요해질 수 있다. 복제 지연, 리더 교체, 결정 시간과 장애 구역별 남는 표를 점검 전에 확인한다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 23장 · Managing Critical State — Distributed Consensus for Reliability. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-22.html">← 연쇄 장애를 막는 방법: 재시도, 대기열, 캐시</a></p><p><a href="/posts/sre-study-24.html">분산 크론(Cron): 정산 작업을 중복 없이 예약 실행하기 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

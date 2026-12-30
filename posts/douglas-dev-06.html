@@ -1,18 +1,19 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="프롬프트를 조금만 바꿔도 결과가 달라졌다. 다시 만든다면 바꿀 것도 적었다."><title>DOUGLAS 개발기 06 · 이걸 내가 만들었다고 할 수 있을까 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="AI가 코드를 작성한 앱의 동작을 검증하는 어려움과 다시 만든다면 바꿀 것을 기록했다."><title>DOUGLAS 개발기 06 · AI로 앱을 만들고 남은 고민 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="douglas">
 <main class="dougle-story">
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
-<header><p class="meta">DOUGLAS 개발기 06 / 06</p><h1>이걸 내가 만들었다고 할 수 있을까</h1></header>
+<header><p class="meta">DOUGLAS 개발기 06 / 06</p><h1>AI로 앱을 만들고 남은 고민</h1></header>
 <article>
-<p>AI한테 시켜서 적당히 타협하면 쓸 수 있는 제품은 나온다. 그런데 만들수록 이상하게 화나는 일이 늘었다.</p>
-<p>프롬프트를 조금만 바꿔도 잘 되던 게 다르게 나왔다. 돌아보면 내가 안 적은 게 많았다. 나한테는 너무 당연해서 적을 생각도 못 한 것들인데 AI는 알 방법이 없다. 코드가 바뀌는 건 테스트로 잡으면 되는데 LLM이 매번 조금씩 다르게 대답하는 건 테스트로 어떻게 묶어야 할지 아직도 감이 안 온다. 답이 오기 전에 내가 또 입력해서 요청이 꼬인 적도 있다. 이건 로딩 표시를 넣어서 풀었다.</p>
-<p>만든 뒤에 누가 ‘그건 어떻게 작동해요?’라고 물으면 흐름까지는 설명하겠는데 Swift 코드 안에서 어떻게 돌아가는지는 자신 있게 답을 못 했다. 설치형 앱이라 다른 사람 맥에서도 되는지 봐야 했고 업데이트도 챙겨야 했다. 다음에 만든다면 내가 아는 웹 서비스로 할 것 같다.</p>
-<p>뭐든지 하는 도구 하나에 다 넣으려고 한 것도 아쉽다. 할 일이 분명한 도구 몇 개를 붙여 썼으면 나았을 것 같다. 그러면 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>는 그걸 담는 껍데기 역할만 하면 된다. 다른 팀에서 테스트 케이스 만드는 데 시험 삼아 써보기도 했는데 정작 나는 고치느라 바빠서 많이 못 썼다.</p>
-<p>그래서 이걸 내가 만들었냐고 물으면 대답이 좀 애매하다. 코드는 한 줄도 직접 안 썼다. 뭘 만들지 정하고, 모델을 잡고, 넣었다가 아니다 싶으면 뺀 건 나다. 그 정도면 만들었다고 해도 되는지는 아직 잘 모르겠다.</p>
+<p>AI에게 코드를 작성하게 하고 어느 정도 타협하면 사용할 만한 제품은 만들 수 있다. 그런데 DOUGLAS를 만들어 갈수록 예상과 다른 결과 때문에 답답한 일이 많아졌다.</p>
+<p>프롬프트를 조금만 바꿔도 이전과 다른 결과가 나왔다. 돌아보면 내가 당연하다고 생각해 설명하지 않은 요구사항이 많았다. 프로그램 코드가 달라지면 테스트로 확인할 수 있지만 LLM이 매번 다른 답변을 내놓는 부분은 무엇을 기준으로 검사할지 아직 잘 모르겠다. 답변을 기다리다가 내가 또 요청을 입력해서 작업이 꼬인 적도 있다. 이 문제는 처리 중이라는 표시를 추가해 해결했다.</p>
+<p>앱을 만든 뒤 누가 ‘그건 어떻게 작동해요?’라고 물으면 전체 흐름은 설명할 수 있어도 Swift 코드 내부를 자신 있게 설명하기는 어려웠다. 설치해서 쓰는 앱이다 보니 다른 사람의 Mac에서도 작동하는지 확인하고 업데이트도 관리해야 했다. 다시 만든다면 내가 익숙한 웹 서비스로 개발할 것 같다.</p>
+<p>처음부터 너무 많은 일을 한 도구에서 하게 만든 게 아쉽다. 목적이 분명한 도구 몇 개를 만들어 함께 사용하고 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>에서는 그것을 골라 실행하도록 했으면 더 나았을 것 같다. 다른 팀에서 테스트 케이스를 만드는 데 시험 삼아 써보기도 했는데, 나는 정작 앱 고치는 데 시간을 써서 많이 활용하지 못했다.</p>
+<p>이걸 내가 만든 앱이라고 할 수 있을까?</p>
+<p>코드는 한 줄도 직접 작성하지 않았다. 무엇을 만들지 결정하고 모델을 정의한 건 나다. 기능을 넣었다가 아니다 싶으면 다시 빼기도 했다. 이 작업을 놓고 어느 정도까지 내가 만들었다고 말할 수 있는지는 아직 잘 모르겠다.</p>
 </article>
-<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-05.html">← 05. Swift도 모르면서 뭘 보고 만들었냐면</a><a href="/?category=douglas#archive">연재 목록</a></nav>
+<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-05.html">← 05. Swift를 몰라 명세와 테스트부터 봤다</a><a href="/?category=douglas#archive">연재 목록</a></nav>
 </main>
 </body>
 </html>

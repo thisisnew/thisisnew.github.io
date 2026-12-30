@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>인수인계에 ‘정상화’라고 썼는데 다음 팀은 왜 되돌렸을까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상태와 남겨 둔 임시 설정을 인수인계하고 시간대가 다른 팀이 운영 도구를 함께 개발하는 방법."><title>여러 시간대의 운영 협업: 인수인계와 운영 회의 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,19 +11,19 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 31장</p><h1>인수인계에 ‘정상화’라고 썼는데 다음 팀은 왜 되돌렸을까?</h1></header><article><aside class="callout">시간대가 다른 팀의 기록, 운영 회의와 Viceroy 사례</aside><nav class="toc"><a href="#s0">1. 정상화라는 말에서 빠진 정보</a><a href="#s1">2. 회의가 시작되기 전에 적는 것</a><a href="#s2">3. 서로 다른 도시에서 같은 도구 만들기</a><a href="#s3">4. 하룻밤을 잃지 않는 질문</a></nav><p>“주문 정상화됐습니다. 내일 확인 부탁드립니다.” 서울 팀은 퇴근했다. 다음 근무자는 평소와 달리 추천 기능이 꺼져 있는 걸 보고 다시 켰다. 주문 지연이 돌아왔다.</p>
-<h2 id="s0">1. 정상화라는 말에서 빠진 정보</h2>
-<p>고객이 다시 주문할 수 있게 됐다. 추천 기능은 꺼져 있다. 원인은 아직 모른다. 이 세 문장은 동시에 참일 수 있다. 다음 근무자가 어느 상태를 유지해야 하는지 모르면 고장으로 보이는 것을 고치려 한다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 31장</p><h1>여러 시간대의 운영 협업: 인수인계와 운영 회의</h1></header><article><aside class="callout">서로 다른 시간대에서 서비스를 운영할 때는 이전 조치와 재개 기준을 함께 공유해야 한다.</aside><nav class="toc"><a href="#s0">1. 인수인계에 필요한 정보</a><a href="#s1">2. 운영 회의에서 결정할 항목</a><a href="#s2">3. 공용 모니터링 도구의 전환</a><a href="#s3">4. 서로 다른 근무 시간에서 질문하는 방법</a></nav><p>서울 팀이 장애 대응을 마치고 주문이 정상화됐다는 메시지를 남긴 상황을 가정하자. 다음 담당자는 추천 기능이 꺼져 있는 상태를 보고 다시 활성화했다. 주문 지연이 재발했다. 서비스는 어느 범위까지 회복됐고 어떤 설정을 남겼는지 기록해야 한다.</p>
+<h2 id="s0">1. 인수인계에 필요한 정보</h2>
+<p>고객은 주문할 수 있지만 추천 기능은 일시적으로 꺼져 있고 장애 원인은 아직 모르는 상태일 수 있다. 이 세 사실은 서로 모순되지 않는다. 다음 담당자가 임시 변경 내용을 모르면 그 설정을 다시 바꿔 장애를 일으킬 수 있다.</p>
 <p>인수인계를 이렇게 바꿔 보자. “09:10 UTC부터 추천 호출을 중단했다. 09:15 이후 주문 성공률은 99.98%다. 추천을 켜면 재발할 수 있어 지금은 꺼 둔다. 10:00 UTC에 다음 당직자가 재고 DB 대기를 확인하고 재개 여부를 기록한다.”</p>
-<details><summary>시각을 꼭 UTC로 써야 하나?</summary><div class="answer"><p>공통 기준이 있으면 된다. 서울에서 쓴 ‘내일’은 상대 팀 달력의 오늘일 수 있다. 날짜와 시간대, 대시보드 조회 구간까지 맞추면 같은 사건을 두고 다른 그래프를 보는 일을 줄인다.</p></div></details>
-<h2 id="s1">2. 회의가 시작되기 전에 적는 것</h2>
-<p>책의 운영 회의는 지난 조치, 서비스 지표, 장애, 당직 호출과 비긴급 이벤트를 다룬다. 회의 전에 자료를 한곳에 모으면 첫 질문을 “어제 무슨 일이 있었죠?”에서 “추천을 오늘 다시 켤 조건이 됐나요?”로 바꿀 수 있다.</p>
-<p>예컨대 성공률은 회복됐고 DB 대기는 그대로다. 여기서 결정할 일은 일부 트래픽으로 시험할지, 한 주 더 끌지다. 결정 뒤에는 담당자와 관찰 조건, 다음 검토 시점을 적는다. 다음 회의는 그 줄부터 읽는다.</p>
+<details><summary>시각을 꼭 UTC로 써야 하나?</summary><div class="answer"><p>모든 팀이 이해할 수 있는 시간대를 정하면 된다. 날짜 없이 적은 내일은 다른 시간대에서는 이미 오늘일 수 있다. 날짜와 시간대, 조회할 대시보드의 대상 기간도 함께 기록한다.</p></div></details>
+<h2 id="s1">2. 운영 회의에서 결정할 항목</h2>
+<p>책의 운영 회의에서는 이전 조치, 서비스 지표, 장애 기록, 온콜 호출과 비긴급 이벤트를 검토한다. 회의 전에 내용을 공유하면 과거 사실을 확인하느라 시간을 쓰지 않고 추천 기능의 재개 조건과 같은 미결 사항을 논의할 수 있다.</p>
+<p>성공률은 회복됐지만 DB 대기가 여전히 길다면 소량의 트래픽으로 추천 기능을 시험할지, 더 오래 중단할지 결정한다. 담당자, 관찰 지표와 다음 검토 시점을 남긴다.</p>
 <details><summary>호출되지 않은 이벤트까지 보는 이유는?</summary><div class="answer"><p>자동 회복이 매일 같은 시각에 일어나면 다음 행사 때 한도를 넘길 수 있다. 반대로 매주 사람을 깨우는데 할 일이 없는 호출은 경보 조건을 바꿀 후보다.</p></div></details>
-<h2 id="s2">3. 서로 다른 도시에서 같은 도구 만들기</h2>
-<p>책의 Viceroy는 구글이 기존 모니터링 시스템 Borgmon에서 Monarch로 옮겨 가던 시기에 등장한다. 대시보드를 만드는 사람에게는 옛 데이터도 필요하고 새 시스템도 써야 했다. 모두가 동시에 갈아탈 수 없었다.</p>
-<p>여러 팀이 함께 쓰는 화면을 만들 때 “새 시스템 지원”만 합의해 보자. 한 팀은 쿼리가 실행되면 끝이라고 생각하고 다른 팀은 야간 당직자가 기존 경보에서 그 그래프까지 갈 수 있어야 끝이라고 생각한다. 같은 주문 지연 차트를 두 환경에서 열어 보는 시연이 이 차이를 드러낸다.</p>
-<h2 id="s3">4. 하룻밤을 잃지 않는 질문</h2>
-<p>“이거 괜찮나요?”라고 보내면 상대가 잠에서 깨어 배경을 묻고, 답을 쓸 때쯤 이쪽이 퇴근한다. 질문에 재현 경로, 이미 확인한 것, 선택지와 답이 필요한 시점을 붙인다.</p>
+<h2 id="s2">3. 공용 모니터링 도구의 전환</h2>
+<p>책의 Viceroy는 구글이 모니터링 시스템을 Borgmon에서 Monarch로 이전할 때 등장한 도구다. 기존 데이터 조회를 유지하면서 새 시스템도 사용해야 했다. 모든 팀을 동시에 새 시스템으로 전환할 수는 없었다.</p>
+<p>공용 도구를 개발할 때는 새 시스템의 쿼리 지원을 넘어 실제 사용자의 작업 흐름까지 확인해야 한다. 한 팀은 쿼리가 실행되면 충분하다고 생각하나 운영팀은 기존 경보 링크를 통해 같은 그래프를 확인해야 할 수 있다. 이전·신규 환경에서 동일한 주문 지연 그래프를 열어 비교하면 차이를 발견할 수 있다.</p>
+<h2 id="s3">4. 서로 다른 근무 시간에서 질문하는 방법</h2>
+<p>맥락 없이 괜찮은지 묻는 질문은 상대 팀이 업무를 시작했을 때 배경 설명을 다시 요청하게 한다. 재현 과정, 이미 확인한 사실, 남은 선택지와 결정 시한을 첫 메시지에 적으면 대화가 한 번 오가는 데 걸리는 시간을 줄일 수 있다.</p>
 <p>예를 들면 “새 그래프의 빈 구간이 0으로 표시됩니다. 원본에는 표본이 없습니다. 빈칸 유지와 0 표시 중 어느 쪽이 기존 경보 의미와 맞나요? 결정 전에는 기존 화면을 유지하겠습니다.”라고 보낸다.</p>
-<details><summary>회의록은 얼마나 길어야 할까?</summary><div class="answer"><p>참석하지 않은 사람이 무엇을 유지하고 누가 다음 결정을 하는지 찾을 수 있으면 된다. <a href="/posts/sre-appendix-f.html">부록 F의 실제 형식</a>에서 결정 사항과 아직 끝나지 않은 조치를 나눠 보자.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 31장 · Communication and Collaboration in SRE. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-30.html">← 밀린 티켓을 다 지웠는데 다음 주에 또 쌓였다</a></p><p><a href="/posts/sre-study-32.html">출시가 끝났으니 내일부터 운영을 맡아 달라고요? →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<details><summary>회의록은 얼마나 길어야 할까?</summary><div class="answer"><p>참석하지 않은 사람이 무엇을 유지하고 누가 다음 결정을 하는지 찾을 수 있으면 된다. <a href="/posts/sre-appendix-f.html">부록 F의 실제 형식</a>에서 결정 사항과 아직 끝나지 않은 조치를 나눠 보자.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 31장 · Communication and Collaboration in SRE. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-30.html">← 운영 업무가 과부하된 팀에 SRE가 합류하는 방법</a></p><p><a href="/posts/sre-study-32.html">제작팀과 운영팀의 협업: 운영 준비 검토(PRR) →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

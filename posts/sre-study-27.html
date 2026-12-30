@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>출시 10분 전, 어떤 근거로 문을 열까? | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="쿠폰 발급과 문자 발송의 처리량 차이를 계산하고 출시 검토, 단계적 공개와 중단 조건을 알아본다."><title>서비스 출시 준비: 부하 시험 이후 확인할 것 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,20 +11,20 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 27장</p><h1>출시 10분 전, 어떤 근거로 문을 열까?</h1></header><article><aside class="callout">출시 조율 담당자가 의존성과 중단 기준을 확인하는 법</aside><nav class="toc"><a href="#s0">1. 문자 한 통이 어느 줄에서 나가는가</a><a href="#s1">2. 출시 첫 1분을 계산해 보자</a><a href="#s2">3. 출시 회의에서 질문을 한 줄씩 바꾼다</a><a href="#s3">4. 처음부터 모두에게 열지 않는 이유</a><a href="#s4">5. 작은 변경까지 회의를 열어야 할까</a></nav><p>저녁 8시 쿠폰 행사를 앞두고 발급 서버는 부하 시험을 통과했다. 그런데 7시 50분, 문자 발송 업체가 초당 200건까지만 받는다고 알려 왔다. 발급 목표는 초당 2천 건이다. 지금 열어도 될까?</p>
-<h2 id="s0">1. 문자 한 통이 어느 줄에서 나가는가</h2>
-<p>발급 요청 안에서 문자 성공을 기다린다면 발급 서버가 아무리 많아도 문자 단계에서 줄이 생긴다. 발급을 먼저 확정하고 문자 요청을 별도 대기열에 넣는다면 고객은 쿠폰을 먼저 볼 수 있다. 대신 문자가 얼마나 늦어지는지 약속해야 한다.</p>
-<p>구글의 출시 조율 엔지니어(LCE)는 여러 팀 사이에서 이런 경계를 찾아낸다. 한 팀의 테스트 보고서만 읽어서는 보이지 않는 전체 요청 경로를 따라가고, 출시 결정을 내릴 사람에게 남은 위험을 설명한다.</p>
-<h2 id="s1">2. 출시 첫 1분을 계산해 보자</h2>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 27장</p><h1>서비스 출시 준비: 부하 시험 이후 확인할 것</h1></header><article><aside class="callout">출시 준비는 담당 서비스의 성공률뿐 아니라 의존 서비스의 용량과 장애 시 중단·복구 절차도 확인하는 일이다.</aside><nav class="toc"><a href="#s0">1. 발급 서비스의 의존 관계</a><a href="#s1">2. 문자 발송 대기량 계산</a><a href="#s2">3. 출시 검토에서 확인할 조건</a><a href="#s3">4. 단계적으로 서비스 공개하기</a><a href="#s4">5. 변경 위험에 맞춘 검토 방식</a></nav><p>저녁 8시 쿠폰 행사를 준비하는 상황을 가정하자. 쿠폰 발급 서버는 초당 2천 건의 부하 시험을 통과했으나 문자 업체는 초당 200건까지만 처리할 수 있다고 한다. 쿠폰 한 건마다 문자 한 건이 필요하다면 발급 서버 외에 문자 대기량도 계산해야 한다.</p>
+<h2 id="s0">1. 발급 서비스의 의존 관계</h2>
+<p>쿠폰 발급 요청이 문자 발송까지 기다리는 구조에서는 문자가 발급 속도를 제한한다. 발급을 먼저 확정하고 별도 대기열을 통해 문자를 보낼 수 있다. 이 경우 고객은 쿠폰을 먼저 확인하지만 문자를 제때 받을지는 별도의 기준이 필요하다.</p>
+<p>구글의 출시 조율 엔지니어(LCE)는 서비스의 전체 요청 경로를 확인한다. 한 팀의 부하 시험에서는 다른 업체나 공용 서비스의 용량에 관한 문제를 찾지 못할 수 있다. 검토 결과를 출시 결정권자에게 공유한다.</p>
+<h2 id="s1">2. 문자 발송 대기량 계산</h2>
 <aside class="callout"><strong>숫자를 바꿔 보자</strong><label>초당 발급 수 <input type="number" min="1" value="2000"></label><label>초당 문자 처리량 <input type="number" min="0" value="200"></label><output aria-live="polite"></output></aside><script>{const box=document.currentScript.previousElementSibling;function show(){let [a,b]=Array.from(box.querySelectorAll("input"),el=>el.valueAsNumber);box.querySelector("output").textContent=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>0&&b>=0?((a,b)=>'60초 뒤 밀린 문자 '+(60*Math.max(0,a-b))+'건 · 이후 유입이 없을 때 '+(b?Math.ceil(60*Math.max(0,a-b)/b)+'초 더 필요':'처리 중단'))(a,b):"첫 칸은 양의 정수, 둘째 칸은 0 이상의 정수를 입력하자."}box.oninput=show;show()}</script>
-<p>기본값은 10만 8천 건이다. 행사가 1분 만에 끝나도 마지막 문자는 약 9분 더 기다린다. 5분 안에 인증해야 하는 문자라면 뒤쪽 고객은 처음부터 기회가 없다. 단순 안내라면 앱에서 즉시 확인할 수 있게 하고 예상 지연을 고지하는 선택지가 있다.</p>
+<p>기본 입력에서는 1분 동안 12만 건이 들어오고 1만 2천 건이 발송되므로 10만 8천 건이 대기한다. 이후 신규 유입이 없다면 초당 200건의 속도로 9분 더 처리해야 한다. 인증 문자의 유효 시간이 5분이면 일부 고객은 시간 내에 인증할 수 없다. 단순 안내 문자라면 앱에서 즉시 발급 결과를 확인하게 하고 예상 지연을 안내할 수 있다.</p>
 <details><summary>대기열을 키우면 해결될까?</summary><div class="answer"><p>쌓아 둘 공간만 늘어난다. 가장 오래된 메시지의 나이가 유효시간을 넘는지 보고 발행량을 줄이거나 처리 용량을 확보해야 한다.</p></div></details>
-<h2 id="s2">3. 출시 회의에서 질문을 한 줄씩 바꾼다</h2>
-<p>“부하 시험했나요?”를 “센터 하나를 뺀 상태에서 실제 앱의 재시도까지 넣었을 때 분당 몇 명이 발급을 마쳤나요?”로 바꾼다. 첫 질문에는 예라고 답하기 쉽다. 두 번째에는 시험 조건과 고객 결과가 필요하다.</p>
-<p>“롤백 가능한가요?”도 둘로 나눈다. 새 발급을 중단할 수 있는가? 이미 발급한 쿠폰을 고객이 계속 쓸 수 있는가? 이전 버전이 새 쿠폰 형식을 읽지 못하면 코드를 되돌리는 순간 두 번째 약속을 깬다.</p>
-<h2 id="s3">4. 처음부터 모두에게 열지 않는 이유</h2>
-<p>내부 계정으로 발급부터 사용까지 확인한다. 그다음 작은 고객군에 열고 이전 집단과 완료율, 중복 발급, 문자 지연을 비교한다. 한 단계의 관찰 시간이 짧으면 뒤에서 쌓이는 작업은 보이지 않는다. 대기열이 줄어드는지도 보고 다음 단계로 간다.</p>
-<details><summary>중단은 누가 결정할까?</summary><div class="answer"><p>예를 들어 중복 발급이 확인되면 당직자가 즉시 신규 발급을 닫고 기존 쿠폰 조회는 유지한다. 재개는 정합성을 확인한 담당자가 승인한다. 이 역할과 버튼 위치를 출시 전에 적어 둔다.</p></div></details>
-<h2 id="s4">5. 작은 변경까지 회의를 열어야 할까</h2>
-<p>책은 자주 반복하는 안전한 경로를 가볍게 만들고 낯선 의존 관계에는 경험 있는 사람이 깊게 참여하는 방식을 다룬다. 자동 검사로 이미 확인된 항목은 결과를 연결한다. 이번에 처음 쓰는 문자 업체의 한도와 실패 처리는 직접 확인한다.</p>
-<details><summary>오늘 7시 50분의 결론은?</summary><div class="answer"><p>인증 문자라면 현재 계획으로 전면 출시는 보류한다. 지연을 감당할 수 있는 유입량으로 제한하고 다시 시험한다. 안내 문자라면 늦어져도 발급 확인과 사용이 되는지 증명한 범위에서 연다. <a href="/posts/sre-appendix-e.html">부록 E</a>에서 이 판단을 점검표로 옮겨 본다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 27장 · Reliable Product Launches at Scale. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-26.html">← 복제본 세 개에서 주문이 동시에 사라졌다</a></p><p><a href="/posts/sre-part-04.html">새벽마다 같은 사람에게 전화가 간다 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<h2 id="s2">3. 출시 검토에서 확인할 조건</h2>
+<p>부하 시험을 했는지에 더해 센터 한 곳이 빠진 조건인지, 고객의 재시도가 포함됐는지, 분당 몇 명이 발급을 완료했는지 확인한다. 시험 여부보다 구체적인 조건과 결과를 알아야 출시 위험을 판단할 수 있다.</p>
+<p>롤백에 대해서도 새 발급을 중단할 수 있는지, 이미 발급된 쿠폰을 계속 사용할 수 있는지 따로 묻는다. 기존 버전이 새 쿠폰 형식을 읽을 수 없다면 코드를 되돌리는 동안 기존 고객의 사용도 중단될 수 있다.</p>
+<h2 id="s3">4. 단계적으로 서비스 공개하기</h2>
+<p>내부 계정으로 발급과 사용을 확인한 후 소규모 고객군에 출시한다. 완료율, 중복 발급 건수, 문자 지연을 기존 집단과 비교한다. 문자 대기량이 계속 늘지 않고 감소하는지까지 확인한 뒤 공개 범위를 늘린다.</p>
+<details><summary>중단은 누가 결정할까?</summary><div class="answer"><p>중복 발급이 발생하면 당직자가 신규 발급을 중단하고 기존 쿠폰 조회는 계속 제공하도록 정할 수 있다. 재개 전에는 정합성을 확인한 담당자의 승인을 받는다. 출시 전에 누가 어떤 조건으로 중단·재개할지와 실행 방법을 문서에 남긴다.</p></div></details>
+<h2 id="s4">5. 변경 위험에 맞춘 검토 방식</h2>
+<p>자주 실행하는 안전한 변경은 자동화된 검사를 사용해 반복 검토를 줄일 수 있다. 이번에 처음 사용하는 문자 업체처럼 새로운 의존 서비스의 처리량, 제한 정책, 오류 대응은 담당자가 직접 확인해야 한다.</p>
+<details><summary>오늘 7시 50분의 결론은?</summary><div class="answer"><p>이 예에서 5분 안에 도착해야 하는 인증 문자라면 전체 공개를 보류하고 부하를 제한해 다시 시험한다. 단순 안내 문자라면 지연되어도 기존 쿠폰 사용에 문제가 없는 범위를 검증한 뒤 공개한다. <a href="/posts/sre-appendix-e.html">부록 E</a>에서는 이런 판단 조건을 출시 체크리스트에 옮긴다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 27장 · Reliable Product Launches at Scale. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-study-26.html">← 데이터 백업과 복구: 복제만으로 삭제를 막을 수 없다</a></p><p><a href="/posts/sre-part-04.html">SRE 팀의 일하는 방식: 온콜 교육과 업무 분담 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

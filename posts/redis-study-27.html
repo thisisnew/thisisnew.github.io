@@ -1,13 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="요청은 100ms 걸렸다. CPU 프로파일에서 함수 하나가 40%를 차지한다. 이 함수만 고치면 40ms가 줄어들까?"><title>Redis 27 · CPU 분석 화면의 40%를 응답 시간으로 읽어도 될까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-27.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 27 / 30 · 기초부터 읽기</p><h1>CPU 분석 화면의 40%를 응답 시간으로 읽어도 될까?</h1><p class="lead">요청은 100ms 걸렸다. CPU 프로파일에서 함수 하나가 40%를 차지한다. 이 함수만 고치면 40ms가 줄어들까?</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">상품 가격을 읽는 Spring API에서 Redis 호출이 100ms 걸렸다고 가정하자. 평소에는 훨씬 빨랐는데 최근 지연 시간이 늘었다. 원인을 찾으려고 Redis 프로세스를 대상으로 CPU 프로파일을 수집했다. 분석 화면에는 문자열을 처리하는 함수 X가 크게 보였고, 옆에는 40%라고 적혀 있다.</p>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">심화 자료</a></nav><p>그렇다면 X를 완전히 없앴을 때 100ms 중 40ms를 줄일 수 있을까? 그래프에 나온 40%를 계산에 넣기 전에 확인해야 할 것이 있다. CPU가 코드를 실행한 시간과 애플리케이션이 응답을 받을 때까지 기다린 시간은 서로 다른 값일 수 있다.</p>
-
-<h2 id="lesson-1">요청이 도착하고 응답이 돌아오기까지의 시간</h2>
-<p>Spring 앱이 Redis에서 데이터를 읽으려면 먼저 사용할 연결을 확보하고 Redis에 GET 명령을 보낸다. 명령을 받은 Redis는 값을 찾고 응답을 돌려준다. Spring 앱의 Redis 클라이언트는 그 응답을 읽어 적당한 형태의 값으로 변환한다.</p>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="샘플 비율과 실제 요청 응답 시간을 구분하고 CPU 개선 효과가 전체 응답에 얼마나 영향을 줄지 계산한다."><title>Redis 27 · Redis CPU 프로파일링: Flame Graph 읽는 방법 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-27.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 27 / 30 · 기초부터 읽기</p><h1>Redis CPU 프로파일링: Flame Graph 읽는 방법</h1><p class="lead">샘플 비율과 실제 요청 응답 시간을 구분하고 CPU 개선 효과가 전체 응답에 얼마나 영향을 줄지 계산한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">Spring의 Redis 호출이 100ms 걸렸고 CPU 프로파일에서 함수 X의 비중은 40%라고 하자. 함수를 없애면 요청 시간이 40ms 줄어들까? 프로파일에 표시된 CPU 사용 비중과 요청의 전체 시간은 다르다. 개선할 구간을 파악하는 방법부터 익히자.</p>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">앱 응답 시간의 구성</h2>
+<p>앱의 Redis 호출 시간에는 사용할 연결을 확보하는 과정, Redis로 명령을 전송하는 시간, 서버에서 명령을 처리하는 시간, 응답을 받아 변환하는 과정이 포함될 수 있다.</p>
 <p>이 과정이 끝날 때까지 걸린 시간은 요청하는 쪽에서 본 <strong>경과 시간</strong>이다. 연결을 얻기 위해 기다렸다면 그 시간도 포함될 수 있고, 네트워크 응답을 기다렸다면 그 시간도 들어간다. CPU가 같은 시간 동안 쉬지 않고 해당 요청의 코드를 실행했다는 의미는 아니다.</p>
 <p>가령 설명을 위해 한 요청의 경과 시간을 100ms, 요청 처리에 사용한 CPU 시간을 20ms라고 두자. 나머지 80ms는 네트워크나 서버의 작업 순서를 기다리는 등 CPU를 직접 사용하지 않은 시간이라고 단순화한다. 실제 운영에서 이 두 값을 구하려면 측정 구간과 측정 대상을 명확히 해야 한다. 여러 스레드에서 CPU를 사용하면 단순히 전체 시간에서 CPU 시간을 빼는 계산이 맞지 않을 수도 있다.</p>
 
-<h2 id="lesson-2">CPU 프로파일러는 무엇을 찍어 두는가</h2>
-<p>프로파일러는 실행 중인 프로그램이 어떤 코드에 시간이나 자원을 쓰는지 관찰하는 도구다. CPU 프로파일러 중에는 프로그램이 CPU에서 실행되는 동안 일정한 간격으로 현재 수행 중인 함수와 그 함수를 호출한 함수를 모아서 기록하는 방식이 있다. 이때 한 번의 기록을 샘플이라고 부른다.</p>
+<h2 id="lesson-2">CPU 샘플과 호출 스택</h2>
+<p>프로파일러는 실행 중인 프로그램이 어떤 코드에서 CPU나 메모리를 사용하는지 분석하는 도구다. CPU 프로파일러에서 일정 간격으로 CPU 위에서 실행 중인 함수와 호출 경로를 기록한 한 번의 관찰을 샘플이라고 한다.</p>
 <p>가령 Redis 코드에서 함수를 다음 순서로 호출한다.</p>
 <pre><code>getCommand()
   └─ lookupKey()
@@ -15,26 +14,26 @@
 <p>CPU가 <code>hashFunction()</code>을 실행하고 있는 시점에 샘플을 찍으면, 그 함수를 불러낸 <code>lookupKey()</code>와 <code>getCommand()</code>까지 호출 관계를 함께 기록할 수 있다. 이렇게 어떤 함수가 어떤 함수를 호출했는지 쌓여 있는 목록을 <strong>호출 스택</strong>이라고 한다.</p>
 <p>여러 번 샘플을 수집했더니 총 100개 기록 중 40개에서 함수 X가 보였다고 가정하자. 이 경우 40%는 수집한 CPU 샘플에 대한 비율이지, Spring이 측정한 Redis 호출 시간 100ms에 대한 비율이 아니다. 다른 요청의 샘플이 섞일 수 있으며, 어떤 도구는 함수가 직접 CPU를 사용한 샘플과 그 함수가 호출한 하위 함수의 샘플을 별도로 보여 준다.</p>
 
-<h2 id="lesson-3">프로파일 화면에서 가로 폭이 넓다는 것</h2>
-<p>CPU 프로파일 결과를 여러 층의 직사각형으로 표시한 그래프를 플레임 그래프(Flame Graph)라고 한다. 각 직사각형은 함수를 나타낸다. 아래쪽은 보통 호출한 함수이고 위쪽은 그 함수가 호출한 함수다. 가로 폭은 선택한 수집 범위의 샘플에서 차지한 비중에 해당한다. 왼쪽에서 먼저 실행되고 오른쪽에서 나중에 실행됐다는 뜻이 아니다.</p>
+<h2 id="lesson-3">Flame Graph 가로 폭의 의미</h2>
+<p>Flame Graph는 함수 호출 스택을 여러 층의 직사각형으로 표시한다. 가로 폭은 수집 범위 안에서 해당 함수가 나타난 샘플 비중이다. 좌우 위치가 실제 시간 순서를 뜻하는 것은 아니다.</p>
 <p>그리고 부모 함수가 넓은 이유는 자식 함수가 CPU를 많이 사용했기 때문일 수 있다. 부모 함수의 폭만 보고 그 함수 자체를 고치기보다 위쪽으로 따라가서 실제 CPU 비용이 많이 잡힌 곳을 확인한다.</p>
 <p>Linux의 <code>perf</code>, eBPF 기반 프로파일러는 Redis 프로세스의 CPU 활동을 관찰하는 데 활용할 수 있다. 하지만 도구마다 수집 방식, 권한, 커널 지원, 함수 이름을 알아낼 수 있는 조건이 다르다. 운영 서버에 처음 도입할 때는 별도 환경에서 측정 비용을 확인하고, 실제 문제가 생기는 구간에 맞춰 짧게 수집한다.</p>
 
-<h2 id="lesson-4">40%를 줄였을 때 요청은 얼마나 빨라질까?</h2>
-<p>앞에서 사용한 100ms 요청을 가지고 계산해 보자. 여기서는 설명을 위해 이 요청에서 사용한 CPU 시간 20ms 중 함수 X가 실제로 40%를 차지한다고 가정한다. Redis 프로세스 전체를 오랫동안 찍은 일반 CPU 프로파일만으로는 이런 요청별 수치를 알 수 없다는 점이 중요하다.</p>
+<h2 id="lesson-4">개선 가능한 시간 계산</h2>
+<p>100ms짜리 요청이 실제 CPU에서 실행된 시간은 20ms, 함수 X는 그 CPU 시간의 40%를 썼다고 가정하자. 프로세스 전체를 수집한 프로파일의 40%만 가지고 특정 요청에도 같은 비율이 적용된다고 판단할 수는 없다.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">100ms 요청의 가상 시간 구분</figcaption><ol class="redis-diagram-grid redis-compare"><li><span class="redis-diagram-label">전체 응답 시간</span><span class="redis-diagram-value">100ms</span></li><li><span class="redis-diagram-label">CPU 사용 시간</span><span class="redis-diagram-value">20ms (그중 X가 40%라고 가정)</span></li><li><span class="redis-diagram-label">함수 X의 CPU</span><span class="redis-diagram-value">약 8ms; 두 배 빠르면 약 4ms 절감</span></li><li><span class="redis-diagram-label">나머지 대기</span><span class="redis-diagram-value">80ms → 다른 구간 원인 확인</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
 <p>X가 사용한 CPU 시간은 20ms × 0.4 = 8ms다. X의 실행을 두 배 빠르게 만들면 8ms가 4ms로 줄어든다. 다른 대기 시간 등이 달라지지 않는다면 요청 전체는 약 96ms가 된다. 함수 하나를 두 배 빠르게 만들었음에도 전체 시간은 4ms만 줄었다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">계산으로 개선 효과의 상한 생각하기</h2><p>별도 앱이나 운영 Redis에 프로파일링 권한을 설치하지 않아도 손으로 계산할 수 있는 예시다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>전체 시간 100ms, CPU 20ms</code></div><p class="redis-lab-expected"><strong>예상: </strong>대기 등 CPU 외 시간 80ms</p><p>전체와 CPU 사용을 분리한다.</p></li><li><div class="redis-lab-command"><code>CPU 시간 중 함수 X 40%</code></div><p class="redis-lab-expected"><strong>예상: </strong>20 × 0.4 = 약 8ms</p><p>분모를 전체 HTTP 시간이 아니라 CPU 시간으로 사용한다.</p></li><li><div class="redis-lab-command"><code>함수 X를 2배 빠르게 한다는 가정</code></div><p class="redis-lab-expected"><strong>예상: </strong>8ms → 4ms</p><p>다른 조건이 동일하면 약 4ms 절감된다.</p></li><li><div class="redis-lab-command"><code>최적화 후 전체 시간</code></div><p class="redis-lab-expected"><strong>예상: </strong>약 96ms (가정)</p><p>다른 구간이 모두 그대로라는 단순화된 계산이다.</p></li></ol><div class="redis-lab-conclusion"><p>실제 CPU 샘플이 여러 요청을 합친 결과라면 이런 산술을 요청별 정확한 시간으로 쓰면 안 된다. CPU가 바쁜 Redis에서 성능을 개선한 결과를 검증하려면 동일 부하의 CPU 사용량, 개별 응답시간 분포, 실패율, 요청 처리량을 비교한다.</p></div></section>
 <p>반대로 Redis의 CPU가 포화되어 다른 요청들이 처리 순서를 기다리고 있었다면 CPU 비용이 줄면서 대기 시간도 줄어들 수 있다. 이때는 4ms라는 예상으로 끝낼 것이 아니라 실제 부하 조건에서 다시 측정해야 한다.</p>
 
-<h2 id="lesson-5">어디부터 관찰하는 게 좋을까?</h2>
-<p>Spring 앱에서 Redis 호출이 늦다고 해서 Redis 프로세스의 CPU 문제인지는 아직 모른다. 먼저 어떤 구간에서 지연이 늘었는지 확인한다. 앱에서 연결을 얻는 데 걸린 시간인지, 네트워크까지 포함해서 Redis 명령의 결과를 받는 시간인지, 아니면 Redis 내에서 명령을 실행하는 데 걸린 시간인지 구별한다. 동일 시각의 요청량, CPU 사용률, Redis SLOWLOG를 함께 살펴본다. SLOWLOG는 Redis 명령의 실행 시간에 관한 기록이므로 앱에서 보이는 모든 대기 시간을 보여 주지는 않는다.</p>
+<h2 id="lesson-5">실제 CPU 병목인지 점검</h2>
+<p>앱이 Redis 연결을 얻기까지 대기했는지, 네트워크에서 기다렸는지, Redis 명령 실행 자체가 길었는지 확인한다. 같은 시간대의 CPU 사용률, 요청량, SLOWLOG를 비교한 뒤 CPU 프로파일을 읽는 것이 좋다.</p>
 <p>CPU가 실제 문제라고 판단할 근거가 있고 프로파일에서 X가 비용의 원인으로 보이면 그때 최적화한다. 예를 들어 값의 길이와 문자열 복사 비용이 관계 있는지 의심된다면 같은 요청량에서 값 크기 하나만 바꿔 보고 CPU 샘플과 처리량, 지연의 변화를 확인한다.</p>
-<p>최적화 후에는 초당 처리한 요청 수, CPU 사용량, 오류 비율, 그리고 p95·p99 응답 시간처럼 느린 요청에 민감한 지표를 같은 조건에서 비교한다. CPU 프로파일의 비율이 작아졌다는 사실만으로 사용자의 응답이 빨라졌다고 말할 수는 없다. 함수 X의 40%는 어느 코드부터 살펴볼지 알려 주는 단서다. 그 함수가 요청의 40ms를 차지한다는 측정 결과는 아니다.</p><h2 class="lesson-check-heading">읽은 내용 확인하기</h2><pre><code>요청 전체  100ms
+<p>최적화 후에는 초당 처리한 요청 수, CPU 사용량, 오류 비율, 그리고 p95·p99 응답 시간처럼 느린 요청에 민감한 지표를 같은 조건에서 비교한다. CPU 프로파일의 비율이 작아졌다는 사실만으로 사용자의 응답이 빨라졌다고 말할 수는 없다. 함수 X의 40%는 어느 코드부터 살펴볼지 알려 주는 단서다. 그 함수가 요청의 40ms를 차지한다는 측정 결과는 아니다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>요청 전체  100ms
 CPU가 계산한 시간  20ms
-다른 작업을 기다린 시간  80ms</code></pre><section class="try-it" id="lesson-check"><h3>CPU에서 가장 많이 보인 함수를 고치면 대기 시간 80ms도 사라질까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>대기 원인을 따로 확인해야 한다</summary><p><strong>맞습니다.</strong> 대기가 이 함수와 연결됐다는 근거가 아직 없습니다. 무엇을 기다렸는지를 확인합니다.</p></details><details name="choice" class="choice"><summary>가장 큰 비율이므로 대기도 모두 줄어든다</summary><p><strong>다시 생각해 보세요.</strong> CPU를 사용한 동안의 비율에는 기다리기만 한 시간이 들어 있지 않을 수 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-28.html">다음 글 · Redis를 정상 종료했는데 왜 주문이 또 처리됐을까? →</a></section><details class="extension" id="lesson-reference"><summary>심화 자료와 면접 문답</summary><p>필요한 주제를 펼치면 세부 동작과 설정, 소스 코드, 면접 문답을 볼 수 있다.</p><p class="subtitle"><strong>CPU 프로파일에서 40%인 함수가 응답 시간도 40% 썼을까?</strong></p>
+다른 작업을 기다린 시간  80ms</code></pre><section class="try-it" id="lesson-check"><h3>CPU에서 가장 많이 보인 함수를 고치면 대기 시간 80ms도 사라질까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>대기 원인을 따로 확인해야 한다</summary><p><strong>맞습니다.</strong> 대기가 이 함수와 연결됐다는 근거가 아직 없습니다. 무엇을 기다렸는지를 확인합니다.</p></details><details name="choice" class="choice"><summary>가장 큰 비율이므로 대기도 모두 줄어든다</summary><p><strong>다시 생각해 보세요.</strong> CPU를 사용한 동안의 비율에는 기다리기만 한 시간이 들어 있지 않을 수 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-28.html">다음 글 · Redis 정상 종료와 Streams 중복 처리 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>CPU 프로파일에서 40%인 함수가 응답 시간도 40% 썼을까?</strong></p>
 <p>CPU에서 실행 중인 순간을 모은 표본이라면 실행 시간의 분포를 보여 준다. 네트워크나 디스크를 기다린 시간까지 포함하는 비율로 읽으면 안 된다.</p>
-<p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-6">실습</a> · <a href="#worked-example">최적화 뒤 복사 비율이 늘었으면 실패한 걸까?</a> · <a href="#section-11">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">100ms 요청 중 실제 계산은 10ms였다</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-6">안전한 로컬 실습: 작은 부하와 짧은 수집</a> · <a href="#worked-example">최적화 뒤 복사 비율이 늘었으면 실패한 걸까?</a> · <a href="#section-11">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">100ms 요청 중 실제 계산은 10ms였다</a></li>
 <li><a href="#section-2">먼저 CPU 병목인지 확인한다</a></li>
 <li><a href="#section-3">프로파일링이 실제로 수집하는 것</a></li>
 <li><a href="#section-4">perf와 eBPF를 만능 도구로 오해하지 않기</a></li>
@@ -55,7 +54,7 @@ CPU가 계산한 시간  20ms
   = 클라이언트 대기 + 전송 + 서버 대기 + 명령 실행
   + 응답 전송 + 클라이언트 처리
 </code></pre>
-<p>이 식은 원인을 나누기 위한 개념식이다. 실제 비동기 시스템에서는 구간이 겹칠 수 있고 측정 경계도 도구마다 다르다. 중요한 점은 하나의 서버 CPU 프로파일로 전체 식을 설명하려 하지 않는 것이다.</p>
+<p>위 식은 응답 시간을 구간별로 이해하기 위한 단순한 모델이다. 비동기 환경에서는 작업 구간이 겹칠 수 있고 측정 도구마다 포함하는 범위도 다르다. 서버 CPU 프로파일 하나로 전체 응답 시간의 각 구간을 추정하지 않는다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">먼저 CPU 병목인지 확인한다</h2>
 </summary><div class="redis-topic-body"><p>Redis 프로세스 CPU가 높다는 사실만으로 업무 명령 실행이 병목이라고 결론 내리지 않는다. TLS, 응답 복사, 메모리 할당·해제, 백그라운드 작업, 네트워크 처리에도 CPU가 사용된다. 반대로 전체 호스트 CPU가 낮아도 명령을 주로 처리하는 한 스레드는 포화될 수 있다.</p>
 <p>8개 논리 CPU가 있는 머신에서 한 스레드가 한 코어를 거의 다 쓰면 호스트 전체 평균은 대략 12.5%처럼 보일 수 있다. 모니터링 도구마다 100%의 기준이 한 코어인지 전체 머신인지 다르므로 대시보드 단위를 확인한다.</p>
@@ -245,7 +244,7 @@ try {
 </summary><div class="redis-topic-body"><h3>9.1 메모리 복사가 넓게 보인다</h3>
 <p>큰 값과 큰 응답, 파이프라인 배치 크기, 직렬화 결과를 확인한다. 압축이 도움이 될 수도 있지만 압축 자체가 CPU를 사용하고 작은 값에는 이득이 없을 수 있다. “memcpy를 없애자”보다 필요한 데이터 양을 줄일 수 있는지부터 질문한다.</p>
 <h3>9.2 암호화 함수가 넓게 보인다</h3>
-<p>TLS가 실제 CPU 비용을 차지한다는 단서다. 연결 재사용, 핸드셰이크 빈도, 서버·클라이언트 CPU와 암호화 라이브러리 조건을 확인한다. 무조건 TLS를 끄는 것이 아니라 안전성을 유지하면서 요청당 비용을 줄일 방법을 비교한다.</p>
+<p>TLS 관련 함수의 비중이 크다면 CPU 비용의 후보로 볼 수 있다. 연결 재사용 여부, 핸드셰이크 빈도, 서버와 클라이언트의 CPU 사용률, 암호화 라이브러리 조건을 확인한다. 보안 기능을 비활성화하지 않고 요청당 CPU 비용을 줄이는 방법을 비교한다.</p>
 <h3>9.3 메모리 해제 함수가 넓게 보인다</h3>
 <p>큰 자료구조 삭제와 만료 작업을 확인한다. 비동기 해제 옵션이나 UNLINK가 적절할 수 있지만 모든 삭제 비용이 사라지는 것은 아니다. 백그라운드 해제 큐와 메모리 회수 지연, CPU 이동을 함께 관찰한다. 비용을 다른 스레드로 옮긴 것과 총 비용을 줄인 것은 다르다.</p>
 <h3>9.4 키 조회 경로가 넓게 보인다</h3>
@@ -284,7 +283,7 @@ try {
 <details class="question"><summary>self와 inclusive 비용을 구분해야 하는 이유는 무엇인가요?</summary><div class="answer">
 
 <p>상위 함수의 inclusive 비용에는 그 함수가 부른 하위 함수의 비용이 포함된다. 명령 처리 함수가 크게 보여도 실제 계산은 암호화나 메모리 복사에서 일어날 수 있다. self 비용은 함수 자체에서 소비한 부분을 보는 데 도움이 된다.</p>
-<p>최적화할 때는 넓은 상위 함수 이름만 보는 것이 아니라 하위 스택으로 내려가 실제 작업을 찾아야 한다. 그렇지 않으면 거의 비용이 없는 분기 코드를 바꾸며 중요한 데이터 복사량은 그대로 두게 된다.</p>
+<p>플레임 그래프에서 가로 폭이 넓은 상위 함수만 보지 말고 그 함수가 호출하는 하위 함수까지 확인한다. 실제로 CPU를 사용하는 데이터 복사나 계산을 찾아야 비용이 거의 없는 상위 함수의 분기만 수정하는 일을 피할 수 있다.</p>
 </div></details>
 
 <details class="question"><summary>함수 호출 횟수가 가장 많으면 그 함수가 병목인가요?</summary><div class="answer">
@@ -319,4 +318,4 @@ try {
 <li><a href="https://redis.io/docs/latest/commands/slowlog/">SLOWLOG</a>: 서버 명령 실행 관측과 전체 왕복 지연의 차이.</li>
 </ul>
 <p>제공된 원문의 특정 CPU 하드웨어 이벤트 이름은 모든 CPU에서 지원되지 않으므로 그대로 복사하지 않았다. 실제 장비의 지원 이벤트와 도구 버전을 확인한다. 다음 장은 성능 분석 중에도 자주 만나게 되는 종료·재시작의 안전 조건을 다룬다.</p>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-26.html">← 26 · 인증서를 바꾼 뒤 왜 새 연결만 실패할까?</a><a href="/posts/redis-study-28.html">28 · Redis를 정상 종료했는데 왜 주문이 또 처리됐을까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-26.html">← 26 · Redis TLS와 인증서: 새 연결이 실패할 때</a><a href="/posts/redis-study-28.html">28 · Redis 정상 종료와 Streams 중복 처리 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

@@ -1,4 +1,5 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>서버 목록이 비어 있는데 설정 검사를 통과했다 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="빈 서버 목록이 문법 검사를 통과하는 상황으로 설정의 의미 검사, 단계적 적용, 만료와 경보를 설명한다."><title>안전한 설정 변경: 유효성 검사와 마지막 정상 설정 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -10,21 +11,21 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 부록 B</p><h1>서버 목록이 비어 있는데 설정 검사를 통과했다</h1></header><article><aside class="callout">잘못된 입력, 마지막 정상 설정과 안전한 변경</aside><nav class="toc"><a href="#s0">1. 빈 목록에도 이유가 여러 개다</a><a href="#s1">2. 새 설정을 적용하기 전 세 가지 검사</a><a href="#s2">3. 한 대에만 먼저 적용했는데도 전체가 멈춘 이유</a><a href="#s3">4. 새벽에 깨울 일과 아침에 고칠 일</a><a href="#s4">5. 수정 뒤에 다시 넣어 볼 입력</a></nav><p>배포한 코드가 없다. 설정 파일 하나가 갱신됐을 뿐이다. 그런데 모든 주문 서버가 “연결할 재고 서버가 없습니다”라고 답한다. 받은 파일은 문법에 딱 맞는 <code>[]</code>였다.</p>
-<h2 id="s0">1. 빈 목록에도 이유가 여러 개다</h2>
-<p>설정 생성기가 원본을 읽는 도중 끊어졌다. 예외 처리 코드가 빈 목록을 반환했다. 배포기는 잘 만들어진 배열을 확인하고 정상 버전으로 승격했다. 소비자는 지시대로 기존 연결을 모두 지웠다.</p>
-<p>각 단계가 무엇을 확인했는지 적어 보면 빈칸이 보인다. 문법 검사는 읽을 수 있다는 것만 보장한다. 어제까지 240대였던 대상이 한꺼번에 사라져도 되는지는 서비스 운영 규칙이 알려 줘야 한다.</p>
-<h2 id="s1">2. 새 설정을 적용하기 전 세 가지 검사</h2>
-<p>첫째, 구조를 확인한다. 필수 주소와 포트가 있는가? 둘째, 의미를 확인한다. 운영 중인 지역에서 모든 대상이 사라지거나 특정 구역만 통째로 빠졌는가? 셋째, 언제 만든 자료인지 본다. 방금 받은 파일도 일주일 전 자료일 수 있다.</p>
-<p>의심스러운 버전은 따로 보관한다. 마지막으로 검증한 설정을 계속 쓸 수 있다면 유지하고, 거부한 버전과 이유를 알린다. 유효기간이 있다면 끝나기 전에 사람이 대응할 시간을 남겨야 한다.</p>
-<details><summary>이전 설정을 언제까지나 유지하면 될까?</summary><div class="answer"><p>폐기한 주소가 다른 서비스로 넘어갔거나 권한이 철회됐을 수 있다. 만료되면 막아야 하는 동작과 오래된 값으로 잠시 처리해도 되는 동작을 나눠 정한다. 의도적으로 전체를 내릴 때에는 별도 승인 경로를 쓴다.</p></div></details>
-<h2 id="s2">3. 한 대에만 먼저 적용했는데도 전체가 멈춘 이유</h2>
-<p>그 한 대가 공용 설정 저장소에 새 값을 쓰는 배포기라면 소비자 전체가 동시에 읽는다. 배포한 프로세스 수와 실제 영향을 받는 고객 수가 다르다. 일부 소비자만 새 버전을 읽게 만들고 어떤 버전을 쓰는지 관측한다.</p>
-<p>한 지역의 새벽에 잘되더라도 다른 지역의 점심 트래픽은 다르다. 책이 단계별 배포에서 시간대와 지역을 함께 고려하는 이유다. 요청이 없어서 오류가 0인 상황도 구분한다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 부록 B</p><h1>안전한 설정 변경: 유효성 검사와 마지막 정상 설정</h1></header><article><aside class="callout">설정 파일을 파싱할 수 있다는 것과 운영에 안전하게 적용할 수 있다는 것은 서로 다른 조건이다.</aside><nav class="toc"><a href="#s0">1. 빈 설정 목록이 발생하는 과정</a><a href="#s1">2. 설정의 구조·의미·최신성 검사</a><a href="#s2">3. 실제 영향을 받는 대상을 나눠 적용</a><a href="#s3">4. 설정 상태에 따른 경보와 티켓</a><a href="#s4">5. 실패 조건을 포함한 회귀 테스트</a></nav><p>설정만 갱신한 뒤 모든 주문 서버가 접속할 재고 서버를 찾지 못하는 사례를 가정하자. 설정 파일에는 문법적으로 올바른 빈 배열인 <code>[]</code>가 들어 있다. 필요한 대상이 모두 삭제될 수 있으므로 구조 검사 외에 별도의 검사가 필요하다.</p>
+<h2 id="s0">1. 빈 설정 목록이 발생하는 과정</h2>
+<p>설정 생성기가 원본 목록을 읽다 실패했고, 예외 처리에서 빈 목록을 반환했다고 하자. 배포기는 배열 형식만 확인한 뒤 새 버전으로 배포했다. 주문 서버는 이 목록에 따라 연결을 모두 제거했다.</p>
+<p>형식 검사는 파일을 읽을 수 있는지만 확인한다. 운영 중 240대였던 대상이 한 번에 모두 사라져도 되는지 판단하려면 서비스에서 허용하는 변경 규칙을 확인해야 한다.</p>
+<h2 id="s1">2. 설정의 구조·의미·최신성 검사</h2>
+<p>구조 검사에서는 필수 주소와 포트가 있는지 확인한다. 의미 검사에서는 유효한 지역의 대상이 모두 없어지거나 특정 구역의 목록만 누락됐는지 본다. 새로 받은 파일이라도 오래전에 생성됐을 수 있으므로 작성 시각과 최신 버전도 확인한다.</p>
+<p>의심스러운 설정을 거부한 뒤, 사용할 수 있는 마지막 정상 설정을 유지하고 거부한 버전과 이유를 기록한다. 이전 설정에 유효기간이 있다면 끝나기 전에 새 설정을 준비할 시간도 확보해야 한다.</p>
+<details><summary>이전 설정을 언제까지나 유지하면 될까?</summary><div class="answer"><p>폐기한 주소가 다른 서비스에 배정됐거나 권한이 철회됐을 가능성도 있다. 만료된 값을 사용하면 안 되는 경우와 오래된 값을 잠시 사용해도 되는 경우를 구분한다. 계획에 따른 전체 중단은 별도의 승인 조건으로 처리할 수 있다.</p></div></details>
+<h2 id="s2">3. 실제 영향을 받는 대상을 나눠 적용</h2>
+<p>일부 배포기에만 먼저 적용했더라도 배포기가 공용 설정 저장소를 변경하고 모든 서비스가 새 값을 읽으면 고객 전체에 영향이 간다. 배포한 프로세스 수가 아닌 실제 설정을 받은 소비자 수를 줄여서 단계적으로 변경한다.</p>
+<p>한 지역의 낮은 부하 시간대에서 검증했다고 다른 지역의 높은 부하도 견딘다고 단정할 수 없다. 단계별 검증에서 트래픽을 실제로 받았는지와 지역·시간대 조건도 확인한다.</p>
 <details><summary>무엇을 보고 다음 단계로 갈까?</summary><div class="answer"><p>새 버전을 받은 대상 수, 실제 주문 완료율, 지연과 이전 설정으로 돌아가는 데 걸리는 시간을 본다. 배포기 성공 메시지만으로는 주문이 한 건이라도 성공했는지 모른다.</p></div></details>
-<h2 id="s3">4. 새벽에 깨울 일과 아침에 고칠 일</h2>
-<p>전체 대상이 사라져 주문이 실패하고 있다면 당직자가 즉시 대응한다. 새 설정을 거부했지만 유효한 이전 설정이 며칠 더 유지되고 자동 갱신도 가능하다면 기한 있는 티켓으로 처리할 수 있다. 버전마다 몇 대가 읽었는지는 나중에 조사할 기록으로 남긴다.</p>
-<p>같은 상황도 시간이 지나면 달라진다. 만료가 10분 남았고 재발급에 20분 걸린다면 이미 늦다. 만료 시각에서 필요한 복구 시간과 여유를 거꾸로 뺀다.</p>
-<h2 id="s4">5. 수정 뒤에 다시 넣어 볼 입력</h2>
-<p>빈 목록, 절반만 온 목록, 기한이 지난 정상 목록, 승인된 센터 철수 계획을 차례로 넣어 본다. 앞의 세 가지에는 기존 서비스가 유지되고 이유가 남는지, 마지막에는 필요한 변경이 실제로 되는지 확인한다.</p>
-<details><summary>회고에는 무엇을 남기나?</summary><div class="answer"><p>‘파일 확인 철저’ 대신 어느 단계에서 빈 목록을 만들었고 어디서 막을 수 있었는지 적는다. 같은 경로를 쓰는 다른 서비스도 찾아 공용 검사에 넣을 조건과 서비스별 예외를 구분한다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 부록 B · A Collection of Best Practices for Production Services. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-appendix-a.html">← 99.99%면 한 달에 몇 분까지 멈춰도 될까?</a></p><p><a href="/posts/sre-appendix-c.html">장애 중에 합류한 사람이 첫 화면에서 알아야 할 것 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
+<h2 id="s3">4. 설정 상태에 따른 경보와 티켓</h2>
+<p>전체 대상이 사라져 실제 주문이 실패하면 당직자에게 긴급 알림을 보낸다. 새 설정은 거부됐지만 사용 가능한 이전 설정이 충분히 남아 있고 자동 갱신도 가능하다면 기한 있는 티켓으로 처리할 수 있다. 각 버전이 적용된 서버 수는 조사 자료로 저장한다.</p>
+<p>만료까지 10분 남은 상태에서 설정 재발급에 20분이 필요하다면 이미 제시간에 복구할 수 없을 가능성이 높다. 알림 기한은 만료 시각보다 필요한 대응 시간과 여유를 충분히 앞서도록 정한다.</p>
+<h2 id="s4">5. 실패 조건을 포함한 회귀 테스트</h2>
+<p>회귀 테스트에는 빈 목록, 원래 대상의 일부만 담긴 목록, 만료된 정상 목록, 승인된 센터 철수 목록을 넣는다. 잘못된 입력에는 기존 서비스가 유지되고 거부 사유가 남는지, 승인된 변경은 실제 적용되는지 확인한다.</p>
+<details><summary>회고에는 무엇을 남기나?</summary><div class="answer"><p>회고에는 파일을 확인하라는 당부보다 어떤 단계에서 빈 배열을 반환했고 어느 단계가 이를 검증하지 않았는지 기록한다. 같은 설정 경로를 사용하는 다른 서비스도 검토하고 공용 검사와 서비스별 승인 예외를 구분한다.</p></div></details></article><footer>읽은 글 · <cite>Site Reliability Engineering</cite> (O’Reilly, 2016), 부록 B · A Collection of Best Practices for Production Services. 책의 사례는 출간 당시 기준이다. 별도로 구성한 쇼핑몰 상황과 연습 문제는 학습용 예시다.<p><a href="/posts/sre-appendix-a.html">← 가용성 목표를 실제 장애 허용 시간으로 계산하기</a></p><p><a href="/posts/sre-appendix-c.html">장애 상황판에 남길 정보: 사건 번호, 조치, 종료 조건 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>

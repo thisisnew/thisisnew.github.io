@@ -1,44 +1,37 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="이번 달 비용은 100만 원입니다. 주문팀이 직접 쓴 금액은 40만 원, 검색팀은 20만 원입니다. 나머지 40만 원을 누가 썼는지 알아봅니다."><title>AWS 21 · 주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-21.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 21 / 22 · 기초부터 읽기</p><h1>주문팀과 검색팀이 같이 쓰는 서버 비용은 어떻게 나눌까?</h1><p class="lead">이번 달 비용은 100만 원입니다. 주문팀이 직접 쓴 금액은 40만 원, 검색팀은 20만 원입니다. 나머지 40만 원을 누가 썼는지 알아봅니다.</p></header><article><section class="walk beginner"><pre><code>주문팀 전용  40만 원
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서비스별로 직접 사용한 비용과 여러 팀이 함께 쓰는 금액을 구분하고 합리적인 배분 기준을 정하는 방법입니다."><title>AWS 21 · AWS 비용 설계: 태그와 공용 비용 배분 (COST 1~4) | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-21.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 21 / 22 · 기초부터 읽기</p><h1>AWS 비용 설계: 태그와 공용 비용 배분 (COST 1~4)</h1><p class="lead">서비스별로 직접 사용한 비용과 여러 팀이 함께 쓰는 금액을 구분하고 합리적인 배분 기준을 정하는 방법입니다.</p></header><article><section class="walk beginner"><pre><code>주문팀 전용  40만 원
 검색팀 전용  20만 원
-공용 자원    40만 원</code></pre><h3><span class="seq">1</span> 먼저 주인을 아는 자원부터 표시합니다</h3><p>서버나 저장소에 팀과 서비스 이름을 태그로 붙입니다. 비용 배분에 쓸 태그를 활성화하고 청구 자료에 들어오는지 확인합니다.</p>
-<p>태그가 빠진 자원과 실제 두 팀이 함께 쓰는 자원을 구분합니다.</p>
-<h3><span class="seq">2</span> 공용 비용의 기준을 합의합니다</h3><p>공용 비용이 로그 저장료이고 저장 기간과 단가가 같다고 합시다. 로그 양을 보니 주문팀 75%, 검색팀 25%입니다.</p>
-<p>40만 원에 각각 비율을 곱하면 30만 원과 10만 원입니다.</p>
-<h3><span class="seq">3</span> 처음 금액에 더합니다</h3><p>주문팀은 40만 원에 30만 원을 더해 70만 원, 검색팀은 20만 원에 10만 원을 더해 30만 원입니다.</p>
-<p>합계가 청구서의 100만 원과 맞습니다. 다음 달에는 로그가 늘어난 이유도 해당 팀이 찾을 수 있습니다.</p><section class="try-it"><h3>공용 DB 비용까지 로그 비율로 나눠도 될까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>DB 비용이 무엇에 따라 달라지는지 다시 본다</summary><p><strong>맞습니다.</strong> 로그를 적게 남기는 팀이 DB를 훨씬 많이 사용할 수 있습니다. 자원별로 설명 가능한 기준을 정합니다.</p></details><details name="choice" class="choice"><summary>모든 공용 비용에 75%와 25%를 쓴다</summary><p><strong>다시 생각해 보세요.</strong> 간단하지만 두 팀의 실제 DB 사용량과 관계가 없을 수 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-22.html">다음 글 · 행사에만 쓰는 서버까지 장기 약정을 해야 할까? →</a></section><details class="extension"><summary>더 공부하기 · 비용 심화 1: 팀이 비용을 소유하고 설명하는 체계 만들기</summary><p class="subtitle"><strong>공용 인프라 비용을 팀별로 어떻게 나눠야 납득할 수 있을까?</strong></p>
+공용 자원    40만 원</code></pre><h3><span class="seq">1</span> 비용이 발생한 자원의 담당 팀 확인</h3><p>이번 달 청구 금액이 총 100만 원이고 주문팀 직접 사용료 40만 원, 검색팀 직접 사용료 20만 원, 공용 비용 40만 원이라고 가정합니다.</p><p>팀과 서비스 이름을 태그로 등록하고 비용 배분에 사용할 태그를 활성화합니다. 담당 팀이 빠져서 구분되지 않는 비용과 실제 공용 비용은 따로 봅니다.</p><h3><span class="seq">2</span> 공용 비용 배분 기준 정하기</h3><p>공용 로그 저장료의 단가와 보존 기간이 같고, 로그 저장량의 75%가 주문팀, 25%가 검색팀이라고 합시다. 공용 40만 원을 이 비율로 나누면 주문팀 30만 원, 검색팀 10만 원입니다.</p><p>단가가 다른 로그를 단순히 건수 비율로 배분하면 실제 사용 비용과 다를 수 있습니다. 각 팀과 계산 기준을 합의합니다.</p><h3><span class="seq">3</span> 팀별 비용 합산하기</h3><p>주문팀은 직접 사용료 40만 원에 공용 비용 30만 원을 더해 70만 원, 검색팀은 20만 원에 10만 원을 더해 30만 원입니다. 두 금액의 합이 청구서의 100만 원과 일치합니다.</p><p>다음 달 로그 비용이 증가했을 때도 어떤 팀의 로그 사용량이 바뀌었는지 비교할 수 있습니다.</p><section class="try-it"><h3>공용 DB 비용까지 로그 비율로 나눠도 될까요?</h3><details name="choice" class="choice"><summary>DB 비용이 무엇에 따라 달라지는지 다시 본다</summary><p><strong>맞습니다.</strong> 로그를 적게 남기는 팀이 DB를 훨씬 많이 사용할 수 있습니다. 자원별로 설명 가능한 기준을 정합니다.</p></details><details name="choice" class="choice"><summary>모든 공용 비용에 75%와 25%를 쓴다</summary><p><strong>다시 생각해 보세요.</strong> 간단하지만 두 팀의 실제 DB 사용량과 관계가 없을 수 있습니다.</p></details></section><a class="continue" href="/posts/aws-study-22.html">다음 글 · AWS 비용 설계: 사용량 최적화와 요금 약정 (COST 5~11) →</a></section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>공용 인프라 비용을 팀별로 어떻게 나눠야 납득할 수 있을까?</strong></p>
 <p>직접 사용한 자원은 해당 팀에 연결하고, 공용 자원은 비용이 늘어나는 원인에 맞춰 배분하세요. 기준을 정하지 못한 금액은 따로 보여 주는 편이 좋습니다.</p>
-<p class="note">장애 상황과 계산에 쓴 수치는 이해를 돕기 위해 가정했습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">고정비와 변동비를 섞지 않고 계산하기</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">같은 120만 원을 나누는 두 방식</a></li>
-<li><a href="#section-2">COST 1: 소유자와 재무·기술 협업</a></li>
-<li><a href="#section-3">단위 원가와 사업 가치</a></li>
-<li><a href="#section-4">COST 2: 사용량을 관리하는 정책</a></li>
-<li><a href="#section-5">COST 3: 태그에서 비용 배분까지</a></li>
-<li><a href="#section-6">COST 4: 폐기는 설계의 마지막 단계</a></li>
-<li><a href="#section-7">가상 사례: 비용은 줄었는데 장애가 늘었다</a></li>
-<li><a href="#worked-example">고정비와 변동비를 섞지 않고 계산하기</a></li>
+<aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">직접 비용과 공용 비용 계산</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">공용 비용의 배분 기준</a></li>
+<li><a href="#section-2">COST 1: 비용 책임과 협업</a></li>
+<li><a href="#section-3">단위 원가와 사업 목표</a></li>
+<li><a href="#section-4">COST 2: 사용량 관리 정책</a></li>
+<li><a href="#section-5">COST 3: 태그와 비용 배분</a></li>
+<li><a href="#section-6">COST 4: 사용하지 않는 자원 정리</a></li>
+<li><a href="#section-7">예시: 비용 절감 이후 장애 증가</a></li>
+<li><a href="#worked-example">직접 비용과 공용 비용 계산</a></li>
 <li><a href="#section-8">면접 질문과 답변</a></li>
-<li><a href="#section-9">비용을 책임자와 사업 결과에 연결하기</a></li>
-<li><a href="#section-10">비용 문화와 기술 판단</a></li>
-<li><a href="#section-11">주인이 없는 자원 비용</a></li>
-<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">같은 120만 원을 나누는 두 방식</h2>
-<p>두 팀이 공용 서비스를 씁니다. 요청 수는 A팀 80%, B팀 20%입니다. 120만 원을 요청 수로 나누면 A팀은 96만 원, B팀은 24만 원입니다. 그런데 B팀의 요청이 대부분 큰 파일 다운로드라면 어떨까요?</p>
-<p>비용 대부분이 전송량에서 나오고 B팀이 전체 바이트의 70%를 썼다면 같은 금액을 전송량으로 나눴을 때 B팀 몫은 84만 원입니다. 청구액이 같아도 무엇을 세는지에 따라 어느 팀이 개선할 수 있는지 달라집니다.</p>
-<h2 id="section-2">COST 1: 소유자와 재무·기술 협업</h2>
-<p>기술 팀은 요청량과 자원 구조를 알고 재무 팀은 예산과 회계 기준을 압니다. 서로 다른 비용 정의를 사용하면 같은 보고서도 다르게 해석합니다. 선결제와 월별 상각, 할인·크레딧·세금 포함 여부를 합의해야 합니다.</p>
-<p>비용 소유자는 청구를 전달받는 사람만이 아니라 사용 이유와 개선 우선순위를 설명할 책임자입니다.</p>
+<li><a href="#section-9">팀별 비용과 단위 원가</a></li>
+<li><a href="#section-10">비용 관리와 설계 결정</a></li>
+<li><a href="#section-11">비용 소유자 조사 연습</a></li>
+<li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">공용 비용의 배분 기준</h2>
+<p>공용 서비스 요금이 120만 원입니다. A팀이 요청의 80%를, B팀이 20%를 보냈다면 요청 수를 기준으로 A팀 96만 원, B팀 24만 원을 배분합니다.</p><p>실제로 비용 대부분이 다운로드한 데이터의 양에서 생기고 B팀이 70%의 데이터를 전송했다면 전송량 기준 B팀 몫은 84만 원입니다. 비용이 발생한 원인과 배분 기준이 맞아야 팀별 개선 방향을 정하기 좋습니다.</p><h2 id="section-2">COST 1: 비용 책임과 협업</h2>
+<p>기술 팀은 서버와 요청량 등 자원 사용 현황을 알고 있고 재무 팀은 회사의 예산 및 회계 기준을 담당합니다. 두 팀이 비용을 비교하는 기준을 서로 다르게 잡으면 같은 청구 자료로도 결론이 달라질 수 있습니다.</p><p>미리 지불한 금액을 월별 비용으로 어떻게 나눌지, 할인이나 크레딧과 세금을 포함할지부터 정합니다.</p><p>비용 소유자는 청구를 전달받는 사람만이 아니라 사용 이유와 개선 우선순위를 설명할 책임자입니다.</p>
 <p>COST01-BP01~09는 비용의 소유권을 정하고 재무·기술 담당자가 협업하는 내용을 다룹니다. 예산·예측, 업무 프로세스의 비용 인식, 보고·알림, 선제 모니터링도 포함합니다.</p>
 <p>새 서비스 파악, 비용 관리 문화, 비즈니스 가치 정량화도 검토합니다. 설계 리뷰와 출시 승인에서 예상 비용을 검토하고 배포 후 실제 사용과 비교합니다. 예측은 단일 숫자보다 기본·성장·피크 시나리오로 만들면 불확실성을 드러내기 좋습니다.</p>
 <p>개발자가 비용을 줄였다고 무조건 보상하면 신뢰성과 관찰성을 숨기며 줄이는 역효과가 생길 수 있습니다. 비용과 SLO·보안·처리량을 함께 평가해야 합니다. 좋은 문화는 지출을 숨기지 않고 빠르게 발견하고 설명할 수 있게 만드는 것입니다.</p>
-<h2 id="section-3">단위 원가와 사업 가치</h2>
+<h2 id="section-3">단위 원가와 사업 목표</h2>
 <p>가상으로 월 비용이 1,000만 원, 정상 처리 주문이 100만 건이면 주문당 10원입니다. 다음 달 비용이 1,200만 원, 정상 처리 주문이 150만 건이면 주문당 8원입니다.</p>
 <p>총액은 늘었지만 단위당 비용은 줄었습니다. 반대로 실패한 요청을 포함해 분모를 부풀리면 효율이 좋아 보일 수 있으므로 지표 정의가 중요합니다.</p>
 <p>고객별 원가·창고별 처리 원가·성공한 이미지 분석당 비용처럼 사업과 연결되는 단위를 선택합니다. 비용 감소가 개발자 시간을 절약하거나 장애 손실을 줄이는 효과도 포함합니다.</p>
 <p>공통 플랫폼 비용을 무조건 요청 수로 배분하면 데이터 저장을 많이 사용하는 팀의 비용을 잘못 설명할 수 있어 구성 요소별 배분 기준이 필요합니다.</p>
-<h2 id="section-4">COST 2: 사용량을 관리하는 정책</h2>
+<h2 id="section-4">COST 2: 사용량 관리 정책</h2>
 <p>조직 요구에 맞는 정책, 목표, 계정 구조, 역할, 통제 기능, 프로젝트 수명주기가 COST02-BP01~06입니다. 개발·운영 계정을 나누고 사용 가능한 리전·자원 유형·권한을 관리할 수 있습니다.</p>
 <p>그러나 비용 절감을 위해 장애 복구 리전 사용을 막으면 신뢰성 요구와 충돌합니다. 예외와 승인·만료를 함께 설계합니다.</p>
 <p>예산 경보는 하드 지출 차단과 다릅니다. 할당량과 정책은 자원 생성을 제한할 수 있지만 모든 비용을 정확히 금액 기준으로 제어하지는 않습니다. 임시 프로젝트에는 소유자·예상 종료일·비용 센터·환경 태그를 요구하고 종료 후 정리를 추적합니다.</p>
 <p>프로젝트가 끝났는데 로그와 볼륨·스냅샷·네트워크 자원이 남는 일이 흔하므로 자원 목록을 기준으로 검토합니다.</p>
-<h2 id="section-5">COST 3: 태그에서 비용 배분까지</h2>
+<h2 id="section-5">COST 3: 태그와 비용 배분</h2>
 <p>상세 데이터 구성, 조직 정보 추가, 귀속 범주, 조직 지표, 도구 설정, 업무 지표 기반 배분이 COST03-BP01~06입니다. 태그는 키 이름과 값의 규칙·필수 여부·소유자·변경 권한을 정해야 합니다. <code>Team</code>, <code>team</code>, <code>owner</code>가 제각각이면 집계가 깨집니다. 비용 배분 태그는 필요한 활성화와 적용 범위를 확인하며 태그 추가가 모든 과거 청구를 자동 재분류한다고 가정하지 않습니다.</p>
 <p>showback은 비용을 보여 주는 것, chargeback은 내부적으로 비용을 청구·배분하는 방식으로 구분할 수 있습니다. 공유 NAT·보안 로그·지원 비용·약정 할인은 직접 귀속이 어려울 수 있습니다.</p>
 <p>고정 배분·비례 배분·사용량 배분 중 무엇을 선택했는지 공개하고 미분류 비용 비중을 관리합니다. 완벽한 정밀도보다 일관되고 행동 가능한 규칙이 먼저일 수 있습니다.</p>
@@ -76,17 +69,17 @@
 <td>할인과 선결제 기준 통일</td>
 </tr>
 </tbody></table>
-<h2 id="section-6">COST 4: 폐기는 설계의 마지막 단계</h2>
+<h2 id="section-6">COST 4: 사용하지 않는 자원 정리</h2>
 <p>수명주기 추적, 폐기 프로세스, 실제 폐기, 자동 폐기, 보존 정책이 COST04-BP01~05입니다. 자원을 지울 때는 의존성과 복구 요구를 확인합니다.</p>
 <p>로드 밸런서를 지워도 디스크·스냅샷·로그·IP·endpoint가 남을 수 있고 키를 지우면 필요한 백업까지 못 읽게 될 수 있습니다. 삭제 순서와 소유자 확인이 필요합니다.</p>
 <p>자동 폐기는 먼저 dry-run 목록과 예외를 확인하는 단계로 도입할 수 있습니다. 일정 시간이 지났다는 사실만으로 운영 자원을 삭제하지 않도록 환경·소유자·사용 기록·보존 요구를 결합합니다.</p>
 <p>중지와 삭제도 구분합니다. 중지된 컴퓨팅에 연결된 저장소와 약정 비용은 남을 수 있습니다.</p>
 <p>데이터 보존은 비용·규정·보안·복구의 교차점입니다. 모든 로그를 영구 보관하면 비용과 노출면이 늘지만, 필요한 감사 기록을 너무 빨리 지우면 사고 조사와 의무를 충족하지 못합니다. 데이터 종류별 기간과 계층 이동·삭제를 정의하고 실제 적용을 확인합니다.</p>
-<h2 id="section-7">가상 사례: 비용은 줄었는데 장애가 늘었다</h2>
+<h2 id="section-7">예시: 비용 절감 이후 장애 증가</h2>
 <p>팀이 로그 보관과 여유 인스턴스를 동시에 줄여 월 비용을 낮췄습니다. 이후 피크 때 오류가 늘고 조사할 로그도 없어 복구가 늦었습니다. 총 청구 절감만 보면 성공처럼 보이지만 사업 손실과 운영 시간이 증가했습니다.</p>
 <p>개선안은 필요한 SLO·보존·장애 여유를 먼저 정하고 불필요한 고빈도 로그와 중복 자원처럼 영향이 적은 낭비를 찾아 줄이는 것입니다.</p>
 <p>실습으로 자신의 가상 서비스에 비용 소유자·업무 단위·예측 범위·태그·경보·폐기 조건을 한 페이지로 작성해 보세요. “비용 팀이 알아서 한다”라는 칸이 있으면 기술적 사용량과 재무 숫자를 연결할 책임이 비어 있을 수 있습니다.</p>
-<h2 id="worked-example">고정비와 변동비를 섞지 않고 계산하기</h2>
+<h2 id="worked-example">직접 비용과 공용 비용 계산</h2>
 <p>기본 운영비 40만 원은 두 팀이 절반씩 부담하고, 전송비 80만 원만 사용량대로 나누기로 했습니다. A팀은 20 + 24로 44만 원, B팀은 20 + 56으로 76만 원입니다. 합계가 청구액과 맞는지도 확인합니다.</p>
 <table><thead><tr><th scope="col">공용비 배분 기준</th><th scope="col">A팀 / B팀</th></tr></thead><tbody><tr><td>요청 수만 사용</td><td>96만 원 / 24만 원</td></tr>
 <tr><td>전송량만 사용</td><td>36만 원 / 84만 원</td></tr>
@@ -98,7 +91,7 @@
 <details class="question"><summary>주문당 비용이 줄면 항상 좋은가요?</summary><div class="answer"><p>정상 처리·품질·SLO가 유지되는지 확인해야 합니다. 실패 요청을 분모에 넣거나 관찰성을 제거해 비용을 낮추면 지표가 왜곡됩니다. 어떤 업무 결과를 어떤 비용 범위로 나눴는지 정의를 고정합니다.</p></div></details>
 <details class="question"><summary>임시 자원은 자동 삭제하면 되지 않나요?</summary><div class="answer"><p>소유자·환경·만료·보존·의존성을 확인한 정책이 필요합니다. 테스트 자원처럼 보여도 중요한 데이터가 남아 있을 수 있습니다. dry-run·알림·예외·복구 절차를 통해 안전하게 자동화하고 실제 삭제 결과를 확인합니다.</p></div></details>
 
-<h2 id="section-9">비용을 책임자와 사업 결과에 연결하기</h2>
+<h2 id="section-9">팀별 비용과 단위 원가</h2>
 <h3>태그를 붙여도 공용 DB 비용이 안 나뉘는 이유</h3>
 <p>한 DB 인스턴스를 세 팀이 공유하고 있습니다. 인스턴스에 플랫폼 팀 태그를 붙이면 관리자는 알 수 있지만 각 팀의 쿼리가 얼마나 자원을 썼는지는 알 수 없습니다.</p>
 <p>팀별 사용량을 신뢰할 만하게 측정하기 어렵다면 공용 비용으로 공개하거나 합의한 비율로 배분하고 그 기준을 남기세요.</p>
@@ -112,8 +105,8 @@
 <p>반대로 고해상도 사진 비중이 늘면 같은 건수라도 정상적인 비용 증가일 수 있으므로 작업 난도별로 나누어 봅니다.</p>
 <p>가상으로 비용이 100에서 120으로 늘고 성공 처리량이 1만에서 2만으로 늘었다면 건당 비용은 0.01에서 0.006으로 줄어 40% 개선됩니다. 실제 통화나 AWS 가격이 아닌 비율 설명입니다. 총비용과 단위 원가를 함께 보면 성장과 낭비를 더 잘 구분할 수 있습니다.</p>
 <h3>예산 운영은 예측·실행·학습의 반복</h3>
-<p>이번 달 예상 요청량과 작업당 자원 사용량으로 비용을 추정하고 실제와 비교합니다. 차이를 가격·사용량·할인·아키텍처 변경·재처리로 나눕니다. 예측이 틀렸다는 이유로 담당자를 탓하기보다 어떤 가정이 달랐는지 수정해야 다음 계획이 좋아집니다. 비용 데이터의 지연과 일회성 크레딧도 해석에 포함합니다.</p>
-<p>재무팀은 약정·현금 흐름·예산을 알고 엔지니어는 부하·제약·대체 설계를 압니다. 한쪽만으로는 할인은 받았지만 쓰지 않는 자원을 만들거나, 단기 비용은 줄였지만 장기 운영 부담을 늘릴 수 있습니다. 정기 검토에서는 큰 항목과 변화 이유, 실행 가능한 개선안을 함께 봅니다.</p>
+<p>이번 달 예상 요청량과 작업당 자원 사용량으로 비용을 추정하고 실제와 비교합니다. 차이를 가격·사용량·할인·아키텍처 변경·재처리로 나눕니다. 예측이 틀렸다는 이유로 담당자를 탓하기보다 어떤 가정이 달랐는지 수정해야 다음 계획이 좋아집니다.</p>
+<p>비용 데이터의 지연과 일회성 크레딧도 해석에 포함합니다.</p><p>재무팀은 약정·현금 흐름·예산을 알고 엔지니어는 부하·제약·대체 설계를 압니다. 한쪽만으로는 할인은 받았지만 쓰지 않는 자원을 만들거나, 단기 비용은 줄였지만 장기 운영 부담을 늘릴 수 있습니다. 정기 검토에서는 큰 항목과 변화 이유, 실행 가능한 개선안을 함께 봅니다.</p>
 <h3>자원 폐기에 종료 기준이 필요한 이유</h3>
 <p>프로젝트 종료 후 서버만 지워도 볼륨·스냅샷·객체 버전·로그·IP·DNS·secret·약정은 남을 수 있습니다. 반대로 무조건 모두 지우면 감사·복구·다른 시스템 참조를 잃을 수 있습니다. 자원의 의존성과 보존 요구를 확인하고 주인에게 검토받는 절차가 필요합니다.</p>
 <table>
@@ -144,13 +137,13 @@
 <td>남은 자원·약정 확인</td>
 </tr>
 </tbody></table>
-<h2 id="section-10">비용 문화와 기술 판단</h2>
+<h2 id="section-10">비용 관리와 설계 결정</h2>
 <details class="question"><summary>모든 팀에 비용 20% 절감을 요구하면 공평한가요?</summary><div class="answer"><p>이미 효율적인 팀과 낭비가 많은 팀, 성장하는 제품과 축소되는 제품을 같은 비율로 평가하면 왜곡될 수 있습니다. 서비스 목표와 단위 원가, 성장, 공통 비용을 함께 봅니다.</p><p><strong>대안:</strong> 팀별 주요 사용량과 개선 기회를 확인하고 요구 품질을 유지하는 절감안을 합의합니다. 비용만 낮추려고 필요한 백업이나 모니터링을 없애는 유인을 만들지 않습니다.</p></div></details>
 <details class="question"><summary>태그가 없는 자원은 바로 삭제해도 되나요?</summary><div class="answer"><p>소유권이 불명확하다는 위험 신호이지 불필요하다는 증거는 아닙니다. 생성 기록·연결·사용 지표로 소유자를 찾고 영향과 보존 요구를 검토해야 합니다.</p><p><strong>예방:</strong> 생성 단계에서 태그를 적용하고 실험 자원에는 만료와 정리 절차를 둡니다. 기존 운영 자원을 일괄 삭제하는 대신 조사·격리·확인 가능한 정리 흐름을 만듭니다.</p></div></details>
 <details class="question"><summary>공유 플랫폼 비용은 사용량으로 나누면 정확한가요?</summary><div class="answer"><p>어떤 사용량을 쓰는지에 따라 다릅니다. 요청 수가 같아도 데이터 크기·CPU·보존 시간이 다를 수 있습니다. 측정 가능한 주요 원가 요인을 선택하고 고정 비용과 변동 비용을 구분합니다.</p><p><strong>실무:</strong> 완벽한 정밀도를 위해 측정 체계에 더 큰 비용을 쓰지 않도록 적정 수준을 찾습니다. 배분 규칙과 오차를 공개하고 조직이 이해할 수 있어야 합니다.</p></div></details>
 <details class="question"><summary>비용 절감 프로젝트의 완료는 청구서 감소인가요?</summary><div class="answer"><p>같은 업무 품질과 비교 가능한 사용량에서 효과가 지속되는지 확인해야 합니다. 일시적인 트래픽 감소나 크레딧으로 줄어든 금액을 개선 성과로 잡으면 안 됩니다.</p><p><strong>완료 기준:</strong> 절감 근거, 품질 지표, 운영 부담 변화, 재증가 방지 장치와 담당자를 남깁니다. 자동 정리나 보존 정책처럼 반복 가능한 개선이 일회성 수동 정리보다 유지하기 쉽습니다.</p></div></details>
 
-<h2 id="section-11">주인이 없는 자원 비용</h2>
+<h2 id="section-11">비용 소유자 조사 연습</h2>
 <p>비용 보고서에 사용량이 적은 DB가 발견됐지만 담당 태그가 없습니다. 최근 일주일 CPU가 낮다는 이유로 삭제하려 합니다. 비용 담당자로서 어떤 절차를 제안할까요?</p>
 <details class="question"><summary>풀이와 조건이 바뀌었을 때의 답</summary><div class="answer"><p><strong>사용 의미 확인:</strong> 월말 배치·재해 복구 대기·감사 조회용 자원일 수 있습니다. CPU 외에 연결·쿼리·저장·스케줄과 생성 기록을 확인하고 관련 팀에서 소유자를 찾습니다.</p><p><strong>보존과 의존성:</strong> 다른 앱·보고서가 참조하는지, 데이터 보존 요구와 복원 절차가 있는지 확인합니다. 낮은 사용량과 불필요함은 다른 판단입니다.</p><p><strong>조치:</strong> 적정 크기·스케줄 조정·통합·폐기 중 요구를 만족하는 방법을 고릅니다. 삭제를 선택했다면 승인된 보존·복구 절차와 영향 확인이 선행되어야 합니다.</p><p><strong>재발 방지:</strong> 생성 시 소유자와 목적·만료·검토 날짜를 기록하고 누락을 찾는 절차를 만듭니다. 이번 청구서를 줄이는 것뿐 아니라 같은 미확인 비용이 다시 쌓이지 않게 합니다.</p></div></details>
 
@@ -161,4 +154,4 @@
 <li><a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html">비용 배분 태그</a></li>
 <li><a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html">AWS Budgets</a></li>
 </ul>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-20.html">← 20 · 쿼리는 빠른데 상품 목록은 왜 1초나 걸릴까?</a><a href="/posts/aws-study-22.html">22 · 행사에만 쓰는 서버까지 장기 약정을 해야 할까? →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/aws-study-20.html">← 20 · AWS 성능 설계: DB 조회와 네트워크 요청 최적화</a><a href="/posts/aws-study-22.html">22 · AWS 비용 설계: 사용량 최적화와 요금 약정 (COST 5~11) →</a></nav><footer>AWS SAA 학습 연재 · <a href="/learning/aws/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

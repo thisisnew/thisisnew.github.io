@@ -1,18 +1,21 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="AI 하나한테 다 묻는 대신 역할을 나눠주는 macOS 앱 DOUGLAS를 만든 이유."><title>DOUGLAS 개발기 01 · AI한테 역할을 나눠주면 어떨까 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="담당자를 골라 작업을 나누고 결과를 모으는 macOS 앱 DOUGLAS를 만든 과정."><title>DOUGLAS 개발기 01 · AI 에이전트에 일을 나눠 맡기는 앱 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="douglas">
 <main class="dougle-story">
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
-<header><p class="meta">DOUGLAS 개발기 01 / 06</p><h1>AI한테 역할을 나눠주면 어떨까</h1></header>
+<header><p class="meta">DOUGLAS 개발기 01 / 06</p><h1>AI 에이전트에 일을 나눠 맡기는 앱</h1></header>
 <article>
-<p><a href="/?category=project#archive">더글</a>보다 여덟 달쯤 먼저 만든 게 있다. 이름이 DOUGLAS라서 헷갈리기 쉬운데 다른 물건이다. 더글은 정리해둔 문서를 보고 질문에 답하는 도구이고, <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>는 AI 에이전트 여러 명한테 일을 시키는 macOS 앱이다. 메뉴바에 떠 있다가 누르면 옆에 창이 열린다.</p>
-<p>AI 하나한테 기획부터 구현, 검토까지 다 시키는 대신 백엔드 담당, 프론트 담당처럼 역할을 나눠두면 어떨까 싶었다. 마침 OOP 세미나를 준비하던 때라 ‘묻지 말고 시켜라’가 머릿속에 있었고, 처음엔 이 아이디어를 ‘사장님 모드’라고 불렀다. 사장이 할 일만 말하면 누가 맡을지는 알아서 정해지는 식이다. 그래서 DOUGLAS에서는 내가 담당자를 고르지 않아도 된다. 일을 던지면 DOUGLAS가 필요한 에이전트를 불러다 시키고 결과를 모아서 가져온다.</p>
-<p>대화방은 일 단위로 나눴다. 한 에이전트가 A방에서는 코드를 짜고 B방에서는 남이 짠 걸 검토할 수도 있어서 대화 기록이랑 역할은 방마다 따로 뒀다. 그런데 방을 여러 개 띄워놓고 같은 프로젝트를 건드리면 서로 파일을 덮어쓸 수 있다. 같은 저장소라도 방마다 작업 폴더가 다르면 일하는 동안 부딪힐 일은 없으니, 이건 두 번째 방부터 <a href="https://github.com/thisisnew/douglas-ai/commit/cfcac50">Git worktree를 따로 만들어주는 걸로</a> 풀었다.</p>
-<p>Swift로 만든 데 깊은 이유는 없다. 일단 빨리 만들어보고 싶었고 제일 끌리는 걸 골랐는데 나는 Swift를 모른다. 그래서 코드는 물론이고 화면 디자인까지 Claude Code가 다 했다. <a href="https://github.com/thisisnew/douglas-ai/commit/2bdb2f9">첫 커밋</a>이 2026년 2월 26일이고 쓸 수 있는 첫 버전까지 5~6일 걸렸다.</p>
-<p>여기까지만 보면 금방 만든 것 같지만 그 뒤로 고치는 데 시간이 훨씬 많이 들었다. 담당자를 엉뚱하게 고르고, 토론을 시키면 끝이 안 나고, 언제 나한테 물어봐야 하는지도 계속 바꿨다.</p>
+<p><a href="/?category=project#archive">더글</a>보다 약 8개월 먼저 만든 앱이 있다. 이름도 비슷한 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>다. 업무 지식을 정리해 질문에 답하는 더글과 달리, DOUGLAS는 여러 AI 에이전트에 작업을 맡기는 macOS 앱이다. 메뉴바에 있는 아이콘을 누르면 옆에 창이 열린다.</p>
+<p>여기서 에이전트는 맡은 역할에 따라 AI가 작업을 수행하는 단위를 말한다. AI 하나에 기획, 구현, 검토를 모두 맡기는 대신 백엔드 담당, 프론트엔드 담당처럼 역할을 나눠 쓰면 어떨까 싶었다.</p>
+<p>마침 객체 지향 프로그래밍(OOP) 세미나를 준비하던 때라 ‘묻지 말고 시켜라’라는 말이 머릿속에 있었다. 처음에는 이 아이디어를 ‘사장님 모드’라고 불렀다. 내가 할 일을 말하면 DOUGLAS가 필요한 에이전트를 골라 작업시키고 결과를 모아주는 방식이다. 나는 담당자를 하나씩 선택하지 않아도 된다.</p>
+<h2>대화방마다 작업 폴더를 분리했다</h2>
+<p>작업마다 대화방을 나누었다. 같은 에이전트가 A방에서는 코드를 작성하고 B방에서는 다른 사람이 만든 코드를 검토할 수 있으니 역할과 대화 기록은 방마다 별도로 저장했다.</p>
+<p>문제는 여러 방이 같은 저장소의 파일을 수정하는 경우였다. 그래서 두 번째 방부터 <a href="https://github.com/thisisnew/douglas-ai/commit/cfcac50">Git worktree를 따로 만들도록</a> 했다. Git worktree는 하나의 저장소에서 별도의 작업 폴더를 만들어 쓸 수 있는 기능이다. 각 방이 다른 폴더에서 작업하므로 수정하는 동안 같은 파일을 직접 덮어쓰는 충돌을 피할 수 있다. 나중에 각 작업의 코드를 합칠 때 생길 수 있는 충돌과는 별개다.</p>
+<p>Swift를 고른 데 깊은 이유는 없었다. 일단 빨리 만들어보고 싶었고 제일 끌리는 것을 골랐다. 나는 Swift를 몰랐기 때문에 코드와 화면 디자인 모두 Claude Code가 작성했다. <a href="https://github.com/thisisnew/douglas-ai/commit/2bdb2f9">첫 커밋</a>을 남긴 날이 2026년 2월 26일이고, 쓸 수 있는 첫 버전을 만드는 데 5~6일 걸렸다.</p>
+<p>그 뒤로 고치는 데 시간을 더 많이 썼다. 담당자를 잘못 선택하는 일도 있었고, 에이전트끼리 시작한 토론이 끝나지 않기도 했다. 언제 사람의 확인을 받을지도 몇 번이나 바꿨다.</p>
 </article>
-<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-02.html">02. 이건 누구한테 시켜야 하지 →</a></nav>
+<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-02.html">02. 담당 에이전트와 작업 종류 고르기 →</a></nav>
 </main>
 </body>
 </html>

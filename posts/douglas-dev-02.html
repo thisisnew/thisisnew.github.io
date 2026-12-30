@@ -1,18 +1,21 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="담당자를 대신 고르게 했더니 한국어 조사와 Jira 티켓에서 자꾸 틀렸다."><title>DOUGLAS 개발기 02 · 이건 누구한테 시켜야 하지 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="빠른 이름 검색과 LLM의 판단을 함께 쓰고 잘못된 배정을 줄이려고 수정한 내용."><title>DOUGLAS 개발기 02 · 담당 에이전트와 작업 종류 고르기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="douglas">
 <main class="dougle-story">
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
-<header><p class="meta">DOUGLAS 개발기 02 / 06</p><h1>이건 누구한테 시켜야 하지</h1></header>
+<header><p class="meta">DOUGLAS 개발기 02 / 06</p><h1>담당 에이전트와 작업 종류 고르기</h1></header>
 <article>
-<p>내가 담당자를 고르지 않아도 되게 하려면 DOUGLAS가 대신 골라야 한다. LLM한테 요청을 통째로 넘기고 골라달라고 하면 제일 편하긴 한데, 말 한마디 할 때마다 누구한테 줄지 LLM이 고민하고 있으면 속도 때문에 답답해서 못 쓴다. 그래서 ‘백엔드한테 이거 시켜’처럼 뻔한 요청은 코드로 바로 고르고 코드로 판단이 안 서는 것만 LLM한테 넘겼다.</p>
-<p>그런데 그 뻔한 요청에서 자꾸 틀렸다. 에이전트 이름은 ‘프론트’인데 사람은 ‘프론트가’, ‘백엔드를’이라고 쓰니까 <a href="https://github.com/thisisnew/douglas-ai/commit/2d18d49">이름을 못 찾았다</a>. 조사를 떼고 비교했는데도 한국어로 말을 거는 방법이 생각보다 많아서 다음 날엔 <a href="https://github.com/thisisnew/douglas-ai/commit/056f60f">‘프론트한테’, ‘프론트보고’</a>가 걸렸다.</p>
-<p>‘프론트엔드 개발자’를 찾는데 이름이 비슷한 백엔드 개발자도 후보에 올라왔다. 겹치는 낱말이 있으면 점수를 주는 방식이라 ‘개발자’가 똑같이 들어 있으니 점수를 받았다. 결국 프론트엔드와 백엔드처럼 <a href="https://github.com/thisisnew/douglas-ai/commit/a9be505">같이 나오면 안 되는 짝</a>을 정해두고 한쪽을 찾을 때 다른 쪽은 빼버렸다.</p>
-<p>LLM한테 맡긴 쪽은 Jira 티켓을 붙여놓고 ‘PR 링크만 모아줘’라고 했더니 티켓이 PDA 앱 얘기라고 앱 담당자를 데려왔다. 티켓 본문이 내가 한 말보다 훨씬 기니까 거기에 끌려간 것 같다. <a href="https://github.com/thisisnew/douglas-ai/commit/cc09c37">내 요청을 맨 앞에 두고 티켓은 참고 자료라고 적어주니</a> 나아졌다.</p>
-<p>담당자 말고 일의 종류도 골라야 했다. 간단한 질문이면 바로 답하면 되고 구현이면 계획부터 세워야 하니까. 처음엔 꼼꼼하게 나눈다고 <a href="https://github.com/thisisnew/douglas-ai/commit/ef48a66">여덟 가지</a>까지 늘렸는데 분류에 실패하면 제일 무거운 ‘구현’으로 보내고 있어서 그냥 물어본 것에도 실행 계획을 세우기 시작했다. 하루 만에 <a href="https://github.com/thisisnew/douglas-ai/commit/fe07539">네 가지로 줄이면서</a> 모르겠으면 바로 답하는 쪽으로 보냈고, 이틀 뒤엔 <a href="https://github.com/thisisnew/douglas-ai/commit/7e27e07">두 가지만 남겼다</a>. 이름만 다르고 거치는 단계는 비슷했기 때문이다. 토론은 진행 방식이 아예 달라서 <a href="https://github.com/thisisnew/douglas-ai/commit/59b3e41">나중에 따로 뺐다</a>.</p>
+<p>DOUGLAS가 내 대신 담당자를 고르려면 내가 한 말을 보고 어느 에이전트에 전달할지 정해야 한다. LLM(대규모 언어 모델)에 모든 요청을 맡겨도 되지만, 한마디 할 때마다 담당자부터 모델에게 물어보면 느려질 수 있다.</p>
+<p>그래서 ‘백엔드한테 이거 시켜’처럼 이름이 명확한 요청은 코드에서 바로 처리하고, 코드만으로 판단하기 어려운 요청만 LLM에 넘겼다.</p>
+<p>그런데 단순한 이름 검색부터 문제가 생겼다. 에이전트 이름은 ‘프론트’인데 요청에는 ‘프론트가’나 ‘백엔드를’처럼 조사가 붙어서 <a href="https://github.com/thisisnew/douglas-ai/commit/2d18d49">이름을 찾지 못했다</a>. 조사를 떼고 비교하도록 고쳤더니 다음 날에는 <a href="https://github.com/thisisnew/douglas-ai/commit/056f60f">‘프론트한테’, ‘프론트보고’</a>라는 표현이 걸렸다.</p>
+<p>이름이 비슷한 역할끼리 혼동하는 문제도 있었다. 겹치는 단어에 점수를 주는 방식이라 ‘프론트엔드 개발자’를 검색해도 ‘개발자’가 들어 있는 백엔드 담당자가 후보에 올랐다. <a href="https://github.com/thisisnew/douglas-ai/commit/a9be505">서로 혼동하지 말아야 할 역할</a>을 정해 두고 한 역할을 찾을 때 다른 쪽은 후보에서 제외했다.</p>
+<p>LLM이 담당자를 선택하는 경우에는 업무 요청을 기록한 Jira 티켓을 같이 넣고 ‘PR 링크만 모아줘’라고 요청했다. 티켓 본문이 현장 작업자가 쓰는 PDA 앱에 관한 내용이라 앱 담당자를 불러왔다. PR은 코드 변경을 검토받기 위한 요청이다. 나는 검토 요청의 링크만 모아 달라고 했는데 LLM은 더 길게 작성된 티켓 본문에 영향을 받은 것 같다. <a href="https://github.com/thisisnew/douglas-ai/commit/cc09c37">사용자가 한 요청을 맨 앞에 두고 티켓 본문은 참고 자료라고 구분</a>하니 나아졌다.</p>
+<h2>질문과 구현은 다른 작업이다</h2>
+<p>누구에게 시킬지뿐 아니라 어떤 일을 시킬지도 결정해야 했다. 단순한 질문에는 바로 답하면 되지만 코드 구현은 계획부터 세워야 하기 때문이다.</p>
+<p>처음에는 작업 종류를 <a href="https://github.com/thisisnew/douglas-ai/commit/ef48a66">여덟 가지</a>나 만들었다. 분류하지 못한 요청은 가장 처리 단계가 많은 구현 작업으로 보냈다. 그랬더니 단순히 질문해도 실행 계획을 만들었다. 하루 뒤 <a href="https://github.com/thisisnew/douglas-ai/commit/fe07539">네 가지로 줄이고</a> 분류가 안 되면 바로 답하도록 바꿨다. 이틀 뒤에는 거치는 절차가 비슷하다는 이유로 <a href="https://github.com/thisisnew/douglas-ai/commit/7e27e07">두 가지만 남겼다</a>. 토론은 절차 자체가 달라서 <a href="https://github.com/thisisnew/douglas-ai/commit/59b3e41">나중에 따로 분리했다</a>.</p>
 </article>
-<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-01.html">← 01. AI한테 역할을 나눠주면 어떨까</a><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-03.html">03. AI끼리 토론하면 답이 나아질까 →</a></nav>
+<nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-01.html">← 01. AI 에이전트에 일을 나눠 맡기는 앱</a><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-03.html">03. AI 토론은 언제 도움이 될까 →</a></nav>
 </main>
 </body>
 </html>
