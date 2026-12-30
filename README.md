@@ -91,6 +91,6 @@ python3 -m http.server 8000 -d _site
 
 ## 홈의 글 구분
 
-홈은 글을 "경험 글"과 "학습 노트"로 나누고 경험 글을 먼저 보여준다. `data-category="project"`(더글), `data-category="douglas"`(DOUGLAS), `data-category="suite"`(inbound-ai-suite) 카드는 `#experience`에, 나머지는 `#articles`에 둔다. 첫 화면에는 연재마다 앞 2편만 보이고 나머지는 "모두 보기"로 연다. 새 경험 글 주제를 만들면 `index.html`의 `experience` 목록과 `#series-more` 링크에 추가한다.
+홈은 글을 "경험 글"과 "학습 노트"로 나누고 경험 글을 먼저 보여준다. `data-category="project"`(더글), `data-category="douglas"`(DOUGLAS), `data-category="suite"`(INBOUND-AI-SUITE) 카드는 `#experience`에, 나머지는 `#articles`에 둔다. 첫 화면에는 연재마다 앞 2편만 보이고 나머지는 "모두 보기"로 연다. 새 경험 글 주제를 만들면 `index.html`의 `experience` 목록과 `#series-more` 링크에 추가한다.
 
 첫 화면에서는 학습 노트를 주제 카드(`#topics`)로만 보여준다. 주제를 고르거나 검색하거나 전체 글을 누르면 글 목록을 펼친다. 학습 노트를 추가하면 주제 카드의 편 수도 함께 고친다. 편 수가 실제 글 수와 다르면 `tools/check_categories.cjs`가 실패한다.

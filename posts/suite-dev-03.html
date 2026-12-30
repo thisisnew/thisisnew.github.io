@@ -1,18 +1,18 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="겹치는 파일을 지우고 단계마다 스킬로 쪼갰다. 지우고 나서 남은 문제도 있다."><title>inbound-ai-suite 개발기 03 · 3,532줄을 1,217줄로 줄였다 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/suite-dev-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="겹치는 파일을 지우고 단계마다 스킬로 쪼갰다. 지우고 나서 남은 문제도 있다."><title>INBOUND-AI-SUITE 개발기 03 · 3,532줄을 1,217줄로 줄였다 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/suite-dev-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="suite">
 <main class="dougle-story">
-<a class="series-home" href="/?category=suite#archive">inbound-ai-suite 개발기 · 전체 목록 →</a>
-<header><p class="meta">inbound-ai-suite 개발기 03 / 03</p><h1>3,532줄을 1,217줄로 줄였다</h1></header>
+<a class="series-home" href="/?category=suite#archive">INBOUND-AI-SUITE 개발기 · 전체 목록 →</a>
+<header><p class="meta">INBOUND-AI-SUITE 개발기 03 / 03</p><h1>3,532줄을 1,217줄로 줄였다</h1></header>
 <article>
 <p>1월 22일에 구조를 다시 잡았다. 파일은 26개에서 14개로, 줄 수는 3,532줄에서 1,217줄로 줄었다. 첫 버전에는 단계를 적은 파일이랑 에이전트를 적은 파일이 따로 있었는데, 열어보면 같은 역할이 양쪽에 적혀 있었다. 단계 파일을 지우고 지식 폴더도 통째로 지웠다.</p>
 <p>네 단계는 스킬 네 개로 쪼갰다. 티켓 분석, 코드 분석, 구현, 빌드와 PR이다. /work는 이제 순서대로 끌고 가지 않는다. 메뉴를 보여주고 고른 스킬을 부른다. 코드만 보고 싶으면 코드 분석만 부르면 된다.</p>
 <p>스킬 파일은 짧다. 누가 할지는 에이전트 파일을, 무엇을 할지는 액션 파일을 보라고 가리키기만 한다. 에이전트는 네 명이다. 꼼꼼한 BA, 호기심 많은 탐험가, TDD 장인, 꼼꼼한 릴리스 매니저. 성격을 한 줄씩 붙여줬다.</p>
 <p>깔끔하게 끝난 건 아니다. 지식 폴더를 지웠는데 액션 파일에는 그 폴더를 보라는 문장이 남았다. 없는 폴더를 보라고 시킨 셈이다. 아직도 안 고쳤다.</p>
-<p>한 달쯤 뒤인 2월 26일에 <a href="/?category=douglas#archive">DOUGLAS</a> 첫 커밋을 올렸다. 거기서도 에이전트한테 역할을 나눠줬다. inbound-ai-suite에서는 내가 메뉴에서 골랐는데, DOUGLAS에서는 누구한테 줄지를 앱이 고른다.</p>
+<p>한 달쯤 뒤인 2월 26일에 <a href="/?category=douglas#archive">DOUGLAS</a> 첫 커밋을 올렸다. 거기서도 에이전트한테 역할을 나눠줬다. INBOUND-AI-SUITE에서는 내가 메뉴에서 골랐는데, DOUGLAS에서는 누구한테 줄지를 앱이 고른다.</p>
 </article>
-<nav class="dougle-nav" aria-label="inbound-ai-suite 개발기 연재 이동"><a rel="prev" href="/posts/suite-dev-02.html">← 02. 티켓부터 PR까지 명령어 하나로</a><a href="/?category=suite#archive">연재 목록</a></nav>
+<nav class="dougle-nav" aria-label="INBOUND-AI-SUITE 개발기 연재 이동"><a rel="prev" href="/posts/suite-dev-02.html">← 02. 티켓부터 PR까지 명령어 하나로</a><a href="/?category=suite#archive">연재 목록</a></nav>
 </main>
 </body>
 </html>
