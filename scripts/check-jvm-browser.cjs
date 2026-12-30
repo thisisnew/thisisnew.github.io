@@ -20,7 +20,7 @@ const root=path.resolve(__dirname,'..');
    rows.push({width,lesson:n,questions,...state});
    if([0,5,13,16].includes(n))await page.screenshot({path:`/tmp/jvm-${n}-${width}.png`});
   }
-  await page.goto('http://127.0.0.1:8877/',{waitUntil:'domcontentloaded'});
+  await page.goto('http://127.0.0.1:8877/?category=all',{waitUntil:'domcontentloaded'});
   const cardCount=await page.locator('.post').count();
   if(Number(await page.locator('#count').textContent())!==cardCount)errors.push(`initial count ${width}`);
   await page.locator('[data-filter="jvm"]').click();

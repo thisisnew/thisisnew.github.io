@@ -9,6 +9,16 @@
 .post-group>h2{margin:0;padding-bottom:8px;border-bottom:4px solid;font-size:25px}
 .post-group>p{margin:12px 0 0}
 
+/* 학습 노트 주제 카드 */
+#topics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:18px;margin-top:22px}
+.topic{display:block;padding:16px 18px;background:var(--series-tint);border:3px solid #44394e;border-left:8px solid var(--series-edge);border-radius:4px;box-shadow:4px 4px 0 #b08e74}
+.topic:hover,.topic:focus-visible{transform:translateY(-2px)}
+.topic h3{margin:0;font-size:19px;color:#38314c}
+.topic-count{margin-left:4px;font-size:14px;color:var(--series-ink)}
+.topic p{margin:6px 0 0;word-break:keep-all;font-size:14px;line-height:1.6;color:#574c60}
+#show-all{margin-top:26px}
+#show-all a{font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
 /* Kafka를 골랐을 때만 보이는 안내 */
 #kafka-note{margin:20px 0;padding:16px;border:2px solid #a69c80}
 
@@ -25,4 +35,8 @@ body.light .post[data-category]{background:#343b55!important;border-color:#8e8aa
 body.light .post[data-category] h3{color:#ffdfa1!important}
 body.light .post[data-category] p,body.light .post[data-category] .date{color:#e4d9cd!important}
 body.light .post[data-category] .number,body.light .post[data-category] .tags,body.light .post[data-category] .arrow{color:var(--series-tint)!important}
+body.light .topic{background:#343b55;border-color:#8e8aa6;border-left-color:var(--series-edge);box-shadow:4px 4px 0 #161a2c}
+body.light .topic h3{color:#ffdfa1}
+body.light .topic p{color:#e4d9cd}
+body.light .topic-count{color:var(--series-tint)}
 body.light .hero-links a{color:#352a42!important}
