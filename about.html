@@ -1,23 +1,30 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="백엔드 엔지니어 김동현 소개. 경력과 프로젝트, 만든 도구, 주요 기술, 연락처를 적었습니다."><title>김동현 소개 | thisisnew</title><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/about.css?v=3"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="백엔드 엔지니어 김동현 소개. 경력과 프로젝트, 만든 도구, 주요 기술, 연락처를 적었습니다."><title>김동현 소개 | thisisnew</title><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/about.css"></head>
 <body>
 <main class="about-page">
-<div class="post-nav"><a class="series-home" href="/"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg>홈으로</a></div>
 <header class="profile">
+<div class="profile-name">
 <h1>김동현</h1>
 <p class="role">Backend Engineer</p>
+</div>
 <ul class="contact">
 <li><a href="https://github.com/thisisnew" aria-label="GitHub thisisnew"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github"/></svg>github.com/thisisnew</a></li>
 <li><a href="mailto:nonnamed88@gmail.com" aria-label="이메일 nonnamed88@gmail.com"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#mail"/></svg>nonnamed88@gmail.com</a></li>
 </ul>
 </header>
 <article>
+<section class="block">
 <h2>About Me</h2>
+<div class="block-body">
 <p>데이터가 어긋나지 않고 안정적으로 운영되는 서버를 만드는 일을 가장 중요하게 생각합니다.</p>
 <p>2018년부터 암호화폐 거래소, 인사, 차량 구독, 물류 등 여러 분야의 시스템을 개발했습니다. 지금은 컬리에서 <span class="nowrap">물류·SCM</span> 백엔드를 맡아 설계와 개발부터 테스트, 배포, 운영 개선까지 하고 있습니다.</p>
 <p>기능을 완성하는 것만큼 그 뒤의 운영도 중요하다고 생각합니다. 문제가 생기면 당장 고치는 데서 멈추지 않고 원인을 찾아 같은 일이 반복되지 않게 하려 합니다. 그 과정에서 배운 점을 동료와 나누고, 팀이 더 편하게 일하도록 돕는 개발자가 되고 싶습니다.</p>
+</div>
+</section>
+<section class="block">
 <h2>경력</h2>
+<div class="block-body">
 <ol class="career">
 <li>
 <h3>컬리(Kurly)</h3>
@@ -60,11 +67,16 @@
 </ul>
 </li>
 </ol>
+</div>
+</section>
+<section class="block">
 <h2>주요 프로젝트</h2>
+<div class="block-body">
 <section class="project">
 <h3>재고 보정 자동화</h3>
 <p class="when">컬리</p>
 <p>동시 요청이나 이벤트 발행 실패로 어긋난 재고를 운영팀이 직접 찾아 고치던 일을 자동화했습니다.</p>
+<div class="part">
 <h4>담당</h4>
 <ul>
 <li>보정 유형별로 규칙을 나눠 재고를 자동으로 검증하고 보정하는 기능을 설계·구현했습니다.</li>
@@ -72,15 +84,19 @@
 <li>DB에 저장한 뒤 Kafka 발행에 실패해도 이벤트가 유실되지 않도록 Outbox 패턴과 재시도를 적용했습니다.</li>
 <li>재시도까지 실패한 건은 Slack으로 알리고 운영자가 다시 처리할 수 있게 했습니다.</li>
 </ul>
+</div>
+<div class="part result">
 <h4>성과</h4>
 <ul>
 <li>재고가 틀어져 직접 고치던 일이 월평균&nbsp;90% 줄었습니다.</li>
 </ul>
+</div>
 </section>
 <section class="project">
 <h3>회송·폐기 시스템</h3>
 <p class="when">컬리</p>
 <p>전화와 이메일로 처리하던 회송·폐기 업무를 공급사 포털, 운영 시스템, PDA에서 함께 쓰는 시스템으로 옮겼습니다.</p>
+<div class="part">
 <h4>담당</h4>
 <ul>
 <li>회송·폐기·재입고·보류의 상태 전이 모델을 설계하고 서버에서 상태를 검증하는 기능을 구현했습니다.</li>
@@ -88,67 +104,95 @@
 <li>흩어져 있던 조회 API를 QueryDSL 동적 쿼리로 합쳤습니다.</li>
 <li>정산 로직은 Kafka 이벤트로 분리했습니다.</li>
 </ul>
+</div>
+<div class="part result">
 <h4>성과</h4>
 <ul>
 <li>수기로 하던 회송·폐기 업무를 모두 시스템에서 처리하도록 바꿨습니다.</li>
 <li>하루 수만 건의 회송·폐기를 약&nbsp;1~2분 안에 처리합니다.</li>
 <li>데이터 약&nbsp;550만 건 기준으로 조회 API 응답 시간을 1초&nbsp;미만으로 줄였습니다.</li>
 </ul>
+</div>
 </section>
 <section class="project">
 <h3>테스트와 배포 방식 개선</h3>
 <p class="when">컬리</p>
 <p>코드를 조금만 고쳐도 애플리케이션 전체를 띄워야 테스트할 수 있었고 배포하면 기능도 바로 오픈됐습니다. 이런 테스트 구조와 릴리스 방식을 바꿨습니다.</p>
+<div class="part">
 <h4>담당</h4>
 <ul>
 <li>핵심 정책을 DB와 외부 시스템에서 분리해 단위 테스트로 검증할 수 있게 했습니다.</li>
 <li>Flipt와 GrowthBook을 비교한 뒤 Flipt 도입을 주도했습니다.</li>
 <li>코드는 미리 배포하고 오픈 당일에는 플래그만 켜도록 절차를 바꿨습니다.</li>
 </ul>
+</div>
+<div class="part result">
 <h4>성과</h4>
 <ul>
 <li>2년간 자동화 테스트를 30,000개 이상 작성하는 일을 주도했습니다.</li>
 <li>운영 장애는 월평균 약&nbsp;100건에서 1건&nbsp;미만으로 줄었고 명절·연휴 긴급 장애는 2년&nbsp;연속 0건이었습니다.</li>
 <li>문제가 생기면 재배포 없이 플래그만 꺼서 바로 롤백할 수 있습니다.</li>
 </ul>
+</div>
 </section>
 <section class="project">
 <h3>현대자동차 위블비즈</h3>
 <p class="when">퓨처소프트</p>
 <p>기업용 차량 구독 플랫폼에서 최대 12개월치 예약 일정을 만들고 한꺼번에 들어오는 예약 요청을 처리하는 핵심 로직을 개발했습니다.</p>
+<div class="part">
 <h4>담당</h4>
 <ul>
 <li>예약 일정 생성 알고리즘과 DB 저장 구조를 개선했습니다.</li>
 <li>한 건씩 저장하던 방식을 Bulk&nbsp;Insert로 바꿨습니다.</li>
 <li>중복 요청은 Redis로 제어했습니다.</li>
 </ul>
+</div>
+<div class="part result">
 <h4>성과</h4>
 <ul>
 <li>12개월치 예약 일정을 생성하는 데 걸리는 시간이 약&nbsp;4분에서 1초&nbsp;미만으로 줄었습니다.</li>
 </ul>
+</div>
 </section>
+</div>
+</section>
+<section class="block">
 <h2>만든 도구</h2>
-<ul>
+<div class="block-body">
+<ul class="made">
 <li><a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>: 역할이 다른 AI 에이전트들에게 일을 나눠 맡기는 macOS 앱입니다. Swift로 만들었습니다. <a href="/?category=douglas#archive">개발기 보기</a></li>
 <li><a href="https://github.com/thisisnew/dougle">DOUGLE</a>: 업무 지식을 출처와 함께 정리해 두고 필요할 때 물어보는 도구입니다. 운영 이슈를 해결하는 데 걸리는 시간이 <span class="nowrap">30분~1시간에서</span> 5분&nbsp;미만으로 줄었습니다. <a href="/?category=project#archive">개발기 보기</a></li>
 <li><a href="https://github.com/thisisnew/ai-suite">INBOUND-AI-SUITE</a>: 여러 프로젝트를 한 폴더에 모아 Claude Code로 티켓 분석부터 PR까지 진행하는 도구입니다. 약&nbsp;1시간 걸리던 코드 <span class="nowrap">검색·분석을</span> 5분으로 줄였습니다. <a href="/?category=suite#archive">개발기 보기</a></li>
 </ul>
+</div>
+</section>
+<section class="block">
 <h2>주요 기술</h2>
+<div class="block-body">
 <dl class="skills">
 <div><dt>백엔드</dt><dd><span>Java</span><span>Go</span><span>Spring Boot</span><span>JPA</span><span>QueryDSL</span></dd></div>
 <div><dt>데이터·메시징</dt><dd><span>MySQL</span><span>Redis</span><span>Kafka</span></dd></div>
 <div><dt>테스트</dt><dd><span>JUnit 5</span><span>Mockito</span></dd></div>
 <div><dt>인프라·배포</dt><dd><span>AWS</span><span>Flipt</span></dd></div>
 </dl>
+</div>
+</section>
+<section class="block">
 <h2>기술 공유</h2>
+<div class="block-body">
 <p>테스트, CI/CD, DDD, Gradle 멀티 모듈, AWS, 개발 생산성을 주제로 사내 기술 세미나를 15회&nbsp;이상 진행했습니다.</p>
+</div>
+</section>
+<section class="block">
 <h2>학력·자격증</h2>
+<div class="block-body">
 <ul>
 <li>가천대학교 전자공학과 학사 <span class="nowrap">(2009.03 – 2017.02)</span></li>
 <li>정보처리기사</li>
 </ul>
+</div>
+</section>
 </article>
-<nav aria-label="소개 페이지 이동"><a href="/#archive">글 목록</a><a href="https://github.com/thisisnew"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github"/></svg> GitHub</a></nav>
 </main>
 </body>
 </html>
