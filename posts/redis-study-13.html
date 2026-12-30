@@ -1,10 +1,5 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 100만 개가 한 서버를 가득 채웠습니다. 같은 서버를 한 대 더 빌렸습니다. 어떻게 써야 상품을 더 넣을 수 있을까요?"><title>Redis 13 · Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 13 / 30 · 기초부터 읽기</p><h1>Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까?</h1><p class="lead">상품 100만 개가 한 서버를 가득 채웠습니다. 같은 서버를 한 대 더 빌렸습니다. 어떻게 써야 상품을 더 넣을 수 있을까요?</p></header><article><section class="walk beginner"><pre><code>복제  A에 100만 개, B에도 같은 100만 개
-분할  A에 50만 개, B에 나머지 50만 개</code></pre><h3><span class="seq">1</span> 같은 데이터를 한 번 더 둡니다</h3><p>B가 A의 뒤를 따라 같은 데이터를 저장하면 A가 멈췄을 때 대신 쓸 수 있는 복사본이 생깁니다.</p>
-<p>저장한 항목을 두 서버에서 다 세면 200만 개지만 서로 다른 상품은 여전히 100만 개입니다.</p>
-<h3><span class="seq">2</span> 서로 다른 데이터를 나눠 둡니다</h3><p>Redis Cluster에서는 키를 여러 묶음으로 나누고 서버마다 일부를 맡깁니다. 이런 분할을 샤딩이라고 합니다.</p>
-<p>상품 크기가 비슷하고 고르게 나뉜다면 각 서버에는 새 상품을 더 넣을 여유가 생깁니다.</p>
-<h3><span class="seq">3</span> 나눠 놓은 데이터도 보호해야 합니다</h3><p>A가 멈추면 A에만 있던 상품을 B에서 바로 읽을 수 없습니다. 그래서 분할한 각 부분에 별도 복사본을 두기도 합니다.</p>
-<p>위 예는 용량을 비교한 것이며 실제 장애 전환 구성에는 투표에 참여할 서버와 배치도 고려해야 합니다.</p><section class="try-it"><h3>상품은 그대로이고 A 고장에 대비한 사본이 필요하다면?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>A의 복사본을 둔다</summary><p><strong>맞습니다.</strong> 대신 읽어야 하는 데이터가 B에도 있어야 합니다.</p></details><details name="choice" class="choice"><summary>상품을 절반씩 나누기만 한다</summary><p><strong>다시 생각해 보세요.</strong> A가 가진 절반을 B가 보관하지 않아 장애 때 그 부분이 비게 됩니다.</p></details></section><a class="continue" href="/posts/redis-study-14.html">다음 글 · Cluster에 새 서버를 추가했는데 왜 비어 있을까? →</a></section><details class="extension"><summary>더 공부하기 · Cluster 샤딩과 보장 범위</summary><p class="subtitle"><strong>복제본을 늘리면 저장할 수 있는 원본 데이터도 늘어날까?</strong></p>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 100만 개가 한 서버를 가득 채웠습니다. 같은 서버를 한 대 더 빌렸습니다. 어떻게 써야 상품을 더 넣을 수 있을까요?"><title>Redis 13 · Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 13 / 30 · 기초부터 읽기</p><h1>Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까?</h1><p class="lead">상품 100만 개가 한 서버를 가득 채웠습니다. 같은 서버를 한 대 더 빌렸습니다. 어떻게 써야 상품을 더 넣을 수 있을까요?</p></header><article><section class="walk beginner"><p class="redis-intro">Redis 한 대의 메모리가 부족하면 replica를 늘리면 될까? replica는 같은 데이터를 보관하므로 원본 데이터의 저장 공간을 늘리지는 않는다. Redis Cluster는 데이터를 여러 primary에 나누는 샤딩을 제공한다.</p><p>단일 Redis는 키가 모두 한 서버에 있다. 가령 상품 키 9만 개가 있다고 할 때 세 저장 구역에 나누어 두면 각 서버는 대략 일부 상품에 대한 요청을 처리할 수 있다. 어떤 상품이 어디로 가야 하는지 일관되게 결정하기 위해 슬롯이라는 중간 번호를 사용한다.</p><h3><span class="seq">1</span> 샤딩과 복제를 그려 보자</h3><p>primary A에 상품 일부, B에 나머지 일부가 저장된다면 샤딩이다. 각각의 primary에 replica를 붙이면 장애에 대비한 사본도 생긴다. 3 primary + 3 replica이면 데이터 저장 구역은 3개다. 여섯 대의 메모리를 모두 원본 데이터에 쓸 수 있는 건 아니다.</p><h3><span class="seq">2</span> 슬롯이란?</h3><p>Cluster는 키를 16,384개 슬롯 중 하나에 배정한다. 보통 <code>CRC16(key) mod 16384</code>로 슬롯 번호를 얻는다.</p><p>슬롯은 서버와 키 사이에 둔 논리적 번호이고 primary마다 일부를 담당한다. 서버를 추가하면 키 해시 방식 전체를 바꾸기보다 일부 슬롯의 담당 서버와 데이터를 이동할 수 있다.</p><h3><span class="seq">3</span> 앱이 직접 담당 서버를 찾는다</h3><p>Cluster-aware 클라이언트는 최초 seed에 연결해 슬롯과 서버 주소 정보를 얻고, 요청할 키의 슬롯을 계산해 해당 primary로 보낸다. seed 서버가 모든 요청을 대신 전달하는 것은 아니다. 발견된 실제 주소들이 앱에서 접근 가능해야 한다.</p><h3><span class="seq">4</span> 여러 키를 한 명령으로 읽을 때</h3><p><code>MGET</code>, Lua처럼 한 서버에서 여러 키에 접근하는 명령에는 일반적으로 같은 슬롯이 필요하다. <code>cart:{42}:items</code>, <code>cart:{42}:version</code>처럼 같은 hash tag를 써서 묶을 수 있다. 그러나 모든 주문에 <code>{cart}</code>를 붙이면 전부 한 슬롯에 몰리므로 샤딩의 장점이 줄어든다.</p><h3><span class="seq">5</span> 여섯 서버 중 몇 대가 죽어도 괜찮을까?</h3><p>단순히 살아 있는 서버 수를 세지 말고 어떤 슬롯의 primary와 replica가 함께 사라졌는지 확인해야 한다. 비동기 복제 때문에 성공 응답을 받은 일부 쓰기도 유실될 수 있다. Cluster가 업무 트랜잭션이나 무손실을 자동 보장하는 것은 아니다.</p><h3>예시로 다시 확인하기</h3><pre><code>복제  A에 100만 개, B에도 같은 100만 개
+분할  A에 50만 개, B에 나머지 50만 개</code></pre><section class="try-it"><h3>상품은 그대로이고 A 고장에 대비한 사본이 필요하다면?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>A의 복사본을 둔다</summary><p><strong>맞습니다.</strong> 대신 읽어야 하는 데이터가 B에도 있어야 합니다.</p></details><details name="choice" class="choice"><summary>상품을 절반씩 나누기만 한다</summary><p><strong>다시 생각해 보세요.</strong> A가 가진 절반을 B가 보관하지 않아 장애 때 그 부분이 비게 됩니다.</p></details></section><a class="continue" href="/posts/redis-study-14.html">다음 글 · Cluster에 새 서버를 추가했는데 왜 비어 있을까? →</a></section><details class="extension"><summary>심화 자료, 실습 코드, 면접 문답</summary><p>앞의 설명을 읽고 궁금한 부분만 골라 보자. 자세한 원리와 실습 코드는 주제별로 접어 두었다. 기존 사례와 명령, 공식 문서 링크도 이곳에서 이어서 확인할 수 있다.</p><p class="subtitle"><strong>복제본을 늘리면 저장할 수 있는 원본 데이터도 늘어날까?</strong></p>
 <p>복제본은 같은 내용을 보관한다. 한 대에 담기 어려운 데이터는 여러 primary가 서로 다른 키를 맡도록 나눠야 한다.</p>
 <p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-8">실습</a> · <a href="#worked-example">큰 Hash 하나를 만들면 필드별로 분산될까?</a> · <a href="#section-17">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">8GiB씩 쓸 수 있는 서버 여섯 대</a></li>
 <li><a href="#section-2">복제와 샤딩을 다른 축으로 그린다</a></li>
@@ -25,51 +20,51 @@
 <li><a href="#worked-example">큰 Hash 하나를 만들면 필드별로 분산될까?</a></li>
 <li><a href="#section-17">설계의 경계를 설명하기</a></li>
 <li><a href="#section-18">면접 질문과 답변</a></li>
-<li><a href="#section-19">공식 문서와 참고 자료</a></li></ol></details></aside><h2 id="section-1">8GiB씩 쓸 수 있는 서버 여섯 대</h2>
-<p>각 서버에서 관리 비용을 뺀 뒤 데이터에 쓸 공간이 8GiB라고 하자. 여섯 대의 메모리를 더하기 전에 같은 데이터가 몇 벌씩 저장되는지 센다.</p>
+<li><a href="#section-19">공식 문서와 참고 자료</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">8GiB씩 쓸 수 있는 서버 여섯 대</h2>
+</summary><div class="redis-topic-body"><p>각 서버에서 관리 비용을 뺀 뒤 데이터에 쓸 공간이 8GiB라고 하자. 여섯 대의 메모리를 더하기 전에 같은 데이터가 몇 벌씩 저장되는지 센다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>primary 한 대에 replica 다섯 대</td><td>서로 다른 원본은 약 8GiB까지 담는다.</td></tr>
 <tr><td>primary 세 대에 각각 replica 한 대</td><td>고르게 나눌 수 있다면 원본 약 24GiB를 담는다.</td></tr>
 <tr><td>한 노드에 9GiB가 몰림</td><td>다른 두 곳에 공간이 남아도 해당 노드가 먼저 한계에 닿는다.</td></tr></tbody></table>
 <p>Cluster를 선택하는 첫 질문도 “고가용성이 필요한가?” 하나로 끝나지 않는다. 한 primary의 메모리·처리량 범위를 넘어서 데이터를 나누어야 하는가? 애플리케이션이 분산된 키와 부분 실패를 다룰 준비가 되어 있는가? 업무상 함께 처리해야 하는 키를 같은 슬롯으로 모을 수 있는가? 현재 문제가 자동 장애 전환뿐이라면 비샤딩 복제 그룹과 Sentinel로 해결할 수 있는 범위인지도 비교한다. 반대로 데이터 분산이 필요하다면 Sentinel 수를 늘려서는 해결되지 않는다.</p>
 <details><summary>기존 실습에서 확인한 범위</summary><p><a href="/learning/redis/cluster-checks.json">로컬 Cluster 통합 시험</a>은 Redis 7.2.5의 임시 여섯 노드를 사용한다. 단일 슬롯을 옮기는 동안 ASK·TRYAGAIN과 동일 연결에서의 ASKING 범위를 검사한다. 이전 후에는 표본 값과 자료형, TTL이 양수인지 확인하고 정상적인 수동 전환도 검사한다.</p>
 <p>이 시험에서는 자동 장애 전환과 네트워크 분할을 검증하지 않는다. FORCE·TAKEOVER, 노드 추가/제거, 버전 업그레이드도 범위에 없다. Spring 재연결과 운영 부하 역시 별도로 시험해야 한다. <a href="/learning/redis/expansion-code-checks.json">Java 예제 실행 기록</a>은 교육 모델의 본문 일치·컴파일·독립 main 검사를 별도로 기록한다. 아래의 수동 실습 명령 전체를 실행했다는 뜻은 아니며 실제 통과 여부와 검사 시각은 각 기록에서 확인한다.</p></details>
-<h2 id="section-2">복제와 샤딩을 다른 축으로 그린다</h2>
-<p>하나의 물류센터가 모든 송장을 보관하면 특정 시간에 조회가 몰리거나 메모리가 부족해질 수 있다. 같은 장부의 복사본을 만드는 복제는 장애 대비와 일부 읽기 분산에 도움이 되지만 원본 데이터의 저장 범위를 나누지는 않는다. <strong>샤딩</strong>은 전체 키 공간을 여러 primary에 나누어 저장하는 방식이다. Redis Cluster는 샤딩과 각 shard의 복제를 함께 제공한다. Sentinel은 비샤딩 복제 그룹의 primary 교체를 돕는 별도 구조이며 Cluster를 운용하기 위해 Sentinel을 덧붙이는 구조가 아니다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-2">복제와 샤딩을 다른 축으로 그린다</h2>
+</summary><div class="redis-topic-body"><p>하나의 물류센터가 모든 송장을 보관하면 특정 시간에 조회가 몰리거나 메모리가 부족해질 수 있다. 같은 장부의 복사본을 만드는 복제는 장애 대비와 일부 읽기 분산에 도움이 되지만 원본 데이터의 저장 범위를 나누지는 않는다. <strong>샤딩</strong>은 전체 키 공간을 여러 primary에 나누어 저장하는 방식이다. Redis Cluster는 샤딩과 각 shard의 복제를 함께 제공한다. Sentinel은 비샤딩 복제 그룹의 primary 교체를 돕는 별도 구조이며 Cluster를 운용하기 위해 Sentinel을 덧붙이는 구조가 아니다.</p>
 <p>물류 비유로 슬롯은 우편 분류 구역 번호, primary는 그 구역을 담당하는 센터, replica는 해당 센터 장부의 대기 복사본이다. 센터를 추가한다고 구역 번호 체계 자체를 새로 만들 필요는 없다.</p>
 <p>기존 구역 일부의 담당 센터를 바꾸면 된다. 다만 슬롯은 실제 지리나 고객 규모를 이해하지 못한다. 같은 슬롯의 어떤 키 하나가 매우 크거나 뜨거워도 그 업무를 자동으로 여러 primary에 쪼개 주지 않는다.</p>
-<h2 id="section-3">16,384 슬롯은 서버 수가 아니다</h2>
-<p>Redis Cluster의 키 공간은 0부터 16383까지의 16,384 슬롯으로 나뉜다. 기본 계산은 <code>CRC16(key) mod 16384</code>다. 안정 상태에서 각 슬롯은 하나의 primary가 담당하며 그 primary의 replica들이 해당 데이터를 복제한다. 세 primary라면 슬롯을 대략 나누어 맡지만, 범위가 정확히 같아야만 정상인 것은 아니다. 중요한 것은 필요한 슬롯이 빠짐없이 올바른 소유자에게 할당되는지와 부하가 적절한지다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-3">16,384 슬롯은 서버 수가 아니다</h2>
+</summary><div class="redis-topic-body"><p>Redis Cluster의 키 공간은 0부터 16383까지의 16,384 슬롯으로 나뉜다. 기본 계산은 <code>CRC16(key) mod 16384</code>다. 안정 상태에서 각 슬롯은 하나의 primary가 담당하며 그 primary의 replica들이 해당 데이터를 복제한다. 세 primary라면 슬롯을 대략 나누어 맡지만, 범위가 정확히 같아야만 정상인 것은 아니다. 중요한 것은 필요한 슬롯이 빠짐없이 올바른 소유자에게 할당되는지와 부하가 적절한지다.</p>
 <p>슬롯이 균등해도 메모리와 CPU는 균등하지 않을 수 있다. 1KB 문자열 수천 개와 수백 MB의 대형 자료구조 하나는 비용이 다르다. 모든 배송 조회가 특정 대형 고객의 한 키에 몰리면 그 키를 담당한 primary가 병목이 된다.</p>
 <p>노드를 늘리면 모든 요청이 선형으로 빨라진다는 보장은 없다. 키 크기, 요청 빈도, 명령 복잡도, 네트워크 대역폭, 복제 비용을 함께 측정한다.</p>
-<h2 id="section-4">클라이언트가 분산 경로를 이해해야 한다</h2>
-<p>Cluster 노드는 일반적으로 잘못 도착한 요청을 대신 전달하는 프록시가 아니다. 클라이언트에 올바른 노드로 가라는 <code>MOVED</code> 또는 이동 중 임시 경로를 알리는 <code>ASK</code> 응답을 보낸다. Cluster 지원 클라이언트는 슬롯 맵을 보관해 평소에는 곧바로 해당 primary로 요청하고 토폴로지 변경 때 정보를 갱신한다. 단일 Redis용 커넥션에 서버 주소 하나만 주고 리다이렉션을 전혀 처리하지 않으면 정상적인 Cluster도 오류처럼 보인다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-4">클라이언트가 분산 경로를 이해해야 한다</h2>
+</summary><div class="redis-topic-body"><p>Cluster 노드는 일반적으로 잘못 도착한 요청을 대신 전달하는 프록시가 아니다. 클라이언트에 올바른 노드로 가라는 <code>MOVED</code> 또는 이동 중 임시 경로를 알리는 <code>ASK</code> 응답을 보낸다. Cluster 지원 클라이언트는 슬롯 맵을 보관해 평소에는 곧바로 해당 primary로 요청하고 토폴로지 변경 때 정보를 갱신한다. 단일 Redis용 커넥션에 서버 주소 하나만 주고 리다이렉션을 전혀 처리하지 않으면 정상적인 Cluster도 오류처럼 보인다.</p>
 <p>노드에는 클라이언트 명령용 포트와 노드 사이의 cluster bus 포트가 있다. 기본적으로 bus 포트는 데이터 포트에 10000을 더하지만 설정으로 달라질 수 있다.</p>
 <p>클라이언트는 bus에 일반 명령을 보내지 않는다. 노드 사이에서는 장애 탐지와 구성 전파뿐 아니라 마이그레이션에 필요한 데이터 포트 접근도 필요하다. 방화벽 표에는 누가 어느 포트로 접속하는지 방향까지 적는다.</p>
 <p>외부에서 seed 하나만 접속 가능하고 리다이렉션된 주소는 접근 불가능한 배치는 실패한다.</p>
-<h2 id="section-5">다중 키 작업은 같은 슬롯 안에서 설계한다</h2>
-<p><code>shipment:{S100}:status</code>와 <code>shipment:{S100}:events</code>는 해시 태그 <code>S100</code>을 공유한다. 그러면 키 이름 전체 대신 태그로 슬롯을 계산하므로 같은 슬롯에 모인다. 같은 shipment의 관련 키를 함께 변경해야 한다면 유용하다. 그러나 모든 키에 <code>{logistics}</code>를 붙이면 사실상 한 슬롯으로 몰려 샤딩의 이점이 사라진다. 원자적 변경이 꼭 필요한 가장 작은 업무 단위를 선택한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-5">다중 키 작업은 같은 슬롯 안에서 설계한다</h2>
+</summary><div class="redis-topic-body"><p><code>shipment:{S100}:status</code>와 <code>shipment:{S100}:events</code>는 해시 태그 <code>S100</code>을 공유한다. 그러면 키 이름 전체 대신 태그로 슬롯을 계산하므로 같은 슬롯에 모인다. 같은 shipment의 관련 키를 함께 변경해야 한다면 유용하다. 그러나 모든 키에 <code>{logistics}</code>를 붙이면 사실상 한 슬롯으로 몰려 샤딩의 이점이 사라진다. 원자적 변경이 꼭 필요한 가장 작은 업무 단위를 선택한다.</p>
 <p>같은 슬롯이라는 조건은 다중 키 명령·트랜잭션·스크립트를 그 노드에서 수행할 수 있도록 하는 배치 조건이다. 그것만으로 오류 발생 시 이전 변경이 자동 롤백되는 것은 아니다.</p>
 <p>Redis 트랜잭션과 Lua 스크립트는 명령 실행의 원자적 구간을 제공하지만 실행 도중 발생한 오류를 SQL 트랜잭션처럼 일반적으로 되돌리지 않는다.</p>
 <p>검증을 먼저 수행하고 변경을 뒤에 배치해야 한다. cross-slot의 여러 주문을 한 번에 수정하는 요구라면 업무 트랜잭션 경계를 원장에 두거나 보상 가능한 절차로 나누는 설계가 필요하다.</p>
-<h2 id="section-6">가용성은 실패한 노드 수만으로 계산되지 않는다</h2>
-<p>세 primary A·B·C와 각각의 replica A1·B1·C1이 있다고 하자. A만 멈췄다면 A1이 살아 있는지 확인한다. 충분한 primary가 서로 통신할 수 있는 조건도 갖춰져야 A1을 승격해 복구할 수 있다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-6">가용성은 실패한 노드 수만으로 계산되지 않는다</h2>
+</summary><div class="redis-topic-body"><p>세 primary A·B·C와 각각의 replica A1·B1·C1이 있다고 하자. A만 멈췄다면 A1이 살아 있는지 확인한다. 충분한 primary가 서로 통신할 수 있는 조건도 갖춰져야 A1을 승격해 복구할 수 있다.</p>
 <p>A와 A1이 함께 사라지면 그 shard의 데이터를 맡을 후보가 없어진다. 총 여섯 개 중 네 개가 살아 있다는 숫자만으로 서비스가 가능하다고 결론 낼 수 없다. 어떤 역할과 데이터 범위가 남았는지가 중요하다.</p>
 <p><code>cluster-require-full-coverage</code>는 슬롯 커버리지 상실이 전체 요청 처리에 어떤 영향을 주는지와 관계가 있다. 이를 완화하는 설정이 손실된 슬롯의 데이터를 재생성하는 것은 아니다. 또한 다수 primary와의 통신 조건 같은 다른 가용성 조건도 남는다. 장애 때 읽기 허용 관련 옵션도 버전에 따라 존재하므로 “어떤 장애에도 읽기는 된다”는 식의 약속을 하지 않는다. 서비스가 부분 데이터를 안전하게 다룰 수 있는지 먼저 결정한 뒤 설정을 검토한다.</p>
-<h2 id="section-7">승인된 쓰기도 유실될 수 있는 타임라인</h2>
-<p>클라이언트가 primary B에 출고 상태를 쓰고 성공 응답을 받았다. B가 그 변경을 B1에 전달하기 전에 B가 사라지면, B1이 승격되어도 그 변경은 없다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-7">승인된 쓰기도 유실될 수 있는 타임라인</h2>
+</summary><div class="redis-topic-body"><p>클라이언트가 primary B에 출고 상태를 쓰고 성공 응답을 받았다. B가 그 변경을 B1에 전달하기 전에 B가 사라지면, B1이 승격되어도 그 변경은 없다.</p>
 <p>이것이 비동기 복제의 유실 창이다. 평상시 유실 창이 짧아 실습에서 관찰하기 어려워도 보장이 강화되는 것은 아니다. 소수 네트워크 분할에서는 이전 primary가 쓰기 거부 상태에 들어가기 전까지 받아들인 변경이 새 구성에 남지 않을 수 있다.</p>
 <p>Cluster는 다수 primary와 통신하지 못하는 쪽에서 계속 무기한 쓰기를 받는 모델을 목표로 하지 않는다. <code>cluster-node-timeout</code>과 장애 탐지·선출 절차가 진행되며 쓰기 거부와 역할 변경이 일어난다. 하지만 이 값으로 “유실 데이터가 정확히 몇 초 이하다”라고 보장해서는 안 된다. 이벤트 순서·복제 지연·재연결·후보 상태를 포함한 전체 장애 모델이 필요하다.</p>
-<h2 id="section-8">실습 준비 · 여섯 노드의 격리된 작은 Cluster</h2>
-<p>이 절은 13~16장을 독립적으로 읽는 독자를 위한 실습 토대다. 아래 명령은 교재 작성 중 실제 실행한 결과가 아니며 이후 설명은 예상 관찰이다. 이미 사용 중인 포트와 충돌하지 않는 로컬 일회용 환경에서만 수행한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-8">실습 준비 · 여섯 노드의 격리된 작은 Cluster</h2>
+</summary><div class="redis-topic-body"><p>이 절은 13~16장을 독립적으로 읽는 독자를 위한 실습 토대다. 아래 명령은 교재 작성 중 실제 실행한 결과가 아니며 이후 설명은 예상 관찰이다. 이미 사용 중인 포트와 충돌하지 않는 로컬 일회용 환경에서만 실행한다.</p>
 <p>동일 호스트의 여섯 프로세스는 클러스터 프로토콜 학습에는 도움이 되지만 호스트 장애를 견디는 배치가 아니다.</p>
 <p>운영에서는 primary와 그 replica를 서로 다른 장애 도메인에 배치해야 한다. 같은 장애로 둘이 함께 영향받지 않도록 하려는 것이다. 인증·TLS·방화벽은 별도로 설계한다. 백업과 여유 메모리, 복제 지연 정책도 함께 준비해야 한다.</p>
 <pre><code class="language-bash">redis-server --version
 redis-cli --version
 LAB=$(mktemp -d /tmp/redis-cluster-study.XXXXXX)
-printf &#39;%s\n&#39; &quot;$LAB&quot;
+printf '%s\n' "$LAB"
 for p in 7000 7001 7002 7003 7004 7005; do
-  mkdir -p &quot;$LAB/$p&quot;
-  cat &gt; &quot;$LAB/$p/redis.conf&quot; &lt;&lt;EOF
+  mkdir -p "$LAB/$p"
+  cat &gt; "$LAB/$p/redis.conf" &lt;&lt;EOF
 port $p
 bind 127.0.0.1
 protected-mode yes
@@ -80,10 +75,10 @@ daemonize yes
 cluster-enabled yes
 cluster-config-file nodes.conf
 cluster-node-timeout 5000
-save &quot;&quot;
+save ""
 appendonly no
 EOF
-  redis-server &quot;$LAB/$p/redis.conf&quot;
+  redis-server "$LAB/$p/redis.conf"
 done
 redis-cli --cluster create   127.0.0.1:7000 127.0.0.1:7001 127.0.0.1:7002   127.0.0.1:7003 127.0.0.1:7004 127.0.0.1:7005   --cluster-replicas 1
 </code></pre>
@@ -91,15 +86,15 @@ redis-cli --cluster create   127.0.0.1:7000 127.0.0.1:7001 127.0.0.1:7002   127.
 <p>도구가 실제 제안하고 생성한 관계를 기록한다. 데이터 포트 7000~7005 외에 기본 cluster bus 포트 17000~17005도 노드 사이에서 필요하다.</p>
 <p>loopback 실습에서는 동일 호스트로 접근하지만 컨테이너나 VM을 섞으면 광고한 주소가 각 클라이언트와 다른 노드에서 실제로 도달 가능한지 확인해야 한다.</p>
 <p><code>nodes.conf</code>는 사용자가 수동 편집하는 일반 설정 템플릿이 아니라 Redis가 자신의 노드 ID, 다른 노드, 슬롯 배치 같은 상태를 기록하는 파일이다. 이 예제는 각 프로세스의 <code>dir</code>가 다르므로 파일명이 같아도 서로 다른 파일을 사용한다. 여러 노드가 하나의 <code>nodes.conf</code>를 공유하게 해서는 안 된다.</p>
-<p><code>save &quot;&quot;</code>와 <code>appendonly no</code>는 실습용으로 영속성을 끈 설정이므로 재시작 복구 실험이나 운영 내구성의 근거로 사용할 수 없다. 재시작 후 데이터가 보이지 않는 것을 Cluster의 슬롯 계산 오류로 오인하지 않는다.</p>
+<p><code>save ""</code>와 <code>appendonly no</code>는 실습용으로 영속성을 끈 설정이므로 재시작 복구 실험이나 운영 내구성의 근거로 사용할 수 없다. 재시작 후 데이터가 보이지 않는 것을 Cluster의 슬롯 계산 오류로 오인하지 않는다.</p>
 <h3>최초 정상 상태를 확인하는 네 가지 관점</h3>
 <pre><code class="language-bash">redis-cli -p 7000 CLUSTER INFO
 redis-cli -p 7000 CLUSTER NODES
 redis-cli --cluster check 127.0.0.1:7000
-redis-cli -p 7000 CLUSTER KEYSLOT &#39;shipment:{S100}:status&#39;
-redis-cli -p 7000 CLUSTER KEYSLOT &#39;shipment:{S100}:events&#39;
-redis-cli -c -p 7000 SET &#39;shipment:{S100}:status&#39; READY
-redis-cli -c -p 7001 GET &#39;shipment:{S100}:status&#39;
+redis-cli -p 7000 CLUSTER KEYSLOT 'shipment:{S100}:status'
+redis-cli -p 7000 CLUSTER KEYSLOT 'shipment:{S100}:events'
+redis-cli -c -p 7000 SET 'shipment:{S100}:status' READY
+redis-cli -c -p 7001 GET 'shipment:{S100}:status'
 </code></pre>
 <p>첫 관점은 <strong>전체 상태</strong>다. 안정 상태에서는 <code>cluster_state:ok</code>와 전체 슬롯 할당을 기대한다. 둘째는 <strong>노드 관계</strong>다. <code>CLUSTER NODES</code>의 node ID, 역할, replica의 부모 ID, 링크 상태, 슬롯 범위를 읽는다. 셋째는 <strong>슬롯 일관성</strong>이다. 검사 도구가 모든 슬롯의 커버리지와 배치를 어떻게 보고하는지 확인한다.</p>
 <p>넷째는 <strong>애플리케이션 경로</strong>다. <code>-c</code>를 붙인 redis-cli가 다른 primary로의 리다이렉션을 처리하며 쓰기와 읽기를 수행하는지 본다. 노드 상태가 정상이더라도 애플리케이션의 DNS, 자격 증명, 라우팅 정보가 잘못되면 요청은 실패한다.</p>
@@ -140,17 +135,17 @@ redis-cli -c -p 7001 GET &#39;shipment:{S100}:status&#39;
 </tr>
 </tbody></table>
 <p>장애 실습에서 <code>DEBUG SEGFAULT</code>를 사용할 필요는 없다. 이 명령은 의도적으로 프로세스를 충돌시키며 운영 환경에서는 금지해야 한다. 명확히 식별한 일회용 인스턴스의 정상 종료, 또는 격리된 컨테이너의 정지부터 시작하면 된다. 정상 종료 실험은 전원 장애·커널 정지·부분 네트워크 분할과 동일하지 않다.</p>
-<p>그 차이를 실험 보고서에 적어야 결과를 과장하지 않는다. 실제 네트워크 분할 실험은 host 방화벽을 즉흥적으로 바꾸기보다 별도의 네트워크 namespace나 전용 컨테이너 네트워크를 준비한 뒤 수행한다.</p>
+<p>그 차이를 실험 보고서에 적어야 결과를 과장하지 않는다. 실제 네트워크 분할 실험은 host 방화벽을 즉흥적으로 바꾸기보다 별도의 네트워크 namespace나 전용 컨테이너 네트워크를 준비한 뒤 실행한다.</p>
 <h3>정리와 증거 보존</h3>
 <pre><code class="language-bash"># 이번 실습에서 직접 생성했고 다른 서비스가 아닌 것을 먼저 확인한다.
 for p in 7000 7001 7002 7003 7004 7005; do
-  redis-cli -h 127.0.0.1 -p &quot;$p&quot; SHUTDOWN NOSAVE
+  redis-cli -h 127.0.0.1 -p "$p" SHUTDOWN NOSAVE
 done
 # $LAB의 로그와 설정은 분석이 끝날 때까지 보존한다.
 </code></pre>
 <p>추가한 7006, 7007 같은 노드가 있다면 해당 실습의 정확한 목록을 별도로 종료한다. 노드 제거 명령을 실행했다고 프로세스까지 종료되는 것은 아니다. 반대로 프로세스를 종료했다고 나머지 노드들이 그 노드를 잊은 것도 아니다. <strong>멤버십 변경</strong>, <strong>프로세스 생명주기</strong>, <strong>데이터 보존</strong>은 서로 다른 작업이라는 점을 마지막까지 구분한다.</p>
-<h2 id="section-9">용량 설계 사례: 여섯 창고의 배송 조회를 나누기</h2>
-<p>배송 데이터 600GB가 있고 primary 세 개에 단순히 200GB씩 나누면 된다고 생각해 보자. 실제 필요 메모리에는 자료구조 오버헤드, allocator 단편화, 복제 버퍼, 클라이언트 버퍼, 영속성 작업의 여유가 들어간다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-9">용량 설계 사례: 여섯 창고의 배송 조회를 나누기</h2>
+</summary><div class="redis-topic-body"><p>배송 데이터 600GB가 있고 primary 세 개에 단순히 200GB씩 나누면 된다고 생각해 보자. 실제 필요 메모리에는 자료구조 오버헤드, allocator 단편화, 복제 버퍼, 클라이언트 버퍼, 영속성 작업의 여유가 들어간다.</p>
 <p>replica는 같은 shard의 데이터를 추가로 보관한다. 세 primary와 세 replica를 쓴다고 600GB를 여섯으로 나누어 한 노드당 100GB만 필요하다고 계산하면 틀린다. 역할을 먼저 그린 뒤 실제 자료형과 사용량으로 용량을 산정해야 한다.</p>
 <table>
 <thead>
@@ -199,8 +194,8 @@ done
 <p>일부 슬롯이 없을 때 나머지 슬롯의 조회를 계속 제공할지 전체 기능을 막을지 업무별로 정한다. 배송 조회는 존재하는 shard의 정보를 보여 주되 unavailable과 not-found를 구분할 수 있다.</p>
 <p>반면 여러 shard의 재고 합계로 출고 여부를 판단하는 기능은 일부 결과만으로 승인을 내려서는 안 된다.</p>
 <p><code>cluster-require-full-coverage</code>를 변경하기 전에 이런 응답 의미가 정의되어 있어야 한다. 설정은 업무 정책의 구현 수단이지 정책의 대체물이 아니다.</p>
-<h2 id="section-10">슬롯을 이해하는 연습. 키 이름·슬롯 번호·서버 주소를 세 칸에 적기</h2>
-<p>슬롯은 데이터를 나누기 위한 고정된 논리 번호다. 주소록에서 “배송 번호 S100은 분류 구역 4160번에 속하고, 현재 그 구역은 센터 B가 맡는다”처럼 두 단계를 거친다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-10">슬롯을 이해하는 연습. 키 이름·슬롯 번호·서버 주소를 세 칸에 적기</h2>
+</summary><div class="redis-topic-body"><p>슬롯은 데이터를 나누기 위한 고정된 논리 번호다. 주소록에서 “배송 번호 S100은 분류 구역 4160번에 속하고, 현재 그 구역은 센터 B가 맡는다”처럼 두 단계를 거친다.</p>
 <p>여기서 4160은 설명용 숫자이며 해당 키의 실제 계산값이 아니다. 첫 단계인 키에서 슬롯으로 가는 규칙은 키의 실제 바이트와 해시 태그 규칙으로 정한다. 둘째 단계인 슬롯에서 노드로 가는 규칙은 현재 Cluster의 소유권 정보다. 키 이름을 유지하면서 담당 서버만 바꿀 수 있는 이유가 이 간접 참조에 있다.</p>
 <table>
 <thead>
@@ -232,21 +227,21 @@ done
 </tr>
 </tbody></table>
 <p>같은 서버 주소를 보았다고 같은 슬롯이라고 판단하지 않는다. 한 primary가 많은 슬롯을 맡기 때문이다. 예를 들어 100번 슬롯과 200번 슬롯이 모두 A에 있어도 두 슬롯은 별개의 분산 단위다.</p>
-<p>두 키가 지금 우연히 A에 있다는 이유로 다중 키 명령을 허용하면, 나중에 100번 슬롯만 B로 옮겼을 때 그 명령의 의미가 깨진다. Redis Cluster는 현재 우연한 배치보다 안정적인 슬롯 경계를 기준으로 제약을 둔다고 이해하면 된다.</p>
+<p>두 키가 지금 우연히 A에 있다는 이유로 다중 키 명령을 허용하면 나중에 100번 슬롯만 B로 옮겼을 때 그 명령의 의미가 깨진다. Redis Cluster는 현재 우연한 배치보다 안정적인 슬롯 경계를 기준으로 제약을 둔다고 이해하면 된다.</p>
 <p>반대로 서로 다른 키 이름도 같은 태그가 있으면 같은 슬롯을 보장할 수 있다. <code>shipment:{S100}:status</code>와 <code>shipment:{S100}:events</code>는 서로 다른 값과 자료형을 가질 수 있지만 같은 태그 바이트를 사용한다. 동일 슬롯은 동일 키라는 뜻이 아니다. 같은 슬롯의 두 키는 별도로 만료되거나 삭제될 수 있다. 한 키가 존재한다고 다른 키도 존재하는지, 두 값이 업무상 일관되는지는 명령과 애플리케이션 설계가 책임진다.</p>
 <p>태그가 다르면 반드시 슬롯도 다르다고 생각하는 것도 오류다. 키 후보의 수는 사실상 매우 많고 슬롯은 16,384개이므로 서로 다른 입력이 같은 슬롯으로 들어가는 해시 충돌이 가능하다.</p>
 <p>그래서 cross-slot 실험은 이름만 보고 판단하지 말고 두 키의 실제 슬롯 번호가 다른지 확인한다. 동일 태그는 같은 슬롯을 의도적으로 보장하는 수단이며 다른 태그는 다른 슬롯을 보장하는 수단이 아니다.</p>
 <p>직렬화도 이 표의 입력에 들어간다. Java 문자열에 중괄호가 있어도 전송할 키를 다른 바이너리 표현으로 바꾸면 기대한 슬롯과 다를 수 있다. API 문서에 보이는 문자열, 로그에 출력한 문자열, 서버로 전달한 바이트가 같은지 확인해야 한다. 초보 단계에서는 문자열 직렬화를 명시적으로 사용해 개념을 익히고, 프레임워크를 적용한 뒤에는 실제 서버의 <code>CLUSTER KEYSLOT</code>과 애플리케이션 키 생성 결과를 비교한다.</p>
-<h2 id="section-11">요청을 따라가기. seed 주소 하나가 모든 데이터를 중계하지는 않는다</h2>
-<p>Cluster 클라이언트의 seed는 처음 지도를 얻기 위해 방문하는 안내소에 가깝다. 지도에 A·B·C가 있다고 배우면 이후에는 해당 슬롯의 담당 노드에 직접 요청한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-11">요청을 따라가기. seed 주소 하나가 모든 데이터를 중계하지는 않는다</h2>
+</summary><div class="redis-topic-body"><p>Cluster 클라이언트의 seed는 처음 지도를 얻기 위해 방문하는 안내소에 가깝다. 지도에 A·B·C가 있다고 배우면 이후에는 해당 슬롯의 담당 노드에 직접 요청한다.</p>
 <p>seed를 로드밸런서의 유일한 서비스 주소처럼 이해하면 방화벽과 인증을 잘못 설계하기 쉽다. 애플리케이션이 seed에 접속하는 데 성공해도 지도에 실린 B 주소로는 갈 수 없다면 B의 슬롯을 읽는 순간 실패할 수 있다. 단순 PING 성공과 전체 업무 경로 성공을 다른 검사로 둬야 하는 이유다.</p>
 <p>예를 들어 seed A가 알려 준 슬롯 맵에 어떤 키의 담당자가 B라고 적혀 있다면 클라이언트는 B에 연결한다. 옛 지도 때문에 A로 갔다면 A가 <code>MOVED</code>와 목적지 정보를 반환할 수 있다. 지원 클라이언트는 그 정보를 사용해 경로를 수정하고 필요할 때 토폴로지를 새로 읽는다. 이 과정은 클라이언트가 실제로 목적지에 도달할 수 있고 인증도 성공한다는 전제 위에서 동작한다. 잘못 광고한 컨테이너 내부 주소를 <code>MOVED</code>로 받는다면 재시도 횟수를 늘리는 것만으로 해결되지 않는다.</p>
 <p>연결 수를 계산할 때도 같은 원리가 적용된다. 애플리케이션 인스턴스 수가 늘고 클라이언트가 여러 노드에 연결하면 서버 측 연결 수와 소켓 자원이 증가한다. 구체적인 연결 공유·pool 동작은 라이브러리 버전에 따라 다르므로 가상의 고정 배수를 정답처럼 외우지 않는다. 실제 클라이언트 구성, 서버 <code>INFO clients</code>, 토폴로지 갱신 연결과 Pub/Sub·blocking 명령의 별도 연결 여부를 확인한다. 한 노드에서 보이는 연결 수를 전체 Cluster 합계로 부르지 않는다.</p>
 <p>설정 검토는 세 경로로 나눠 적으면 빠뜨리기 어렵다. 첫째는 앱에서 모든 잠재적 데이터 담당 노드로 가는 경로다. 둘째는 노드 사이 cluster bus의 경로다.</p>
 <p>셋째는 복제와 키 이전 등에 사용하는 노드 간 데이터 포트 경로다. 포트 번호가 열려 있다는 검사 외에도 인증·TLS·광고 주소가 각 경로에서 맞는지 확인한다.</p>
 <p>이 표를 만들면 평소 GET은 성공하지만 리샤딩이나 장애 전환에서만 실패하는 상황을 더 체계적으로 찾을 수 있다.</p>
-<h2 id="section-12">보장 범위를 분해하기. 원자성·복제·내구성·멱등성은 서로 다르다</h2>
-<p>재고 차감 요청을 처리할 때 자주 등장하는 네 단어를 분리하자. <strong>원자성</strong>은 다른 요청이 중간 상태를 관찰하며 끼어드는 문제와 관련된다. <strong>복제</strong>는 변경을 다른 노드에 전달하는 문제다. <strong>내구성</strong>은 특정 장애 이후에도 데이터를 되살릴 수 있는 문제다. <strong>멱등성</strong>은 같은 업무 요청을 반복해도 효과가 중복되지 않도록 하는 성질이다. 한 슬롯의 Lua 스크립트를 썼다는 사실 하나로 네 문제가 전부 해결되지는 않는다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-12">보장 범위를 분해하기. 원자성·복제·내구성·멱등성은 서로 다르다</h2>
+</summary><div class="redis-topic-body"><p>재고 차감 요청을 처리할 때 자주 등장하는 네 단어를 분리하자. <strong>원자성</strong>은 다른 요청이 중간 상태를 관찰하며 끼어드는 문제와 관련된다. <strong>복제</strong>는 변경을 다른 노드에 전달하는 문제다. <strong>내구성</strong>은 특정 장애 이후에도 데이터를 되살릴 수 있는 문제다. <strong>멱등성</strong>은 같은 업무 요청을 반복해도 효과가 중복되지 않도록 하는 성질이다. 한 슬롯의 Lua 스크립트를 썼다는 사실 하나로 네 문제가 전부 해결되지는 않는다.</p>
 <p>가령 수량 확인과 감소를 한 스크립트에 넣으면 같은 노드에서 다른 명령이 그 사이에 끼어들지 못하도록 만들 수 있다. 그러나 스크립트가 수량을 변경한 뒤 잘못된 자료형 명령을 실행하면 일반적인 SQL 롤백처럼 앞 변경이 사라지는 것은 아니다.</p>
 <p>더구나 성공한 변경이 replica에 도착하기 전에 primary가 실패하는 문제도 별개다. 그래서 입력·자료형·중복 여부 검증을 변경보다 앞에 두고, 장애 뒤 중복과 누락을 다룰 최종 업무 기록을 별도로 설계한다.</p>
 <table>
@@ -279,15 +274,15 @@ done
 </tr>
 </tbody></table>
 <p><code>WAIT</code>도 이 구분 위에서 읽는다. 앞선 쓰기의 복제를 일정 수 replica가 확인하도록 기다리는 데 쓸 수 있지만 Cluster 전체의 합의 커밋이나 업무 트랜잭션을 만들어 주지는 않는다. 기대한 수보다 적은 응답을 받았을 때 앞선 쓰기가 자동 취소되는 것도 아니다. 실제 클라이언트에서 쓰기와 확인 명령이 어느 노드의 어느 연결로 실행되는지도 중요하다. 단지 예제에 <code>WAIT 1</code> 한 줄을 더했다고 전체 요청이 강한 일관성을 얻었다고 설명하면 안 된다.</p>
-<h2 id="section-13">Java 예제. 총 메모리와 원본 데이터 예산을 따로 계산하기</h2>
-<p>다음 클래스는 가상 측정치를 받아 산술 경계를 검사한다. 각 primary와 그 replica가 같은 용량을 가지며, 모든 shard에 동일한 비율의 운영 여유를 남긴다는 단순 모델이다. 실제 Redis의 키 메모리 계산기나 서버 권장값이 아니다. 특히 <code>maxmemory</code>는 프로세스 RSS의 엄격한 상한과 같지 않으므로 OS·복제·영속성 작업까지 고려한 실제 측정이 필요하다. 예제의 25%는 학습용 입력값이며 운영 권장 비율이 아니다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-13">Java 예제. 총 메모리와 원본 데이터 예산을 따로 계산하기</h2>
+</summary><div class="redis-topic-body"><p>다음 클래스는 가상 측정치를 받아 산술 경계를 검사한다. 각 primary와 그 replica가 같은 용량을 가지며, 모든 shard에 동일한 비율의 운영 여유를 남긴다는 단순 모델이다. 실제 Redis의 키 메모리 계산기나 서버 권장값이 아니다. 특히 <code>maxmemory</code>는 프로세스 RSS의 엄격한 상한과 같지 않으므로 OS·복제·영속성 작업까지 고려한 실제 측정이 필요하다. 예제의 25%는 학습용 입력값이며 운영 권장 비율이 아니다.</p>
 <pre><code class="language-java">public final class ClusterShardBudgetLesson {
     record Plan(int primaries, int replicasPerPrimary,
                 long memoryPerNodeMiB, int reservePercent) {
         Plan {
             if (primaries &lt; 1 || replicasPerPrimary &lt; 0 || memoryPerNodeMiB &lt; 1
                     || reservePercent &lt; 0 || reservePercent &gt;= 100) {
-                throw new IllegalArgumentException(&quot;invalid plan&quot;);
+                throw new IllegalArgumentException("invalid plan");
             }
         }
 
@@ -309,25 +304,25 @@ done
     public static void main(String[] args) {
         Plan oneCopy = new Plan(3, 0, 1024, 25);
         Plan twoCopies = new Plan(3, 1, 1024, 25);
-        if (twoCopies.processes() != 6) throw new AssertionError(&quot;processes&quot;);
-        if (twoCopies.provisionedMiB() != 6144) throw new AssertionError(&quot;physical&quot;);
-        if (twoCopies.logicalBudgetMiB() != 2304) throw new AssertionError(&quot;logical&quot;);
+        if (twoCopies.processes() != 6) throw new AssertionError("processes");
+        if (twoCopies.provisionedMiB() != 6144) throw new AssertionError("physical");
+        if (twoCopies.logicalBudgetMiB() != 2304) throw new AssertionError("logical");
         if (oneCopy.logicalBudgetMiB() != twoCopies.logicalBudgetMiB()) {
-            throw new AssertionError(&quot;replica must not increase unique-data budget&quot;);
+            throw new AssertionError("replica must not increase unique-data budget");
         }
         if (new Plan(4, 1, 1024, 25).logicalBudgetMiB() != 3072) {
-            throw new AssertionError(&quot;another shard changes the model budget&quot;);
+            throw new AssertionError("another shard changes the model budget");
         }
-        System.out.println(&quot;processes=&quot; + twoCopies.processes());
-        System.out.println(&quot;provisionedMiB=&quot; + twoCopies.provisionedMiB());
-        System.out.println(&quot;logicalBudgetMiB=&quot; + twoCopies.logicalBudgetMiB());
+        System.out.println("processes=" + twoCopies.processes());
+        System.out.println("provisionedMiB=" + twoCopies.provisionedMiB());
+        System.out.println("logicalBudgetMiB=" + twoCopies.logicalBudgetMiB());
     }
 }
 </code></pre>
 <p>이 모델에서 replica 수만 늘리면 전체 할당 메모리는 증가하지만 중복 없는 데이터 예산은 증가하지 않는다. primary 수를 늘리면 모델상의 예산은 증가한다.</p>
 <p>다만 실제로는 새 primary를 구성에 넣은 뒤 슬롯과 키를 이전해야 여유 공간을 사용할 수 있다. 또 특정 shard 하나가 가득 차면 나머지 shard의 빈 공간이 자동으로 그 쓰기를 받아 주지 않는다. 총합 예산과 가장 바쁜 shard의 여유를 동시에 보는 것이 핵심이다.</p>
-<h2 id="section-14">Java 예제. 응답을 못 받은 쓰기는 실패 확정이 아니다</h2>
-<p>다음은 Redis 클라이언트 구현이 아니라 클라이언트 관찰을 업무 판단으로 바꾸는 최소 모델이다. 연결이 끊긴 시점에 서버가 명령을 실행했는지는 알 수 없을 수 있다. 서버가 차감한 직후 응답이 유실되었다면 다시 <code>DECR</code>를 보내는 것은 중복 차감이 된다. 반대로 실제로 서버에 도달하지 않았다면 재시도하지 않을 때 요청이 누락된다. 이를 구분하려면 고유 요청 ID와 결과 조회·중복 처리 규칙이 필요하다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-14">Java 예제. 응답을 못 받은 쓰기는 실패 확정이 아니다</h2>
+</summary><div class="redis-topic-body"><p>다음은 Redis 클라이언트 구현이 아니라 클라이언트 관찰을 업무 판단으로 바꾸는 최소 모델이다. 연결이 끊긴 시점에 서버가 명령을 실행했는지는 알 수 없을 수 있다. 서버가 차감한 직후 응답이 유실되었다면 다시 <code>DECR</code>를 보내는 것은 중복 차감이 된다. 반대로 실제로 서버에 도달하지 않았다면 재시도하지 않을 때 요청이 누락된다. 이를 구분하려면 고유 요청 ID와 결과 조회·중복 처리 규칙이 필요하다.</p>
 <pre><code class="language-java">public final class ClusterWriteOutcomeLesson {
     enum Observation { ACKNOWLEDGED, EXPLICITLY_REJECTED, TIMEOUT }
     enum Decision { RECORD_ACK, INSPECT_REJECTION, RECONCILE_BY_REQUEST_ID }
@@ -342,22 +337,22 @@ done
 
     public static void main(String[] args) {
         if (decide(Observation.TIMEOUT) != Decision.RECONCILE_BY_REQUEST_ID) {
-            throw new AssertionError(&quot;timeout is an unknown execution outcome&quot;);
+            throw new AssertionError("timeout is an unknown execution outcome");
         }
         if (decide(Observation.ACKNOWLEDGED) != Decision.RECORD_ACK) {
-            throw new AssertionError(&quot;record what the client observed&quot;);
+            throw new AssertionError("record what the client observed");
         }
         if (decide(Observation.EXPLICITLY_REJECTED) != Decision.INSPECT_REJECTION) {
-            throw new AssertionError(&quot;inspect the concrete server error&quot;);
+            throw new AssertionError("inspect the concrete server error");
         }
-        System.out.println(&quot;timeout requires reconciliation, not blind DECR retry&quot;);
-        System.out.println(&quot;an ACK is not a cross-failure durability proof&quot;);
+        System.out.println("timeout requires reconciliation, not blind DECR retry");
+        System.out.println("an ACK is not a cross-failure durability proof");
     }
 }
 </code></pre>
 <p>명시적 오류도 전부 같은 의미는 아니다. CROSSSLOT처럼 실행 전에 배치 조건을 거부한 경우와, 일부 변경 뒤 스크립트 실행 오류가 난 경우는 다르다. 따라서 이 모델의 <code>INSPECT_REJECTION</code>은 “무조건 아무 일도 없었으니 재시도”가 아니다. 실제 오류 종류와 해당 명령의 실행 경계를 확인하라는 뜻이다. ACK도 클라이언트가 성공 응답을 관찰했다는 기록일 뿐 이후 모든 실패에 대해 영구 보존을 증명하는 표시는 아니다.</p>
-<h2 id="section-15">장애 표로 생각하기. 여섯 프로세스 중 네 개가 남았다는 정보는 부족하다</h2>
-<p>세 primary A·B·C와 각 replica A1·B1·C1을 고정한 가상 상황을 보자. A와 B1이 사라졌다면 A의 데이터 후보 A1과 살아 있는 primary B·C가 남는다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-15">장애 표로 생각하기. 여섯 프로세스 중 네 개가 남았다는 정보는 부족하다</h2>
+</summary><div class="redis-topic-body"><p>세 primary A·B·C와 각 replica A1·B1·C1을 고정한 가상 상황을 보자. A와 B1이 사라졌다면 A의 데이터 후보 A1과 살아 있는 primary B·C가 남는다.</p>
 <p>반면 A와 A1이 사라졌다면 A의 슬롯을 재구성할 현재 복사본이 없다. 사라진 프로세스 수는 둘로 같지만 데이터 범위와 복구 가능성이 다르다. 자동 전환이 가능한지는 연결 관계, 후보 적격성, 승인 가능한 primary 집합도 만족해야 한다.</p>
 <table>
 <thead>
@@ -391,14 +386,14 @@ done
 <p>마지막 행에서 replica가 많이 모여 있다는 사실만으로 그쪽이 primary 과반을 가지는 것은 아니다. 과반과 후보는 다른 조건이다. 실제 선출에는 설정 epoch와 인식 전파 같은 추가 조건도 있으므로 이 표를 선출 시뮬레이터로 쓰지는 않는다. 표의 목적은 “남은 프로세스 수”를 세는 대신 <strong>데이터 복사본·승인 집합·네트워크 경로·서비스 정책</strong>을 질문하게 만드는 데 있다.</p>
 <p>장애 뒤 복구도 단계로 기록한다. 슬롯 소유자가 정해진 시점, 앱의 첫 쓰기가 성공한 시점, 오류율이 평상시로 돌아온 시점, replica 보호 수준이 회복된 시점은 다를 수 있다.</p>
 <p>고객이 다시 조회할 수 있게 되었어도 새 primary에 아직 건강한 replica가 없다면 다음 장애에 취약하다. 장애 종료 보고에는 서비스 정상화와 보호 수준 회복을 분리해 적는다. 이 구분은 다음 15편의 유지보수 중단 조건으로 이어진다.</p>
-<h2 id="section-16">설계 연습. 여러 창고의 합계를 일부 응답으로 계산해도 되는가</h2>
-<p>조회 API가 세 shard에서 재고를 각각 읽는다고 하자. A에서 10개, B에서 20개를 받았고 C는 unavailable이다. 결과를 30개라고 보여 주면 “확인된 두 곳의 합계”일 수는 있지만 전체 재고가 정확히 30개라는 뜻은 아니다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-16">설계 연습. 여러 창고의 합계를 일부 응답으로 계산해도 되는가</h2>
+</summary><div class="redis-topic-body"><p>조회 API가 세 shard에서 재고를 각각 읽는다고 하자. A에서 10개, B에서 20개를 받았고 C는 unavailable이다. 결과를 30개라고 보여 주면 “확인된 두 곳의 합계”일 수는 있지만 전체 재고가 정확히 30개라는 뜻은 아니다.</p>
 <p>C의 실패를 값 0으로 바꾸면 장애를 업무 사실로 바꾸는 셈이다. 반면 정확한 전체 합계가 필요 없는 참고 화면이라면 일부 결과와 조회 불가 영역을 명시해서 제공하는 정책을 정할 수 있다.</p>
 <p>상품 출고를 승인하는 API는 더 엄격한 판단이 필요하다. 필요한 키가 여러 슬롯에 분산되어 있다면 순차 쓰기 중 일부만 성공할 수 있다. 애플리케이션에서 <code>try/catch</code>로 감싼다고 이미 성공한 다른 shard의 변경이 원복되지 않는다. 관련 데이터를 같은 슬롯으로 모을 수 있는지 검토하고 그 범위를 넘어서는 정합성은 영속 원장과 상태 전이·보상 절차 등에서 처리한다. 여기서 설계의 출발점은 어떤 데이터를 Redis에 저장할지보다 어떤 업무 결과를 최종 사실로 삼을지다.</p>
 <p>캐시 장애를 DB fallback으로 넘기는 경우에도 원장 보호를 함께 계산한다. 평소 Redis가 대부분의 조회를 처리했다면 한 shard의 장애만으로 DB 유입이 크게 증가할 수 있다.</p>
 <p>키 누락과 Redis unavailable을 같은 cache miss로 뭉뚱그리면 장애 때 원장을 무제한으로 호출하게 된다.</p>
 <p>동시성 제한, 제한된 stale 응답, 요청 차단 등은 업무 허용 범위에 맞게 정한다. Cluster의 자동 전환은 이런 애플리케이션 부하 전파를 대신 제어하지 않는다.</p>
-<h2 id="worked-example">큰 Hash 하나를 만들면 필드별로 분산될까?</h2>
+</div></details><h2 id="worked-example">큰 Hash 하나를 만들면 필드별로 분산될까?</h2>
 <details class="question"><summary>풀이 보기</summary><div class="answer"><p>슬롯은 키를 기준으로 계산한다. 같은 Hash의 필드는 모두 그 키를 맡은 노드에 있다. 나눠야 한다면 어떤 필드를 함께 조회하고 갱신하는지 확인한 뒤 키 자체를 분리한다.</p></div></details>
 <h2 id="section-17">설계의 경계를 설명하기</h2>
 <details class="question"><summary>같은 primary에 저장된 두 키도 CROSSSLOT이 날 수 있나요?</summary><div class="answer">
@@ -447,7 +442,7 @@ done
 
 <details class="question"><summary>Cluster가 CROSSSLOT 트랜잭션을 자동 분산 실행하나요?</summary><div class="answer">
 
-<p>일반적인 cross-slot 다중 키 트랜잭션을 자동으로 조정하는 구조가 아닙니다. 원자적으로 다룰 키를 같은 슬롯에 두거나 업무 경계를 원장·사가·보상 절차 등으로 재설계해야 합니다. 클라이언트가 여러 노드에 명령을 나누어 보내는 것은 전역 원자성과 다릅니다.</p>
+<p>일반적인 cross-slot 다중 키 트랜잭션을 자동으로 조정하는 구조가 아닙니다. 원자적으로 다룰 키를 같은 슬롯에 두거나 업무 처리 단위를 원장·사가·보상 절차 등으로 재설계해야 합니다. 클라이언트가 여러 노드에 명령을 나누어 보내는 것은 전역 원자성과 다릅니다.</p>
 </div></details>
 
 <details class="question"><summary>같은 슬롯 Lua는 실패하면 모두 롤백되나요?</summary><div class="answer">
@@ -471,11 +466,11 @@ done
 </div></details>
 
 
-<h2 id="section-19">공식 문서와 참고 자료</h2>
-<p>이 장은 제공된 <code>Redis_Senior_Study/chapters/13_</code> 원문의 해당 주제를 한국어로 재구성하고 독립적인 학습 예제와 판단 절차를 추가했다. 제공 원문은 최신 버전 보증 자료가 아니므로 운영 적용 전 실제 Redis와 클라이언트 버전을 확인한다. 공식 링크는 2026-10-22 확장 시 다시 확인했으며 이 장의 실습 명령을 실행했다는 뜻은 아니다.</p>
+<details class="redis-topic"><summary><h2 id="section-19">공식 문서와 참고 자료</h2>
+</summary><div class="redis-topic-body"><p>이 장은 제공된 <code>Redis_Senior_Study/chapters/13_</code> 원문의 해당 주제를 한국어로 재구성하고 독립적인 학습 예제와 판단 절차를 추가했다. 제공 원문은 최신 버전 보증 자료가 아니므로 운영 적용 전 실제 Redis와 클라이언트 버전을 확인한다. 공식 링크는 2026-10-22 확장 시 다시 확인했으며 이 장의 실습 명령을 실행했다는 뜻은 아니다.</p>
 <ul>
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/scaling/">Redis 공식 Cluster 운영 가이드</a>: 구성·리샤딩·노드 운영의 기준.</li>
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis 공식 Cluster 명세</a>: 슬롯·프로토콜·보장 범위의 기준.</li>
 <li><a href="https://redis.io/docs/latest/commands/cluster-failover/">CLUSTER FAILOVER 명령</a>: 정상·강제 수동 전환의 의미.</li>
 </ul>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-12.html">← 12 · Sentinel 다섯 대 중 두 대가 장애라고 했는데 왜 전환하지 않을까?</a><a href="/posts/redis-study-14.html">14 · Cluster에 새 서버를 추가했는데 왜 비어 있을까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-12.html">← 12 · Sentinel 다섯 대 중 두 대가 장애라고 했는데 왜 전환하지 않을까?</a><a href="/posts/redis-study-14.html">14 · Cluster에 새 서버를 추가했는데 왜 비어 있을까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

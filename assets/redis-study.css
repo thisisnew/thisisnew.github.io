@@ -1,1 +1,15 @@
 /* Redis 연재. 화면은 post-common.css가 맡는다. */
+
+/* Redis: 주제별로 접어 읽는 심화 설명. 공통 스킨은 그대로 유지한다. */
+body[data-series="redis"]>main article details.redis-topic>summary h2 {
+  font: inherit!important;
+  line-height: 1.55!important;
+  margin: 0!important;
+  padding: 0!important;
+  border: 0!important;
+}
+body[data-series="redis"]>main article .redis-intro {
+  font-size: 17px;
+  line-height: 1.8;
+  margin-bottom: 28px;
+}

@@ -68,8 +68,8 @@ boundaries, runs Kafka 4.3.1 + Spring integration, then deploys static pages onl
 ## Redis 학습 연재
 
 - 학습 지도: `/posts/redis-study-00.html`, 본문 01~30편.
-- 원고: `content/redis/NN-*.md`; 첫 문단 JSON 메타데이터 `{n,title,desc}`.
-- 생성: `npm ci && npm run build:redis`. 다른 시리즈 원고/페이지를 재생성하지 않으며 홈페이지의 Redis 블록만 갱신합니다.
+- 기존 상세 학습 원고: `content/redis/NN-*.md`; 첫 문단 JSON 메타데이터 `{n,title,desc}`. Java 실습 및 원자료 검증을 위해 보존합니다.
+- 현재 공개 글의 읽기 본문과 접힌 심화 자료는 `posts/redis-study-NN.html`에서 편집합니다. 이전 원고 생성 도구인 `npm run build:redis`는 이 편집본을 덮어쓸 수 있으므로 일반 배포에는 실행하지 않습니다. `tools/build_site.py`가 공개 페이지의 공통 요소를 적용합니다.
 - 구조 검사: `npm run check:redis && python3 tools/verify_site.py`.
 - 브라우저 검사: `node scripts/check-redis-browser.cjs` 및 `node tools/check_categories.cjs` (Playwright + Chromium 필요; `CHROME_PATH` 선택 가능).
 - 검증 범위: `learning/redis/verification.html`. 생성·구조 검사와 실제 코드 실행·장애 검증·배포 검증은 서로 다릅니다.

@@ -1,10 +1,6 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버 세 대가 상품을 나눠 저장합니다. 네 번째 서버 D를 연결했는데 메모리가 거의 늘지 않습니다. 언제부터 상품이 D에 저장될까요?"><title>Redis 14 · Cluster에 새 서버를 추가했는데 왜 비어 있을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-14.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 14 / 30 · 기초부터 읽기</p><h1>Cluster에 새 서버를 추가했는데 왜 비어 있을까?</h1><p class="lead">서버 세 대가 상품을 나눠 저장합니다. 네 번째 서버 D를 연결했는데 메모리가 거의 늘지 않습니다. 언제부터 상품이 D에 저장될까요?</p></header><article><section class="walk beginner"><pre><code>D가 구성원 목록에 보임  예
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버 세 대가 상품을 나눠 저장합니다. 네 번째 서버 D를 연결했는데 메모리가 거의 늘지 않습니다. 언제부터 상품이 D에 저장될까요?"><title>Redis 14 · Cluster에 새 서버를 추가했는데 왜 비어 있을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-14.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 14 / 30 · 기초부터 읽기</p><h1>Cluster에 새 서버를 추가했는데 왜 비어 있을까?</h1><p class="lead">서버 세 대가 상품을 나눠 저장합니다. 네 번째 서버 D를 연결했는데 메모리가 거의 늘지 않습니다. 언제부터 상품이 D에 저장될까요?</p></header><article><section class="walk beginner"><p class="redis-intro">Cluster에 서버를 한 대 더 추가하면 기존 데이터가 저절로 네 대에 균등하게 들어가는 건 아니다. Redis의 담당 슬롯을 옮기는 리샤딩 작업이 필요하다. 이동 중에도 원래 데이터와 새 위치에 있는 데이터를 앱이 찾아가야 한다.</p><p>슬롯은 수많은 키를 묶어 담당 서버를 정하는 번호다. 서버 C를 추가했지만 담당 슬롯을 하나도 배정하지 않았다면 기존 키 요청은 여전히 A와 B만 받는다. 리샤딩은 이 번호의 담당자를 바꾸면서 그 구역에 속한 키도 같이 이동시키는 일이다.</p><h3><span class="seq">1</span> 노드를 준비하고 슬롯을 옮긴다</h3><p>격리된 Cluster 테스트 환경에서는 3 primary와 3 replica로 시작해 각 노드의 역할과 슬롯을 조회한다. 새 primary가 합류해도 슬롯이 0개면 기존 키를 아직 맡지 않는다. 일부 primary의 슬롯을 옮겨야 새 서버가 데이터 저장에 참여한다.</p><h3><span class="seq">2</span> 이동 도중의 두 상태</h3><p>기존 담당 A는 MIGRATING, 새 담당 B는 IMPORTING으로 표시될 수 있다. 예를 들어 슬롯에 k1, k2가 있고 k1만 B로 옮겼다면 A는 k2를 직접 읽고 k1 요청에는 ASK로 B를 안내한다. 모든 키가 옮겨진 뒤 슬롯의 담당을 B로 확정한다.</p><h3><span class="seq">3</span> redis-cli의 Cluster 모드</h3><p>보통 <code>redis-cli</code>는 받은 MOVED/ASK를 그대로 보여 줄 수 있다. <code>redis-cli -c</code>는 리다이렉션을 따라가므로 결과를 조회하기 편하다. <code>CLUSTER KEYSLOT 키</code>, <code>CLUSTER NODES</code>, <code>CLUSTER SHARDS</code>(지원 버전)를 활용해 현재 담당을 확인한다.</p><h3><span class="seq">4</span> 이동 중 요청 실패는 모두 같은 오류가 아니다</h3><p>같은 슬롯에 있는 다중 키가 이동 중 두 서버로 나뉘면 일시적으로 TRYAGAIN이 나올 수 있다. 서로 다른 슬롯의 키를 한 명령에 묶어 CROSSSLOT이 나면 키 설계 문제를 봐야 한다. 재시도는 제한 횟수와 전체 시간 기준을 둔다.</p><h3><span class="seq">5</span> 완료 확인</h3><p>슬롯의 소유자, 실제 키 값, 자료형, 필요 TTL을 검사한다. TTL은 시간이 흐르므로 이동 전후 숫자가 정확히 같아야 한다는 검사는 틀릴 수 있다.</p><p>정상 반환과 업무 데이터가 맞는지 함께 확인한다. 이동 중 지연이 생기면 원인 확인 없이 반대로 급히 이동하지 않는다.</p><h3>예시로 다시 확인하기</h3><pre><code>D가 구성원 목록에 보임  예
 D가 담당하는 슬롯 수   0
-D에 들어간 상품 수     0</code></pre><h3><span class="seq">1</span> 키마다 담당 번호가 있습니다</h3><p>Redis Cluster는 키 이름으로 0부터 16383 사이의 번호를 계산합니다. 이 번호를 슬롯이라고 합니다.</p>
-<p>기존 서버 세 대가 이미 모든 번호를 나눠 맡았다면 D를 연결해도 D가 담당할 번호는 없습니다.</p>
-<h3><span class="seq">2</span> 일부 번호를 D로 옮깁니다</h3><p>예를 들어 A가 맡던 슬롯 일부를 D가 맡도록 바꿉니다. 해당 슬롯에 이미 있는 키도 함께 옮깁니다.</p>
-<p>이 과정을 리샤딩이라고 합니다. 옮기는 동안에는 같은 슬롯에 속해도 일부 키가 아직 A에 있을 수 있습니다.</p>
-<h3><span class="seq">3</span> 옮긴 뒤에는 무엇을 볼까요?</h3><p>D가 맡은 슬롯, 실제 키 개수, 메모리 사용량과 요청 수를 함께 봅니다. 어떤 슬롯은 비어 있고 다른 슬롯에는 큰 사진 데이터가 있을 수 있어서 슬롯 개수만 똑같이 맞춰도 부하는 다를 수 있습니다.</p><section class="try-it"><h3>D가 맡은 슬롯이 0인데 기다리기만 하면 균형이 맞을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>연결된 시간만 지나면 된다</summary><p><strong>다시 생각해 보세요.</strong> 구성원으로 등록한 것만으로 기존 슬롯의 담당자가 달라지지는 않습니다.</p></details><details name="choice" class="choice"><summary>슬롯을 옮기는 작업이 필요하다</summary><p><strong>맞습니다.</strong> 자동 관리 도구가 대신할 수도 있지만 실제로 담당 슬롯이 바뀌어야 합니다.</p></details></section><a class="continue" href="/posts/redis-study-15.html">다음 글 · 고장 난 Redis 서버를 목록에서 바로 지워도 될까? →</a></section><details class="extension"><summary>더 공부하기 · Cluster 구축과 리샤딩 실습</summary><p class="subtitle"><strong>Cluster에 노드를 추가했는데 새 서버가 왜 비어 있을까?</strong></p>
+D에 들어간 상품 수     0</code></pre><section class="try-it"><h3>D가 맡은 슬롯이 0인데 기다리기만 하면 균형이 맞을까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>연결된 시간만 지나면 된다</summary><p><strong>다시 생각해 보세요.</strong> 구성원으로 등록한 것만으로 기존 슬롯의 담당자가 달라지지는 않습니다.</p></details><details name="choice" class="choice"><summary>슬롯을 옮기는 작업이 필요하다</summary><p><strong>맞습니다.</strong> 자동 관리 도구가 대신할 수도 있지만 실제로 담당 슬롯이 바뀌어야 합니다.</p></details></section><a class="continue" href="/posts/redis-study-15.html">다음 글 · 고장 난 Redis 서버를 목록에서 바로 지워도 될까? →</a></section><details class="extension"><summary>심화 자료, 실습 코드, 면접 문답</summary><p>앞의 설명을 읽고 궁금한 부분만 골라 보자. 자세한 원리와 실습 코드는 주제별로 접어 두었다. 기존 사례와 명령, 공식 문서 링크도 이곳에서 이어서 확인할 수 있다.</p><p class="subtitle"><strong>Cluster에 노드를 추가했는데 새 서버가 왜 비어 있을까?</strong></p>
 <p>구성원으로 등록한 다음 어떤 슬롯을 맡길지 정해야 한다. 기존 키를 함께 옮기는 과정이 리샤딩이다.</p>
 <p class="note">사례와 수치는 학습용 예시입니다. 직접 시험한 항목과 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있습니다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습</a> · <a href="#worked-example">이전 전후 TTL이 다르면 실패한 걸까?</a> · <a href="#section-16">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">슬롯 하나가 A에서 B로 이동하는 동안</a></li>
 <li><a href="#section-2">실습 목표는 성공 메시지가 아니라 불변식 확인이다</a></li>
@@ -15,17 +11,17 @@ D에 들어간 상품 수     0</code></pre><h3><span class="seq">1</span> 키�
 <li><a href="#section-7">실습 준비 · 여섯 노드의 격리된 작은 Cluster</a></li>
 <li><a href="#section-8">리샤딩 관찰 노트: 같은 키를 세 시점에서 비교하기</a></li>
 <li><a href="#section-9">실습 준비 보충. 여섯 프로세스가 각각 무엇을 보관하는지 확인하기</a></li>
-<li><a href="#section-10">프로토콜 확대경. MIGRATING과 IMPORTING은 같은 슬롯의 서로 다른 관점이다</a></li>
-<li><a href="#section-11">다중 키 확대경. 두 키가 같은 슬롯인데 왜 TRYAGAIN을 받을까</a></li>
+<li><a href="#section-10">프로토콜 자세히: MIGRATING과 IMPORTING은 같은 슬롯의 서로 다른 관점이다</a></li>
+<li><a href="#section-11">다중 키 자세히: 두 키가 같은 슬롯인데 왜 TRYAGAIN을 받을까</a></li>
 <li><a href="#section-12">Java 예제. TTL 검사는 이전 전후의 숫자 일치 검사가 아니다</a></li>
 <li><a href="#section-13">Java 예제. 재시도 횟수와 전체 시간 예산을 함께 검사하기</a></li>
-<li><a href="#section-14">리샤딩 완료 판정. 도구·데이터·경로·업무 네 가지 증거를 모으기</a></li>
+<li><a href="#section-14">리샤딩 완료 확인. 도구·데이터·경로·업무 네 가지 상태 확인하기</a></li>
 <li><a href="#section-15">작업 중단 연습. 느려졌다고 무조건 역방향으로 이동하지 않기</a></li>
 <li><a href="#worked-example">이전 전후 TTL이 다르면 실패한 걸까?</a></li>
 <li><a href="#section-16">이동 중의 예외를 설명하기</a></li>
 <li><a href="#section-17">면접 질문과 답변</a></li>
-<li><a href="#section-18">공식 문서와 참고 자료</a></li></ol></details></aside><h2 id="section-1">슬롯 하나가 A에서 B로 이동하는 동안</h2>
-<p>슬롯 731에 키 두 개가 있다. 먼저 한 키가 B로 넘어가고 나머지는 잠시 A에 남아 있을 수 있다. 기존 슬롯 이동 방식에서 요청이 어디로 가는지 따라가 보자.</p>
+<li><a href="#section-18">공식 문서와 참고 자료</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">슬롯 하나가 A에서 B로 이동하는 동안</h2>
+</summary><div class="redis-topic-body"><p>슬롯 731에 키 두 개가 있다. 먼저 한 키가 B로 넘어가고 나머지는 잠시 A에 남아 있을 수 있다. 기존 슬롯 이동 방식에서 요청이 어디로 가는지 따라가 보자.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>이동 전</td><td>A가 슬롯을 소유하고 키도 모두 A에 있다.</td></tr>
 <tr><td>이동 중</td><td>A에 남은 키는 A가 처리한다. 옮긴 키는 <code>ASK</code>로 B에 안내할 수 있다.</td></tr>
 <tr><td>이동 완료</td><td>B가 소유자로 전파된다. A로 간 요청은 <code>MOVED</code>를 받을 수 있다.</td></tr></tbody></table>
@@ -34,52 +30,52 @@ D에 들어간 상품 수     0</code></pre><h3><span class="seq">1</span> 키�
 <p>성공 문구 하나를 보는 것보다 내가 예상한 조건이 실제 관찰과 일치했는지를 설명하는 것이 학습 목표다.</p>
 <details><summary>기존 실습에서 확인한 범위</summary><p><a href="/learning/redis/cluster-checks.json">로컬 Cluster 통합 시험</a>은 Redis 7.2.5의 임시 여섯 노드를 사용한다. 단일 슬롯을 옮기는 동안 ASK·TRYAGAIN과 동일 연결에서의 ASKING 범위를 검사한다. 이전 후에는 표본 값과 자료형, TTL이 양수인지 확인하고 정상적인 수동 전환도 검사한다.</p>
 <p>이 시험에서는 자동 장애 전환과 네트워크 분할을 검증하지 않는다. FORCE·TAKEOVER, 노드 추가/제거, 버전 업그레이드도 범위에 없다. Spring 재연결과 운영 부하 역시 별도로 시험해야 한다. <a href="/learning/redis/expansion-code-checks.json">Java 예제 실행 기록</a>은 교육 모델의 본문 일치·컴파일·독립 main 검사를 별도로 기록한다. 아래의 수동 실습 명령 전체를 실행했다는 뜻은 아니며 실제 통과 여부와 검사 시각은 각 기록에서 확인한다.</p></details>
-<h2 id="section-2">실습 목표는 성공 메시지가 아니라 불변식 확인이다</h2>
-<p><strong>불변식</strong>은 과정이 바뀌어도 유지되어야 하는 조건이다. Cluster 실습에서는 모든 필요한 슬롯이 담당자를 갖고, 각 노드가 같은 최종 소유권을 이해하고 테스트 키가 이동 전후에 올바르게 읽히는지를 확인한다. 생성 도구가 성공을 출력했다는 사실은 시작점이지 애플리케이션 검증의 끝이 아니다. 명령을 실행하기 전에 테스트 키 목록과 예상 값을 파일이나 노트에 기록하면 사후 비교가 쉬워진다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-2">실습 목표는 성공 메시지가 아니라 불변식 확인이다</h2>
+</summary><div class="redis-topic-body"><p><strong>불변식</strong>은 과정이 바뀌어도 유지되어야 하는 조건이다. Cluster 실습에서는 모든 필요한 슬롯이 담당자를 갖고, 각 노드가 같은 최종 소유권을 이해하고 테스트 키가 이동 전후에 올바르게 읽히는지를 확인한다. 생성 도구가 성공을 출력했다는 사실은 시작점이지 애플리케이션 검증의 끝이 아니다. 명령을 실행하기 전에 테스트 키 목록과 예상 값을 파일이나 노트에 기록하면 사후 비교가 쉬워진다.</p>
 <p>공통 실습 토대의 여섯 노드는 빈 데이터와 서로 다른 설정 상태 파일로 시작한다. 기존 운영 데이터를 가진 노드에 <code>--cluster create</code>를 적용하는 것은 이 절의 범위가 아니다. 기존 데이터 마이그레이션은 키 스키마, DB 0 사용, cross-slot 명령, TTL, 복구 경로를 포함한 별도 계획이 필요하다. 안전한 실습은 새로 만든 디렉터리와 주소만 대상으로 한다.</p>
-<h2 id="section-3">CLI의 일반 모드와 Cluster 모드를 비교한다</h2>
-<pre><code class="language-bash">redis-cli -p 7000 CLUSTER KEYSLOT &#39;shipment:{S200}:status&#39;
-redis-cli -p 7000 SET &#39;shipment:{S200}:status&#39; PACKED
-redis-cli -c -p 7000 SET &#39;shipment:{S200}:status&#39; PACKED
-redis-cli -c -p 7002 GET &#39;shipment:{S200}:status&#39;
+</div></details><details class="redis-topic"><summary><h2 id="section-3">CLI의 일반 모드와 Cluster 모드를 비교한다</h2>
+</summary><div class="redis-topic-body"><pre><code class="language-bash">redis-cli -p 7000 CLUSTER KEYSLOT 'shipment:{S200}:status'
+redis-cli -p 7000 SET 'shipment:{S200}:status' PACKED
+redis-cli -c -p 7000 SET 'shipment:{S200}:status' PACKED
+redis-cli -c -p 7002 GET 'shipment:{S200}:status'
 </code></pre>
-<p>키의 슬롯이 7000 담당 범위가 아니라면 일반 모드의 <code>SET</code>은 <code>MOVED</code>를 반환할 수 있다. 이것은 반드시 서버 장애가 아니라 올바른 서버로 가라는 정상 프로토콜이다. <code>-c</code> 모드에서는 리다이렉션을 따라가 성공할 것으로 기대한다. 우연히 키가 7000의 슬롯이면 일반 모드도 성공하므로 오류가 안 나왔다고 Cluster 라우팅이 불필요하다고 결론 내리지 않는다. <code>CLUSTER NODES</code>의 슬롯 범위와 <code>KEYSLOT</code> 결과로 이유를 설명한다.</p>
+<p>키의 슬롯이 7000 담당 범위가 아니라면 일반 모드의 <code>SET</code>은 <code>MOVED</code>를 반환할 수 있다. 이는 반드시 서버 장애가 아니라 올바른 서버로 가라는 정상 프로토콜이다. <code>-c</code> 모드에서는 리다이렉션을 따라가 성공할 것으로 기대한다. 우연히 키가 7000의 슬롯이면 일반 모드도 성공하므로 오류가 안 나왔다고 Cluster 라우팅이 불필요하다고 결론 내리지 않는다. <code>CLUSTER NODES</code>의 슬롯 범위와 <code>KEYSLOT</code> 결과로 이유를 설명한다.</p>
 <p>다음으로 같은 태그의 두 키를 쓰고 다중 키 조회를 비교한다. 서로 다른 태그가 항상 서로 다른 슬롯이라는 보장은 없으므로 실험에서는 실제 슬롯 번호를 확인한다. 해시 충돌이 있기 때문이다. 같은 태그는 같은 슬롯을 보장하지만 다른 태그가 다른 슬롯을 보장하지는 않는다.</p>
-<pre><code class="language-bash">redis-cli -c -p 7000 MSET   &#39;shipment:{S200}:status&#39; PACKED   &#39;shipment:{S200}:carrier&#39; demo-carrier
-redis-cli -c -p 7001 MGET   &#39;shipment:{S200}:status&#39; &#39;shipment:{S200}:carrier&#39;
+<pre><code class="language-bash">redis-cli -c -p 7000 MSET   'shipment:{S200}:status' PACKED   'shipment:{S200}:carrier' demo-carrier
+redis-cli -c -p 7001 MGET   'shipment:{S200}:status' 'shipment:{S200}:carrier'
 </code></pre>
-<h2 id="section-4">리샤딩은 슬롯 소유권과 그 안의 키를 함께 옮긴다</h2>
-<p><strong>리샤딩</strong>은 담당 슬롯을 다른 primary로 재배치하는 작업이다. 새 서버를 추가하는 것과 같은 말이 아니다. 기존 세 primary 사이에서도 슬롯을 옮길 수 있고 새 primary가 들어와도 슬롯을 받기 전에는 일반 키 저장 부하를 맡지 않을 수 있다. 물류 비유로 새 센터 건물을 열었다고 바로 담당 우편 구역이 배정되는 것은 아니다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-4">리샤딩은 슬롯 소유권과 그 안의 키를 함께 옮긴다</h2>
+</summary><div class="redis-topic-body"><p><strong>리샤딩</strong>은 담당 슬롯을 다른 primary로 재배치하는 작업이다. 새 서버를 추가하는 것과 같은 말이 아니다. 기존 세 primary 사이에서도 슬롯을 옮길 수 있고 새 primary가 들어와도 슬롯을 받기 전에는 일반 키 저장 부하를 맡지 않을 수 있다. 물류 비유로 새 센터 건물을 열었다고 바로 담당 우편 구역이 배정되는 것은 아니다.</p>
 <p>실습에서는 먼저 7000~7005의 node ID와 슬롯 범위를 기록하고 두 primary를 source와 target으로 선택한다. 포트 문자열 대신 도구가 요구하는 정확한 node ID를 사용한다.</p>
 <p>처음에는 작은 슬롯 수만 옮겨 지연과 로그를 관찰한다. 한 슬롯에 큰 키가 있다면 슬롯 개수가 적어도 작업 비용이 클 수 있다.</p>
 <pre><code class="language-bash">redis-cli -p 7000 CLUSTER NODES
 redis-cli --cluster reshard 127.0.0.1:7000
 </code></pre>
 <p>대화형 질문에서 이동할 슬롯 수, 대상 node ID, 출발 node ID를 지정하고 계획을 읽는다. 이 교재는 환경마다 다른 ID를 가짜로 채워 넣지 않는다. 계획에 나타나는 출발지·목적지·슬롯이 방금 확인한 것과 일치할 때만 동의한다. 자동화하려면 먼저 같은 버전의 <code>redis-cli --cluster help</code>로 옵션을 확인하고 비대화형 실행 전 계획 검증 절차를 둔다.</p>
-<h2 id="section-5">이동 중에는 왜 ASK가 필요한가</h2>
-<p>출발 노드가 슬롯을 <strong>MIGRATING</strong>, 목적지 노드가 <strong>IMPORTING</strong> 상태로 이해하는 과도기가 있다. 출발 노드에 아직 있는 키는 그곳에서 처리할 수 있고 이미 옮겨진 키에 대한 요청은 목적지로 안내해야 한다. 이때 임시 리다이렉션 <code>ASK</code>는 다음 요청에 대한 예외적 경로를 안내한다. 클라이언트는 목적지 연결에서 <code>ASKING</code>을 보낸 뒤 해당 명령을 수행하는 절차를 따른다. 반면 <code>MOVED</code>는 슬롯 담당자 변경을 반영하도록 하는 정보다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-5">이동 중에는 왜 ASK가 필요한가</h2>
+</summary><div class="redis-topic-body"><p>출발 노드가 슬롯을 <strong>MIGRATING</strong>, 목적지 노드가 <strong>IMPORTING</strong> 상태로 이해하는 과도기가 있다. 출발 노드에 아직 있는 키는 그곳에서 처리할 수 있고 이미 옮겨진 키에 대한 요청은 목적지로 안내해야 한다. 이때 임시 리다이렉션 <code>ASK</code>는 다음 요청에 대한 예외적 경로를 안내한다. 클라이언트는 목적지 연결에서 <code>ASKING</code>을 보낸 뒤 해당 명령을 수행하는 절차를 따른다. 반면 <code>MOVED</code>는 슬롯 담당자 변경을 반영하도록 하는 정보다.</p>
 <p>리샤딩 도구는 키 이전과 최종 슬롯 소유권 갱신을 조정한다. 사용자가 운영 환경에서 낮은 수준의 <code>CLUSTER SETSLOT</code>과 <code>MIGRATE</code>를 무작정 섞어 실행하는 것은 위험하다. 도중 실패로 두 노드의 인식이 다르면 증거를 확보하고 상태를 진단해야 한다. <code>--cluster fix</code>도 이름이 친절하다고 무조건 무해한 조회 명령이 아니다. 복구 계획과 백업 없이 자동 수정을 실행하지 않는다.</p>
-<h2 id="section-6">이동 전후 테스트를 업무 단위로 설계한다</h2>
-<p>테스트 키의 값만 비교하지 말고 TTL이 있는 키의 잔여 수명, 자료형, 큰 컬렉션의 원소 수, 애플리케이션 요청의 오류와 지연을 함께 본다. 일부 샘플이 같다고 모든 데이터가 검증된 것은 아니므로 샘플링 범위를 명시한다. <code>DBSIZE</code>는 접속한 노드의 키 수를 나타내며 전체 Cluster의 데이터량이라고 단정하지 않는다. TTL로 키가 만료되는 동안은 단순 합계 비교도 조심해야 한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-6">이동 전후 테스트를 업무 단위로 설계한다</h2>
+</summary><div class="redis-topic-body"><p>테스트 키의 값만 비교하지 말고 TTL이 있는 키의 잔여 수명, 자료형, 큰 컬렉션의 원소 수, 애플리케이션 요청의 오류와 지연을 함께 본다. 일부 샘플이 같다고 모든 데이터가 검증된 것은 아니므로 샘플링 범위를 명시한다. <code>DBSIZE</code>는 접속한 노드의 키 수를 나타내며 전체 Cluster의 데이터량이라고 단정하지 않는다. TTL로 키가 만료되는 동안은 단순 합계 비교도 조심해야 한다.</p>
 <p>리샤딩 중 같은 슬롯의 다중 키가 일시적으로 서로 다른 쪽에 존재하면 일부 다중 키 연산이 <code>TRYAGAIN</code> 같은 재시도 가능한 상태를 만날 수 있다. 정상상태에서 같은 슬롯이라는 설계가 이동 중 모든 순간 무오류를 보장하지는 않는다. 짧은 재시도·backoff·전체 요청 deadline을 두고 재실행의 업무 효과를 검토한다. <code>MOVED</code>·<code>ASK</code>·timeout·<code>TRYAGAIN</code>을 같은 종류의 실패로 뭉뚱그리지 않는다.</p>
 <pre><code class="language-bash">redis-cli --cluster check 127.0.0.1:7000
 redis-cli -p 7000 CLUSTER NODES
 redis-cli -p 7001 CLUSTER NODES
-redis-cli -c -p 7002 GET &#39;shipment:{S200}:status&#39;
+redis-cli -c -p 7002 GET 'shipment:{S200}:status'
 </code></pre>
 <p>최종적으로 이동 중 슬롯 표시가 남지 않는지, 소유권 인식이 수렴했는지, 애플리케이션이 새 경로로 요청하는지 확인한다. “다운타임 없이 이동 가능”이라는 설계 특성을 “지연 증가·재시도·업무 오류가 절대 없다”는 약속으로 확대하지 않는다.</p>
 <p>데이터 크기와 네트워크 상황에 맞는 작업 속도를 정하고 관측 지표가 허용 범위를 넘으면 다음 배치를 멈추는 기준을 준비한다.</p>
-<h2 id="section-7">실습 준비 · 여섯 노드의 격리된 작은 Cluster</h2>
-<p>이 절은 13~16장을 독립적으로 읽는 독자를 위한 실습 토대다. 아래 명령은 교재 작성 중 실제 실행한 결과가 아니며 이후 설명은 예상 관찰이다. 이미 사용 중인 포트와 충돌하지 않는 로컬 일회용 환경에서만 수행한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-7">실습 준비 · 여섯 노드의 격리된 작은 Cluster</h2>
+</summary><div class="redis-topic-body"><p>이 절은 13~16장을 독립적으로 읽는 독자를 위한 실습 토대다. 아래 명령은 교재 작성 중 실제 실행한 결과가 아니며 이후 설명은 예상 관찰이다. 이미 사용 중인 포트와 충돌하지 않는 로컬 일회용 환경에서만 실행한다.</p>
 <p>동일 호스트의 여섯 프로세스는 클러스터 프로토콜 학습에는 도움이 되지만 호스트 장애를 견디는 배치가 아니다.</p>
 <p>운영에서는 primary와 그 replica를 서로 다른 장애 도메인에 배치해야 한다. 같은 장애로 둘이 함께 영향받지 않도록 하려는 것이다. 인증·TLS·방화벽은 별도로 설계한다. 백업과 여유 메모리, 복제 지연 정책도 함께 준비해야 한다.</p>
 <pre><code class="language-bash">redis-server --version
 redis-cli --version
 LAB=$(mktemp -d /tmp/redis-cluster-study.XXXXXX)
-printf &#39;%s\n&#39; &quot;$LAB&quot;
+printf '%s\n' "$LAB"
 for p in 7000 7001 7002 7003 7004 7005; do
-  mkdir -p &quot;$LAB/$p&quot;
-  cat &gt; &quot;$LAB/$p/redis.conf&quot; &lt;&lt;EOF
+  mkdir -p "$LAB/$p"
+  cat &gt; "$LAB/$p/redis.conf" &lt;&lt;EOF
 port $p
 bind 127.0.0.1
 protected-mode yes
@@ -90,10 +86,10 @@ daemonize yes
 cluster-enabled yes
 cluster-config-file nodes.conf
 cluster-node-timeout 5000
-save &quot;&quot;
+save ""
 appendonly no
 EOF
-  redis-server &quot;$LAB/$p/redis.conf&quot;
+  redis-server "$LAB/$p/redis.conf"
 done
 redis-cli --cluster create   127.0.0.1:7000 127.0.0.1:7001 127.0.0.1:7002   127.0.0.1:7003 127.0.0.1:7004 127.0.0.1:7005   --cluster-replicas 1
 </code></pre>
@@ -101,15 +97,15 @@ redis-cli --cluster create   127.0.0.1:7000 127.0.0.1:7001 127.0.0.1:7002   127.
 <p>도구가 실제 제안하고 생성한 관계를 기록한다. 데이터 포트 7000~7005 외에 기본 cluster bus 포트 17000~17005도 노드 사이에서 필요하다.</p>
 <p>loopback 실습에서는 동일 호스트로 접근하지만 컨테이너나 VM을 섞으면 광고한 주소가 각 클라이언트와 다른 노드에서 실제로 도달 가능한지 확인해야 한다.</p>
 <p><code>nodes.conf</code>는 사용자가 수동 편집하는 일반 설정 템플릿이 아니라 Redis가 자신의 노드 ID, 다른 노드, 슬롯 배치 같은 상태를 기록하는 파일이다. 이 예제는 각 프로세스의 <code>dir</code>가 다르므로 파일명이 같아도 서로 다른 파일을 사용한다. 여러 노드가 하나의 <code>nodes.conf</code>를 공유하게 해서는 안 된다.</p>
-<p><code>save &quot;&quot;</code>와 <code>appendonly no</code>는 실습용으로 영속성을 끈 설정이므로 재시작 복구 실험이나 운영 내구성의 근거로 사용할 수 없다. 재시작 후 데이터가 보이지 않는 것을 Cluster의 슬롯 계산 오류로 오인하지 않는다.</p>
+<p><code>save ""</code>와 <code>appendonly no</code>는 실습용으로 영속성을 끈 설정이므로 재시작 복구 실험이나 운영 내구성의 근거로 사용할 수 없다. 재시작 후 데이터가 보이지 않는 것을 Cluster의 슬롯 계산 오류로 오인하지 않는다.</p>
 <h3>최초 정상 상태를 확인하는 네 가지 관점</h3>
 <pre><code class="language-bash">redis-cli -p 7000 CLUSTER INFO
 redis-cli -p 7000 CLUSTER NODES
 redis-cli --cluster check 127.0.0.1:7000
-redis-cli -p 7000 CLUSTER KEYSLOT &#39;shipment:{S100}:status&#39;
-redis-cli -p 7000 CLUSTER KEYSLOT &#39;shipment:{S100}:events&#39;
-redis-cli -c -p 7000 SET &#39;shipment:{S100}:status&#39; READY
-redis-cli -c -p 7001 GET &#39;shipment:{S100}:status&#39;
+redis-cli -p 7000 CLUSTER KEYSLOT 'shipment:{S100}:status'
+redis-cli -p 7000 CLUSTER KEYSLOT 'shipment:{S100}:events'
+redis-cli -c -p 7000 SET 'shipment:{S100}:status' READY
+redis-cli -c -p 7001 GET 'shipment:{S100}:status'
 </code></pre>
 <p>첫 관점은 <strong>전체 상태</strong>다. 안정 상태에서는 <code>cluster_state:ok</code>와 전체 슬롯 할당을 기대한다. 둘째는 <strong>노드 관계</strong>다. <code>CLUSTER NODES</code>의 node ID, 역할, replica의 부모 ID, 링크 상태, 슬롯 범위를 읽는다. 셋째는 <strong>슬롯 일관성</strong>이다. 검사 도구가 모든 슬롯의 커버리지와 배치를 어떻게 보고하는지 확인한다.</p>
 <p>넷째는 <strong>애플리케이션 경로</strong>다. <code>-c</code>를 붙인 redis-cli가 다른 primary로의 리다이렉션을 처리하며 쓰기와 읽기를 수행하는지 본다. 노드 상태가 정상이더라도 애플리케이션의 DNS, 자격 증명, 라우팅 정보가 잘못되면 요청은 실패한다.</p>
@@ -150,17 +146,17 @@ redis-cli -c -p 7001 GET &#39;shipment:{S100}:status&#39;
 </tr>
 </tbody></table>
 <p>장애 실습에서 <code>DEBUG SEGFAULT</code>를 사용할 필요는 없다. 이 명령은 의도적으로 프로세스를 충돌시키며 운영 환경에서는 금지해야 한다. 명확히 식별한 일회용 인스턴스의 정상 종료, 또는 격리된 컨테이너의 정지부터 시작하면 된다. 정상 종료 실험은 전원 장애·커널 정지·부분 네트워크 분할과 동일하지 않다.</p>
-<p>그 차이를 실험 보고서에 적어야 결과를 과장하지 않는다. 실제 네트워크 분할 실험은 host 방화벽을 즉흥적으로 바꾸기보다 별도의 네트워크 namespace나 전용 컨테이너 네트워크를 준비한 뒤 수행한다.</p>
+<p>그 차이를 실험 보고서에 적어야 결과를 과장하지 않는다. 실제 네트워크 분할 실험은 host 방화벽을 즉흥적으로 바꾸기보다 별도의 네트워크 namespace나 전용 컨테이너 네트워크를 준비한 뒤 실행한다.</p>
 <h3>정리와 증거 보존</h3>
 <pre><code class="language-bash"># 이번 실습에서 직접 생성했고 다른 서비스가 아닌 것을 먼저 확인한다.
 for p in 7000 7001 7002 7003 7004 7005; do
-  redis-cli -h 127.0.0.1 -p &quot;$p&quot; SHUTDOWN NOSAVE
+  redis-cli -h 127.0.0.1 -p "$p" SHUTDOWN NOSAVE
 done
 # $LAB의 로그와 설정은 분석이 끝날 때까지 보존한다.
 </code></pre>
 <p>추가한 7006, 7007 같은 노드가 있다면 해당 실습의 정확한 목록을 별도로 종료한다. 노드 제거 명령을 실행했다고 프로세스까지 종료되는 것은 아니다. 반대로 프로세스를 종료했다고 나머지 노드들이 그 노드를 잊은 것도 아니다. <strong>멤버십 변경</strong>, <strong>프로세스 생명주기</strong>, <strong>데이터 보존</strong>은 서로 다른 작업이라는 점을 마지막까지 구분한다.</p>
-<h2 id="section-8">리샤딩 관찰 노트: 같은 키를 세 시점에서 비교하기</h2>
-<p>이동 대상으로 선택한 슬롯 s에 <code>shipment:{S200}:status</code>와 <code>shipment:{S200}:carrier</code>가 있다고 가정하자. 실제 슬롯 번호와 source·target node ID는 <code>KEYSLOT</code>과 <code>CLUSTER NODES</code>로 확인해 기록한다. 예제 이름을 썼다고 자동으로 사용자가 선택한 이동 슬롯에 포함되는 것은 아니므로 계획에 해당 슬롯이 들어 있는지 먼저 확인해야 한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-8">리샤딩 관찰 노트: 같은 키를 세 시점에서 비교하기</h2>
+</summary><div class="redis-topic-body"><p>이동 대상으로 선택한 슬롯 s에 <code>shipment:{S200}:status</code>와 <code>shipment:{S200}:carrier</code>가 있다고 가정하자. 실제 슬롯 번호와 source·target node ID는 <code>KEYSLOT</code>과 <code>CLUSTER NODES</code>로 확인해 기록한다. 예제 이름을 썼다고 자동으로 사용자가 선택한 이동 슬롯에 포함되는 것은 아니므로 계획에 해당 슬롯이 들어 있는지 먼저 확인해야 한다.</p>
 <table>
 <thead>
 <tr>
@@ -219,8 +215,8 @@ record OperationTrace(
 <h3>온라인 이전의 사용자 경험</h3>
 <p>배송 조회 API가 리샤딩 중 몇 번의 짧은 재시도를 하더라도 사용자는 deadline 안에 정상 응답을 받을 수 있다. 반대로 전체 timeout이 너무 짧으면 Cluster가 정상적으로 ASK를 처리하는 동안에도 고객 오류가 늘 수 있다.</p>
 <p>timeout을 무조건 늘리는 것도 해결책은 아니다. 동시 요청이 오래 쌓여 애플리케이션 메모리와 원장 fallback을 압박할 수 있다. 한 번에 옮기는 배치 크기와 재시도 정책, 동시성 제한을 함께 조정한다. 고객에게 어떤 응답을 제공할지도 같이 정해야 한다.</p>
-<h2 id="section-9">실습 준비 보충. 여섯 프로세스가 각각 무엇을 보관하는지 확인하기</h2>
-<p>실습용 <code>redis.conf</code>와 <code>nodes.conf</code>는 역할이 다르다. 전자는 사람이 초기 실행 옵션을 정하는 파일이고, 후자는 Cluster 노드가 자신의 정체성과 구성을 보존하는 상태 파일이다. 하나의 설정 템플릿을 여섯 번 복사해 사용하는 것은 가능하지만 런타임 상태 파일을 여섯 프로세스가 공유해서는 안 된다. 같은 파일명이어도 각 노드의 작업 디렉터리가 다르면 별도 파일이며 실습에서는 이 차이를 실제 경로로 확인한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-9">실습 준비 보충. 여섯 프로세스가 각각 무엇을 보관하는지 확인하기</h2>
+</summary><div class="redis-topic-body"><p>실습용 <code>redis.conf</code>와 <code>nodes.conf</code>는 역할이 다르다. 전자는 사람이 초기 실행 옵션을 정하는 파일이고, 후자는 Cluster 노드가 자신의 정체성과 구성을 보존하는 상태 파일이다. 하나의 설정 템플릿을 여섯 번 복사해 사용하는 것은 가능하지만 런타임 상태 파일을 여섯 프로세스가 공유해서는 안 된다. 같은 파일명이어도 각 노드의 작업 디렉터리가 다르면 별도 파일이며 실습에서는 이 차이를 실제 경로로 확인한다.</p>
 <p>포트도 두 종류다. 데이터 포트는 클라이언트 요청과 일부 노드 간 데이터 작업에 사용한다. cluster bus 포트는 노드들이 구성·장애 정보 등을 교환하는 통신 경로다.</p>
 <p>로컬에서는 둘 다 loopback에 있으므로 네트워크 차이를 느끼기 어렵지만, 운영에서는 앱에서 접근할 수 있는 주소와 노드끼리 접근할 수 있는 주소가 다를 수 있다.</p>
 <p>실습 성공만으로 컨테이너 포트 매핑이나 보안 그룹이 있는 실제 배치까지 검증했다고 말하지 않는다.</p>
@@ -255,9 +251,9 @@ record OperationTrace(
 <td>오류가 없으면 데이터도 모두 맞다</td>
 </tr>
 </tbody></table>
-<h2 id="section-10">프로토콜 확대경. MIGRATING과 IMPORTING은 같은 슬롯의 서로 다른 관점이다</h2>
-<p>정상 상태에서는 A가 슬롯 S의 담당자이고 B는 담당자가 아니라고 하자. 이동을 준비하면 A는 S를 B로 내보내는 중이라고 기록하고 B는 S를 A로부터 받는 중이라고 기록한다.</p>
-<p>두 표시는 서로 다른 노드가 가진 방향성 있는 상태다. 둘 중 하나만 바뀐 순간이나 명령이 도중 실패한 상태를 생각하면, 한 노드에서 본 출력 하나만으로 전체 이동이 끝났다고 말할 수 없는 이유가 보인다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-10">프로토콜 자세히: MIGRATING과 IMPORTING은 같은 슬롯의 서로 다른 관점이다</h2>
+</summary><div class="redis-topic-body"><p>정상 상태에서는 A가 슬롯 S의 담당자이고 B는 담당자가 아니라고 하자. 이동을 준비하면 A는 S를 B로 내보내는 중이라고 기록하고 B는 S를 A로부터 받는 중이라고 기록한다.</p>
+<p>두 표시는 서로 다른 노드가 가진 방향성 있는 상태다. 둘 중 하나만 바뀐 순간이나 명령이 도중 실패한 상태를 생각하면 한 노드에서 본 출력 하나만으로 전체 이동이 끝났다고 말할 수 없는 이유가 보인다.</p>
 <p>출발지 A에서 아직 존재하는 단일 키를 요청하면 A가 처리할 수 있다. 이미 옮겨져서 A에 없는 키를 요청하면 A는 B로 가라는 임시 안내를 반환할 수 있다. 그 안내가 <code>ASK</code>다. B는 아직 공식 소유자가 아닐 수 있으므로 단순히 같은 GET을 보내는 것만으로는 요청을 받아들이지 않을 수 있다. 클라이언트가 같은 목적지 연결에서 <code>ASKING</code>을 보낸 뒤 해당 명령을 보내는 절차가 필요하다. 서로 다른 커넥션에 나눠 보내면 이 전제가 깨진다.</p>
 <p><code>ASKING</code>은 “이 목적지가 앞으로 이 슬롯의 영구 소유자다”라는 선언이 아니다. 다음 명령을 위한 일시적 예외 허용에 가깝다. 그래서 클라이언트는 ASK 하나를 보고 슬롯 맵 전체를 영구 변경하면 안 된다. 최종 소유권이 B로 수렴한 뒤 옛 담당 A로 간 요청은 <code>MOVED</code> 안내를 받을 수 있다. MOVED와 ASK를 구분하는 이유는 재전송 목적지만 다른 것이 아니라 지도 갱신의 의미가 다르기 때문이다.</p>
 <table>
@@ -303,8 +299,8 @@ record OperationTrace(
 <p>“아까 A에서 읽혔는데 이번에는 ASK가 왔다”는 사실은 반드시 이상이 아니라 그 사이에 키가 이동했다는 증거일 수 있다.</p>
 <p>낮은 수준 명령을 이해하는 것과 운영에서 수동으로 조립하는 것은 다르다. <code>CLUSTER SETSLOT</code>은 슬롯 상태를, <code>MIGRATE</code>는 키 이전을 다루며, 최종 소유권 전파까지 포함하면 조정해야 할 상태가 늘어난다. 이 장의 기본 실습에서는 <code>redis-cli --cluster reshard</code>의 계획과 결과를 읽는다.</p>
 <p>뒤의 자동 검증 스크립트는 ASK 과도기를 의도적으로 관찰하기 위해 자체 임시 노드에만 낮은 수준 명령을 사용한다. 운영 대상에 그대로 적용할 절차로 제시하는 것이 아니다.</p>
-<h2 id="section-11">다중 키 확대경. 두 키가 같은 슬롯인데 왜 TRYAGAIN을 받을까</h2>
-<p>같은 슬롯의 <code>shipment:{S200}:status</code>와 <code>shipment:{S200}:carrier</code>가 있다고 하자. status는 A에 남고 carrier는 B로 먼저 이동했다. 이 순간 A는 두 값을 한 번에 제공할 수 없고 B도 아직 두 값을 모두 가지고 있지 않다. Cluster는 두 노드에서 값을 모아 하나의 원자적 MGET처럼 조합해 주는 프록시가 아니다. 이동 중 같은 슬롯의 키들이 나뉜 상태에서는 <code>TRYAGAIN</code> 같은 응답을 보낼 수 있다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-11">다중 키 자세히: 두 키가 같은 슬롯인데 왜 TRYAGAIN을 받을까</h2>
+</summary><div class="redis-topic-body"><p>같은 슬롯의 <code>shipment:{S200}:status</code>와 <code>shipment:{S200}:carrier</code>가 있다고 하자. status는 A에 남고 carrier는 B로 먼저 이동했다. 이 순간 A는 두 값을 한 번에 제공할 수 없고 B도 아직 두 값을 모두 가지고 있지 않다. Cluster는 두 노드에서 값을 모아 하나의 원자적 MGET처럼 조합해 주는 프록시가 아니다. 이동 중 같은 슬롯의 키들이 나뉜 상태에서는 <code>TRYAGAIN</code> 같은 응답을 보낼 수 있다.</p>
 <p>여기서 CROSSSLOT과 구별하자. CROSSSLOT은 명령이 요구하는 키들의 슬롯 배치 조건이 맞지 않는 문제다. 같은 요청을 즉시 다시 보내도 키 설계가 바뀌지 않는 한 해결되지 않는다.</p>
 <p>TRYAGAIN은 과도기 상태가 안정되면 같은 슬롯 명령이 다시 처리 가능해질 수 있는 종류의 안내다. 무한 반복해서 되는 문제라는 뜻은 아니다. 전체 deadline과 지연 예산, 취소 조건을 둬야 한다.</p>
 <p>timeout은 또 다르다. 서버가 명령을 수행했는지 불명확할 수 있으므로 단지 잠시 기다렸다가 동일한 비멱등 쓰기를 반복하면 중복 효과가 생길 수 있다. MOVED·ASK는 지원 클라이언트가 내부에서 처리해 앱에서는 최종 지연만 보일 수도 있다. 애플리케이션이 어떤 예외를 받는지와 프로토콜에서 어떤 안내가 오갔는지는 관찰 계층이 다르다. 하나의 <code>catch(Exception)</code>에서 모든 경우를 즉시 재시도하면 원인도 업무 결과도 구분하기 어려워진다.</p>
@@ -329,7 +325,7 @@ record OperationTrace(
 <tr>
 <td>CROSSSLOT</td>
 <td>한 명령의 실제 키 슬롯이 같은가?</td>
-<td>키·명령·업무 경계 수정</td>
+<td>키·명령·업무 처리 단위 수정</td>
 </tr>
 <tr>
 <td>TRYAGAIN</td>
@@ -342,8 +338,8 @@ record OperationTrace(
 <td>요청 ID 기반 결과 확인·중복 방지</td>
 </tr>
 </tbody></table>
-<h2 id="section-12">Java 예제. TTL 검사는 이전 전후의 숫자 일치 검사가 아니다</h2>
-<p>TTL이 60초인 키를 옮기는 동안 5초가 지났다면 이동 뒤 남은 시간이 55초인 것은 자연스럽다. 전후 PTTL이 같아야 한다고 검사하면 정상적인 시간 경과를 오류로 오판한다. 반대로 TTL이 없어져서 <code>-1</code>로 바뀌거나 키가 사라져 <code>-2</code>가 되었다면 의도된 만료인지 별도 검토해야 한다. 아래 모델은 값이 존재하는 TTL 샘플에 한해 관찰된 경과 시간과 허용 오차를 고려한다. 실제 서버 시계·네트워크·마이그레이션 전체를 재현하는 모델은 아니다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-12">Java 예제. TTL 검사는 이전 전후의 숫자 일치 검사가 아니다</h2>
+</summary><div class="redis-topic-body"><p>TTL이 60초인 키를 옮기는 동안 5초가 지났다면 이동 뒤 남은 시간이 55초인 것은 자연스럽다. 전후 PTTL이 같아야 한다고 검사하면 정상적인 시간 경과를 오류로 오판한다. 반대로 TTL이 없어져서 <code>-1</code>로 바뀌거나 키가 사라져 <code>-2</code>가 되었다면 의도된 만료인지 별도 검토해야 한다. 아래 모델은 값이 존재하는 TTL 샘플에 한해 관찰된 경과 시간과 허용 오차를 고려한다. 실제 서버 시계·네트워크·마이그레이션 전체를 재현하는 모델은 아니다.</p>
 <pre><code class="language-java">public final class ClusterMoveEvidenceLesson {
     record Sample(String type, String value, long pttlMillis) {}
 
@@ -362,22 +358,22 @@ record OperationTrace(
     }
 
     public static void main(String[] args) {
-        Sample before = new Sample(&quot;string&quot;, &quot;PACKED&quot;, 60000);
-        Sample after = new Sample(&quot;string&quot;, &quot;PACKED&quot;, 54900);
-        if (!samePayload(before, after)) throw new AssertionError(&quot;payload&quot;);
+        Sample before = new Sample("string", "PACKED", 60000);
+        Sample after = new Sample("string", "PACKED", 54900);
+        if (!samePayload(before, after)) throw new AssertionError("payload");
         if (!plausibleTtl(before.pttlMillis(), after.pttlMillis(), 5000, 300)) {
-            throw new AssertionError(&quot;elapsed time must be considered&quot;);
+            throw new AssertionError("elapsed time must be considered");
         }
         if (plausibleTtl(60000, -1, 5000, 300)) {
-            throw new AssertionError(&quot;lost expiry must not pass&quot;);
+            throw new AssertionError("lost expiry must not pass");
         }
         if (plausibleTtl(60000, -2, 5000, 300)) {
-            throw new AssertionError(&quot;missing key needs separate investigation&quot;);
+            throw new AssertionError("missing key needs separate investigation");
         }
-        if (samePayload(before, new Sample(&quot;string&quot;, &quot;LOST&quot;, 54900))) {
-            throw new AssertionError(&quot;value mismatch&quot;);
+        if (samePayload(before, new Sample("string", "LOST", 54900))) {
+            throw new AssertionError("value mismatch");
         }
-        System.out.println(&quot;payload unchanged and sampled TTL matches elapsed time&quot;);
+        System.out.println("payload unchanged and sampled TTL matches elapsed time");
     }
 }
 </code></pre>
@@ -386,8 +382,8 @@ record OperationTrace(
 <p>이동 시험용 키에는 충분히 긴 TTL을 두고 경과 시간을 함께 남기는 것이 원인 구분에 유리하다.</p>
 <p>운영에서 큰 키 전체를 직렬화해 매번 비교하면 검증 자체가 부하를 만들 수 있다. 표본 크기와 명령 비용, 키 크기, 요청 빈도를 정하고 지표를 함께 관찰한다.</p>
 <p>표본 N개가 통과했다면 보고서에도 그 범위를 적는다. 전체 데이터셋의 무결성을 증명했다고 확대하지 않는다. 또한 검사 사이에 다른 애플리케이션이 값을 수정했다면 값 차이가 마이그레이션 오류인지 정상 업무 쓰기인지 알 수 없으므로 검증 전용 키나 버전 기록이 필요하다.</p>
-<h2 id="section-13">Java 예제. 재시도 횟수와 전체 시간 예산을 함께 검사하기</h2>
-<p>재시도 세 번이라는 설정만으로 요청이 짧게 끝난다고 보장되지 않는다. 한 번의 네트워크 timeout이 길고 그 사이 backoff까지 있으면 전체 요청은 훨씬 오래 걸린다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-13">Java 예제. 재시도 횟수와 전체 시간 예산을 함께 검사하기</h2>
+</summary><div class="redis-topic-body"><p>재시도 세 번이라는 설정만으로 요청이 짧게 끝난다고 보장되지 않는다. 한 번의 네트워크 timeout이 길고 그 사이 backoff까지 있으면 전체 요청은 훨씬 오래 걸린다.</p>
 <p>아래 코드는 실제 클라이언트가 아니라 앱이 정한 단순 재시도 게이트다. 서버가 실행을 시작하기 전에 TRYAGAIN으로 거부했다고 확인한 종류만 대상으로 삼고, timeout은 별도 결과 확인으로 보낸다. 실제 드라이버 내부 재시도 횟수와 앱 재시도가 겹치는지도 따로 계산해야 한다.</p>
 <pre><code class="language-java">public final class ClusterRetryBudgetLesson {
     enum Failure { TRYAGAIN_BEFORE_EXECUTION, CROSSSLOT, TIMEOUT }
@@ -398,7 +394,7 @@ record OperationTrace(
                          long nextDelayMillis, long minimumAttemptMillis) {
         if (attemptsMade &lt; 1 || maximumAttempts &lt; 1 || elapsedMillis &lt; 0
                 || deadlineMillis &lt; 1 || nextDelayMillis &lt; 0 || minimumAttemptMillis &lt; 1) {
-            throw new IllegalArgumentException(&quot;invalid retry budget&quot;);
+            throw new IllegalArgumentException("invalid retry budget");
         }
         if (failure == Failure.TIMEOUT) return Action.RECONCILE;
         if (failure == Failure.CROSSSLOT) return Action.STOP;
@@ -410,38 +406,38 @@ record OperationTrace(
 
     public static void main(String[] args) {
         if (decide(Failure.TRYAGAIN_BEFORE_EXECUTION, 1, 3, 40, 200, 20, 30)
-                != Action.DELAYED_RETRY) throw new AssertionError(&quot;budget available&quot;);
+                != Action.DELAYED_RETRY) throw new AssertionError("budget available");
         if (decide(Failure.TRYAGAIN_BEFORE_EXECUTION, 3, 3, 40, 200, 20, 30)
-                != Action.STOP) throw new AssertionError(&quot;attempt limit&quot;);
+                != Action.STOP) throw new AssertionError("attempt limit");
         if (decide(Failure.TRYAGAIN_BEFORE_EXECUTION, 1, 3, 170, 200, 20, 30)
-                != Action.STOP) throw new AssertionError(&quot;deadline limit&quot;);
+                != Action.STOP) throw new AssertionError("deadline limit");
         if (decide(Failure.CROSSSLOT, 1, 3, 1, 200, 20, 30)
-                != Action.STOP) throw new AssertionError(&quot;schema error&quot;);
+                != Action.STOP) throw new AssertionError("schema error");
         if (decide(Failure.TIMEOUT, 1, 3, 1, 200, 20, 30)
-                != Action.RECONCILE) throw new AssertionError(&quot;unknown outcome&quot;);
-        System.out.println(&quot;attempt, deadline, schema and unknown-outcome gates passed&quot;);
+                != Action.RECONCILE) throw new AssertionError("unknown outcome");
+        System.out.println("attempt, deadline, schema and unknown-outcome gates passed");
     }
 }
 </code></pre>
 <p>예제의 시간은 가정한 밀리초 값이며 권장 timeout이 아니다. <code>minimumAttemptMillis</code>도 실제 네트워크 완료를 보장하지 않는다. 남은 예산이 너무 작은 시도를 시작하지 않도록 하는 로컬 정책일 뿐이다. 실제 구현은 단조 시계를 사용해 경과 시간을 계산하고 서버·HTTP·메시지 처리 등 상위 deadline을 전파한다. 재시도 지연에는 필요에 따라 지터를 넣어 모든 앱 인스턴스가 동시에 몰리는 현상을 완화하되, 지터를 넣는다고 처리량 한계를 넘을 수 있는 것은 아니다.</p>
 <p>재시도 횟수와 성공률만 수집하면 문제를 놓칠 수 있다. 첫 시도 성공률, 최종 성공률, 요청별 전체 지연, timeout 뒤 결과 확인 건수, 중복 효과 여부를 나누어 본다.</p>
 <p>이동 중 최종 성공률이 높아도 p99 지연이 급증해 고객 deadline을 넘으면 사용자 경험은 나빠진다. 반대로 프로토콜 ASK 횟수가 늘었어도 deadline 안에서 요청이 정상 처리되면 곧바로 장애라고 단정하지 않는다. 프로토콜 이벤트와 업무 실패를 다른 지표로 보는 연습이다.</p>
-<h2 id="section-14">리샤딩 완료 판정. 도구·데이터·경로·업무 네 가지 증거를 모으기</h2>
-<p>첫 증거는 도구와 구성 상태다. 이동 계획에 기록한 슬롯이 최종 target 소유로 보이며 여러 노드가 그 결과에 수렴하는지 확인한다. 출발지·목적지에 MIGRATING·IMPORTING 표시가 남아 있으면 완료로 기록하지 않는다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-14">리샤딩 완료 확인. 도구·데이터·경로·업무 네 가지 상태 확인하기</h2>
+</summary><div class="redis-topic-body"><p>첫 증거는 도구와 구성 상태다. 이동 계획에 기록한 슬롯이 최종 target 소유로 보이며 여러 노드가 그 결과에 수렴하는지 확인한다. 출발지·목적지에 MIGRATING·IMPORTING 표시가 남아 있으면 완료로 기록하지 않는다.</p>
 <p>그렇다고 표시만 지우는 것으로 해결하려 하지 않는다. 키 위치가 어디까지 바뀌었는지와 도구가 어느 단계에서 실패했는지부터 확인한다. 같은 오류를 무조건 fix로 덮으면 다음 판단에 필요한 증거를 잃을 수 있다.</p>
 <p>두 번째 증거는 데이터다. 내가 만든 검증 키의 값·자료형·TTL을 비교한다. 출발지의 <code>CLUSTER COUNTKEYSINSLOT</code>과 목적지의 결과를 사용하면 특정 슬롯에 남은 키를 확인하는 데 도움이 된다. 전체 <code>DBSIZE</code> 차이만 보는 것은 충분하지 않다. 다른 슬롯의 키와 만료·새 쓰기가 섞일 수 있기 때문이다. 검증하는 순간에도 업무가 계속된다면 기준 버전이나 요청 ID가 필요하며, 단순 전후 합계를 무결성 증명으로 부르면 안 된다.</p>
 <p>세 번째 증거는 요청 경로다. 과거 source로 간 요청이 최종 MOVED를 받는지, Cluster 지원 경로로는 새 담당 노드에서 읽히는지 확인한다. 이때 실험용 일반 CLI와 지원 CLI의 차이를 의도적으로 관찰한다.</p>
 <p>일반 CLI에서 MOVED가 보였다는 사실은 잘못된 명령이 아니라 경로 안내를 관찰한 것일 수 있다. 실제 앱이 언제 토폴로지를 갱신했는지, 목적지 연결·인증이 정상인지도 별도 검증 대상이다.</p>
 <p>네 번째 증거는 업무다. 예약 수량이 중복 감소하지 않았는가? 성공 응답을 받은 테스트 요청의 결과가 확인되는가? 결과 미상 요청을 실패로 버리지 않고 분류했는가? 이 증거는 단순 키 조회보다 애플리케이션 통합 시험에 가깝다.</p>
 <p>뒤의 로컬 프로토콜 시험이 키 이동과 리다이렉션을 통과하더라도 실제 Spring 앱의 요청 ID·직렬화·재연결을 실행하지 않았다면 그 범위는 미검증으로 남는다.</p>
-<h2 id="section-15">작업 중단 연습. 느려졌다고 무조건 역방향으로 이동하지 않기</h2>
-<p>슬롯 100개를 옮기려다가 열 번째 슬롯에서 지연이 기준을 넘었다고 가정하자. 현재 슬롯 이전이 끝났는지, 도구가 다음 슬롯을 계속 옮기려 하는지 먼저 확인한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-15">작업 중단 연습. 느려졌다고 무조건 역방향으로 이동하지 않기</h2>
+</summary><div class="redis-topic-body"><p>슬롯 100개를 옮기려다가 열 번째 슬롯에서 지연이 기준을 넘었다고 가정하자. 현재 슬롯 이전이 끝났는지, 도구가 다음 슬롯을 계속 옮기려 하는지 먼저 확인한다.</p>
 <p>source와 target의 메모리 사용량과 명령 지연도 살펴본다. 작업을 멈춘다는 것은 대개 추가 위험을 늘리지 않는 방향의 결정이다. 이미 이동한 열 슬롯을 즉시 되돌리는 것은 또 다른 데이터 이동이며 현재 과부하를 키울 수 있다. 중단·재개·역방향 이전을 다른 행동으로 적는다.</p>
 <p>목적지 용량이 부족하면 슬롯 수가 적었다는 이유로 놀랄 수 있다. 슬롯 하나에 큰 키가 몰려 있을 수 있기 때문이다. 이동 계획에는 슬롯 개수 외에 키 수와 크기, 목적지 복제 비용, 여유 메모리와 네트워크를 포함한다.</p>
 <p>표본 측정과 초기 작은 배치로 위험을 줄일 수 있지만 모든 키의 비용을 정확히 예측하는 것은 아니다. 중단 기준은 실제 지연·오류·메모리와 함께 관찰해 결정한다.</p>
 <p>“온라인으로 가능”은 요청을 모두 중지시키는 전면 정지가 설계상 필수는 아니라는 의미로 읽는다. 모든 순간에 모든 명령이 같은 지연으로 성공한다는 의미가 아니다.</p>
 <p>특히 다중 키 명령, 큰 키, 촘촘한 deadline, 목적지 주소 접근 문제는 따로 시험해야 한다. 성공적으로 이동한 한 번의 로컬 실험으로 운영 부하에서 무중단·무오류를 약속하지 않는다. 이 한계를 명확히 알수록 실제 작업 전 검증 항목을 더 잘 고를 수 있다.</p>
-<h2 id="worked-example">이전 전후 TTL이 다르면 실패한 걸까?</h2>
+</div></details><h2 id="worked-example">이전 전후 TTL이 다르면 실패한 걸까?</h2>
 <details class="question"><summary>풀이 보기</summary><div class="answer"><p>옮기기 전 TTL이 90초였고 20초가 지났다면 대략 70초가 남아야 자연스럽다. 값과 자료형도 확인한다. TTL이 -1이면 만료가 설정되지 않았고 -2라면 조회 시점에 키가 없다.</p></div></details>
 <h2 id="section-16">이동 중의 예외를 설명하기</h2>
 <details class="question"><summary>ASK를 받았으니 슬롯 맵을 목적지로 영구 변경하면 되나요?</summary><div class="answer">
@@ -512,8 +508,8 @@ record OperationTrace(
 </div></details>
 
 
-<h2 id="section-18">공식 문서와 참고 자료</h2>
-<p>이 장은 제공된 <code>Redis_Senior_Study/chapters/14_</code> 원문의 해당 주제를 한국어로 재구성하고 독립적인 학습 예제와 판단 절차를 추가했다. 제공 원문은 최신 버전 보증 자료가 아니므로 운영 적용 전 실제 Redis와 클라이언트 버전을 확인한다. 공식 링크는 2026-10-22 확장 시 다시 확인했으며 이 장의 실습 명령을 실행했다는 뜻은 아니다.</p>
+<details class="redis-topic"><summary><h2 id="section-18">공식 문서와 참고 자료</h2>
+</summary><div class="redis-topic-body"><p>이 장은 제공된 <code>Redis_Senior_Study/chapters/14_</code> 원문의 해당 주제를 한국어로 재구성하고 독립적인 학습 예제와 판단 절차를 추가했다. 제공 원문은 최신 버전 보증 자료가 아니므로 운영 적용 전 실제 Redis와 클라이언트 버전을 확인한다. 공식 링크는 2026-10-22 확장 시 다시 확인했으며 이 장의 실습 명령을 실행했다는 뜻은 아니다.</p>
 <ul>
 <li><p><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/scaling/">Redis 공식 Cluster 운영 가이드</a>: 구성·리샤딩·노드 운영의 기준.</p>
 </li>
@@ -526,4 +522,4 @@ record OperationTrace(
 <li><p><a href="https://redis.io/docs/latest/commands/asking/">ASKING 공식 명령</a>: 임시 리다이렉션 연결 처리.</p>
 </li>
 </ul>
-</details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-13.html">← 13 · Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까?</a><a href="/posts/redis-study-15.html">15 · 고장 난 Redis 서버를 목록에서 바로 지워도 될까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-13.html">← 13 · Redis 서버를 늘렸는데 왜 저장할 수 있는 양은 그대로일까?</a><a href="/posts/redis-study-15.html">15 · 고장 난 Redis 서버를 목록에서 바로 지워도 될까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
