@@ -39,3 +39,5 @@ body.light .topic h3{color:#ffdfa1}
 body.light .topic p{color:#e4d9cd}
 body.light .topic-count{color:var(--series-tint)}
 body.light .hero-links a{color:#352a42!important}
+@media(min-width:821px){.layout .sidebar{overflow-y:auto}}
+@media(min-width:821px) and (max-height:1020px){.layout .sidebar{padding-block:28px}.sidebar .sidecap{margin-bottom:18px}.sidebar nav{gap:2px}}
