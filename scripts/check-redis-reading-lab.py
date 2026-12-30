@@ -51,7 +51,9 @@ with tempfile.TemporaryDirectory(prefix='redis-reading-local-') as tmp:
         expect(p,('CONFIG','GET','maxmemory'),'maxmemory\n0',1)
         record(1,'maxmemory-policy',config(p,'maxmemory-policy'))
         m=info(p,'memory');record(2,'INFO memory',{key:m.get(key) for key in ('used_memory','used_memory_rss','mem_not_counted_for_evict')})
-        record(2,'MEMORY USAGE study:stock:7',call(p,'MEMORY','USAGE','study:stock:7'))
+        expect(p,('SET','study:memory:sample','10'),'OK',2)
+        sample_bytes=int(call(p,'MEMORY','USAGE','study:memory:sample'));assert sample_bytes>0
+        record(2,'MEMORY USAGE study:memory:sample',sample_bytes)
         expect(p,('MSET','study:p7:name','apple','study:p7:price','1000','study:p7:stock','8'),'OK',3)
         expect(p,('HSET','study:p7','name','apple','price','1000','stock','8'),'3',3)
         expect(p,('TYPE','study:p7'),'hash',3);expect(p,('HGET','study:p7','stock'),'8',3)
@@ -70,6 +72,19 @@ with tempfile.TemporaryDirectory(prefix='redis-reading-local-') as tmp:
         r=subprocess.run([str(cli),'-p',str(p),'--raw'],input='SET study:order:731 paid\nWAIT 1 100\nGET study:order:731\n',text=True,capture_output=True,timeout=5,check=True)
         assert r.stdout.splitlines()==['OK','0','paid'],r.stdout
         record(8,'same CLI connection: SET, WAIT, GET',r.stdout.splitlines())
+        # Title's scenario: ask for two acknowledgments with only one connected replica.
+        prdir=base/'wait-primary';prdir.mkdir();primary=launch(prdir)
+        rpdir=base/'wait-replica';rpdir.mkdir();replica=launch(rpdir)
+        expect(replica,('REPLICAOF','127.0.0.1',str(primary)),'OK',8)
+        for _ in range(200):
+            if info(replica,'replication').get('master_link_status')=='up':break
+            time.sleep(.05)
+        else:raise RuntimeError('replica not synchronized')
+        r=subprocess.run([str(cli),'-p',str(primary),'--raw'],input='SET study:order:731 paid\nWAIT 2 100\nGET study:order:731\n',text=True,capture_output=True,timeout=5,check=True)
+        assert r.stdout.splitlines()==['OK','1','paid'],r.stdout
+        record(8,'one connected replica, same CLI connection: SET, WAIT 2 100, GET',r.stdout.splitlines())
+        expect(replica,('GET','study:order:731'),'paid',8)
+
         record(20,'slowlog threshold',config(p,'slowlog-log-slower-than'))
         record(22,'latency threshold',config(p,'latency-monitor-threshold'))
         record(22,'LATENCY LATEST',call(p,'LATENCY','LATEST'))
@@ -95,6 +110,29 @@ with tempfile.TemporaryDirectory(prefix='redis-reading-local-') as tmp:
         expect(p,('XACK','study:orders','lab',mid),'1',28)
         pending=call(p,'XPENDING','study:orders','lab');assert pending.splitlines()[0]=='0',pending
         record(28,'pending after ACK',pending)
+        # Independent saved stream: a clean SHUTDOWN SAVE preserves the group and its PEL.
+        streamdir=base/'stream-restart';streamdir.mkdir();stream=launch(streamdir)
+        stream_process=procs[-1][0]
+        expect(stream,('XGROUP','CREATE','study:restart:orders','lab','0','MKSTREAM'),'OK',28)
+        stream_id=call(stream,'XADD','study:restart:orders','*','order','731')
+        received=call(stream,'XREADGROUP','GROUP','lab','worker1','COUNT','1','STREAMS','study:restart:orders','>')
+        assert stream_id in received and '731' in received
+        pending=call(stream,'XPENDING','study:restart:orders','lab')
+        assert pending.splitlines()[0]=='1',pending
+        call(stream,'SHUTDOWN','SAVE')
+        assert stream_process.wait(timeout=5)==0 and (streamdir/'dump.rdb').exists()
+        record(28,'clean SHUTDOWN SAVE, RDB exists',True)
+        restarted_stream=launch(streamdir)
+        pending=call(restarted_stream,'XPENDING','study:restart:orders','lab')
+        assert pending.splitlines()[0]=='1' and stream_id in pending,pending
+        record(28,'pending after clean restart',pending)
+        claim=call(restarted_stream,'XAUTOCLAIM','study:restart:orders','lab','worker2','0','0-0','COUNT','1')
+        assert stream_id in claim and '731' in claim,claim
+        record(28,'XAUTOCLAIM after clean restart',claim)
+        expect(restarted_stream,('XACK','study:restart:orders','lab',stream_id),'1',28)
+        assert call(restarted_stream,'XPENDING','study:restart:orders','lab').splitlines()[0]=='0'
+        record(28,'pending after recovered worker ACK',0)
+
         expect(p,('SET','study:loop:stock','10'),'OK',29)
         waiting=subprocess.Popen([str(cli),'-p',str(p),'--raw','BLPOP','study:loop:orders','30'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:
@@ -114,7 +152,7 @@ with tempfile.TemporaryDirectory(prefix='redis-reading-local-') as tmp:
         expect(p,('STRLEN','study:sds:word'),'6',30)
         expect(p,('APPEND','study:sds:word','완료'),'12',30)
         record(30,'OBJECT ENCODING',call(p,'OBJECT','ENCODING','study:sds:word'))
-        report={'checkedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'version':subprocess.check_output([str(server),'--version'],text=True).strip(),'scope':'Pinned Redis 7.2.5 native local subprocesses, random loopback ports, ephemeral files. Selected new beginner examples. Equivalent CLI commands, not Docker invocation. Synthetic network/availability examples and long-term performance/durability are not covered. Benchmark values are local observations, not production measurements.','status':'pass','checks':results}
+        report={'checkedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'version':subprocess.check_output([str(server),'--version'],text=True).strip(),'scope':'Pinned Redis 7.2.5 native local subprocesses, random loopback ports, ephemeral files. Selected new beginner examples. Equivalent CLI commands, not Docker invocation. One-replica WAIT shortfall and clean SHUTDOWN SAVE/PEL restart are tested; network partitions, actual external side effects and long-term performance/durability are not covered. Benchmark values are local observations, not production measurements.','status':'pass','checks':results}
         (root/'learning/redis/reading-lab-checks.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
         print(f"PASS: {len(results)} checks in {len(set(r['chapter'] for r in results))} chapters, including actual RDB recovery and WAIT/Streams/BLPOP/UTF-8.")
     finally:

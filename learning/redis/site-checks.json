@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-30T09:33:14.235007+00:00",
+  "checkedAt": "2026-12-30T10:01:58.410148+00:00",
   "scope": "31 Redis pages: metadata, internal links, anchors, minimum content structure, Q&A and pixel skin; length thresholds are only omission guards, not quality scores",
   "errors": [],
   "lessons": [
@@ -10,7 +10,8 @@
       "advancedTopics": 25,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 31
+      "sections": 40,
+      "primaryLessonHeadings": 6
     },
     {
       "n": 1,
@@ -19,7 +20,8 @@
       "advancedTopics": 19,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 24
+      "sections": 32,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 2,
@@ -28,7 +30,8 @@
       "advancedTopics": 20,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 25
+      "sections": 33,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 3,
@@ -37,7 +40,8 @@
       "advancedTopics": 23,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 28
+      "sections": 36,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 4,
@@ -46,7 +50,8 @@
       "advancedTopics": 23,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 28
+      "sections": 36,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 5,
@@ -55,7 +60,8 @@
       "advancedTopics": 25,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 30
+      "sections": 38,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 6,
@@ -64,7 +70,8 @@
       "advancedTopics": 25,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 30
+      "sections": 38,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 7,
@@ -73,7 +80,8 @@
       "advancedTopics": 28,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 33
+      "sections": 41,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 8,
@@ -82,7 +90,8 @@
       "advancedTopics": 28,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 33
+      "sections": 41,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 9,
@@ -91,7 +100,8 @@
       "advancedTopics": 17,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 22
+      "sections": 30,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 10,
@@ -100,7 +110,8 @@
       "advancedTopics": 18,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 23
+      "sections": 31,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 11,
@@ -109,7 +120,8 @@
       "advancedTopics": 19,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 24
+      "sections": 32,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 12,
@@ -118,7 +130,8 @@
       "advancedTopics": 19,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 24
+      "sections": 33,
+      "primaryLessonHeadings": 6
     },
     {
       "n": 13,
@@ -127,7 +140,8 @@
       "advancedTopics": 17,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 22
+      "sections": 30,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 14,
@@ -136,7 +150,8 @@
       "advancedTopics": 16,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 21
+      "sections": 29,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 15,
@@ -145,7 +160,8 @@
       "advancedTopics": 19,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 24
+      "sections": 32,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 16,
@@ -154,7 +170,8 @@
       "advancedTopics": 10,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 14
+      "sections": 22,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 17,
@@ -163,7 +180,8 @@
       "advancedTopics": 13,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 17
+      "sections": 25,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 18,
@@ -172,7 +190,8 @@
       "advancedTopics": 14,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 18
+      "sections": 26,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 19,
@@ -181,7 +200,8 @@
       "advancedTopics": 16,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 20
+      "sections": 28,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 20,
@@ -190,7 +210,8 @@
       "advancedTopics": 15,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 19
+      "sections": 28,
+      "primaryLessonHeadings": 6
     },
     {
       "n": 21,
@@ -199,7 +220,8 @@
       "advancedTopics": 18,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 22
+      "sections": 30,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 22,
@@ -208,7 +230,8 @@
       "advancedTopics": 16,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 20
+      "sections": 28,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 23,
@@ -217,7 +240,8 @@
       "advancedTopics": 20,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 24
+      "sections": 32,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 24,
@@ -226,7 +250,8 @@
       "advancedTopics": 10,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 14
+      "sections": 23,
+      "primaryLessonHeadings": 6
     },
     {
       "n": 25,
@@ -235,7 +260,8 @@
       "advancedTopics": 9,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 13
+      "sections": 21,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 26,
@@ -244,7 +270,8 @@
       "advancedTopics": 8,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 12
+      "sections": 20,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 27,
@@ -253,7 +280,8 @@
       "advancedTopics": 10,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 14
+      "sections": 22,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 28,
@@ -262,7 +290,8 @@
       "advancedTopics": 10,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 14
+      "sections": 22,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 29,
@@ -271,7 +300,8 @@
       "advancedTopics": 12,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 16
+      "sections": 24,
+      "primaryLessonHeadings": 5
     },
     {
       "n": 30,
@@ -280,7 +310,8 @@
       "advancedTopics": 12,
       "diagrams": 1,
       "workedExercises": 1,
-      "sections": 16
+      "sections": 25,
+      "primaryLessonHeadings": 6
     }
   ],
   "questions": 360,
