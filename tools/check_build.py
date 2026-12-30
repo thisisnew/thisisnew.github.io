@@ -41,6 +41,8 @@ for page in pages:
         data = json.loads(once('JSON-LD', r'(?s)<script type="application/ld\+json">(.*?)</script>') or '{}')
         if not all(data.get(k) for k in ('headline', 'datePublished', 'dateModified', 'author')):
             errors.append(f'{path}: JSON-LD 항목이 빠짐')
+    if path != 'index.html':
+        once('테마 스크립트', r'<script src="/assets/post-theme\.js"></script>')
 
 cards = re.findall(r'<div class="date">[^<]* · \d{4}\.\d\d\.\d\d</div>', (out / 'index.html').read_text(encoding='utf-8'))
 if len(cards) != sum(1 for p in pages if p.parent.name == 'posts'):

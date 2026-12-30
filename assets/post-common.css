@@ -1,2 +1,33 @@
 /* 배포할 때 모든 글에 붙는 공통 스타일(tools/build_site.py). 글마다 다른 스타일보다 뒤에 읽힌다. */
 body:not(:has(.layout)) .post-dates{margin:6px 0!important;font-size:14px!important;line-height:1.7!important;color:#65596e!important}
+
+.theme-toggle{float:right;margin:0 0 12px 12px;padding:6px 12px;font-size:14px;line-height:1.5;cursor:pointer}
+
+/* 어두운 화면. 홈과 같은 규칙이라 body.light 가 어두운 쪽이다(pixel-quest.css 참고). */
+body.light[data-series]{--series-ink:#e3c9f5;--series-tint:#3b3a5c;--series-edge:#9a86bd}
+body.light[data-series="mysql"]{--series-ink:#a5d8ee;--series-tint:#2c4359;--series-edge:#5f9ab3}
+body.light[data-series="jvm"]{--series-ink:#f3c79f;--series-tint:#4d3d43;--series-edge:#b98a60}
+body.light[data-series="aws"]{--series-ink:#b9dea0;--series-tint:#33473f;--series-edge:#7ba062}
+body.light[data-series="redis"]{--series-ink:#f5b3b5;--series-tint:#4f3444;--series-edge:#bd7377}
+body.light[data-series="sre"]{--series-ink:#97dccb;--series-tint:#28484f;--series-edge:#569c8a}
+body.light[data-series="system-design"]{--series-ink:#d3e29b;--series-tint:#3d4638;--series-edge:#8d9c5f}
+body.light:not(:has(.layout)){background-image:none!important}
+body.light:not(:has(.layout)) main{background:#282d48!important;border-color:#6d6788!important;box-shadow:9px 9px 0 #171a2b!important}
+body.light:not(:has(.layout)) h1{background:var(--series-tint,#3b3a5c)!important;border-color:#6d6788!important;box-shadow:6px 6px 0 #171a2b!important}
+body.light:not(:has(.layout)) h2{background:var(--series-tint,#33473f)!important;border-bottom-color:#6d6788!important}
+body.light:not(:has(.layout)) h2:before,body.light:not(:has(.layout)) summary:before{color:#ff9f94}
+body.light:not(:has(.layout)) :is(p,li,td,th,dd,dt,label,output,blockquote,figcaption,.answer,.answer p,details p){color:#e4d9cd!important}
+body.light:not(:has(.layout)) :is(h3,h4,.answer h3){color:#ffdfa1!important}
+body.light:not(:has(.layout)) :is(.meta,.post-dates){color:#d3b9c4!important}
+body.light:not(:has(.layout)) :is(.toc,.callout,.note,.intro,.study-toc,.series-card,blockquote){background:#30365a!important;border-color:#6d6788!important;box-shadow:4px 4px 0 #1b1f33!important;color:#e4d9cd!important}
+body.light:not(:has(.layout)) pre{background:#191c2e!important;border-color:#6d6788!important;box-shadow:4px 4px 0 #171a2b!important}
+body.light:not(:has(.layout)) :not(pre)>code{background:#1d2136!important;color:#ffc1d5!important}
+body.light:not(:has(.layout)) :is(details,.question,details.choice,details.extension){background:#30365a!important;border-color:#6d6788!important;box-shadow:4px 4px 0 #1b1f33!important}
+body.light:not(:has(.layout)) summary,body.light:not(:has(.layout)) article details.extension>summary{color:#f4e6bc!important;background:transparent!important}
+body.light:not(:has(.layout)) details[open]:is(details)>:is(.answer,div),body.light:not(:has(.layout)) article :is(details.topic>section,.check>p){background:#282d48!important;border-top-color:#6d6788!important;color:#e4d9cd!important}
+body.light:not(:has(.layout)) :is(th,td){border-color:#6d6788!important}
+body.light:not(:has(.layout)) article th,body.light:not(:has(.layout)) th{background:var(--series-tint,#33473f)!important}
+body.light:not(:has(.layout)) a{color:#7cdda8!important}
+body.light:not(:has(.layout)) :is(nav,.nav) a:not(.study-toc a){background:#4b4470!important;border-color:#8e8aa6!important;box-shadow:4px 4px 0 #171a2b!important;color:#ffebaa!important}
+body.light:not(:has(.layout)) :is(button,input,select){background:#3f4468!important;color:#f4e6bc!important;border-color:#8e8aa6!important;box-shadow:3px 3px 0 #171a2b!important}
+body.light:not(:has(.layout)) .seq{background:#5b5088;color:#fff}

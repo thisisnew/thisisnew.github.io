@@ -166,6 +166,8 @@ def render(page, text):
         return text
     if page['path'].startswith('posts/'):
         text = re.sub(r'(?=<h1[\s>])', lambda _: date_line(page['published'], page['revised']), text, count=1)
+    # 저장된 테마를 본문이 그려지기 전에 적용해 화면이 번쩍이지 않게 한다.
+    text = re.sub(r'(<body[^>]*>)', lambda m: m[1] + '<script src="/assets/post-theme.js"></script>', text, count=1)
     return text
 
 
