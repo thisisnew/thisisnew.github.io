@@ -41,3 +41,8 @@ body.light .topic-count{color:var(--series-tint)}
 body.light .hero-links a{color:#352a42!important}
 @media(min-width:821px){.layout .sidebar{overflow-y:auto}}
 @media(min-width:821px) and (max-height:1020px){.layout .sidebar{padding-block:28px}.sidebar .sidecap{margin-bottom:18px}.sidebar nav{gap:2px}}
+.sidebar .navgroup{margin:14px 0 0;font-size:11px;font-weight:750;letter-spacing:2px;color:#6b5a63}
+.sidebar nav a{white-space:nowrap}
+body.light .sidebar .navgroup{color:#c9bad2}
+@media(max-width:820px){.sidebar .navgroup{flex-basis:100%;margin-top:6px}}
+@media(min-width:821px) and (max-height:1020px){.layout .sidebar nav a{padding-block:7px}}
