@@ -153,6 +153,7 @@ def head_tags(page, text):
     tags.append(f'<link rel="alternate" type="application/rss+xml" title="{SITE_NAME}" href="/rss.xml">')
     if page['path'] != 'index.html':
         tags.append('<meta name="theme-color" content="#f7edc9">')
+        tags.append(FONT)
         tags.append('<link rel="stylesheet" href="/assets/post-common.css">')
     return tags
 
@@ -164,6 +165,9 @@ def insert_head(text, tags):
         raise SystemExit('head 끝을 찾을 수 없습니다.')
     return text.replace(marker, ''.join(tags) + marker, 1)
 
+
+# 글꼴을 받는 동안 화면과 스크립트가 멈추지 않도록 media 를 나중에 바꾼다.
+FONT = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" media="print" onload="this.media='all'">"""
 
 SERIES = {'kafka': 'Kafka', 'mysql': 'MySQL', 'jvm': 'JVM / Java', 'aws': 'AWS / SAA', 'redis': 'Redis', 'system-design': 'System Design',
           'sre': 'SRE', 'douglas': 'DOUGLAS 개발기', 'project': 'DOUGLE 개발기', 'suite': 'INBOUND-AI-SUITE 개발기'}

@@ -1,5 +1,4 @@
 /* thisisnew PIXEL QUEST — original retro 2D skin */
-@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
 :root{color-scheme:light!important;--bg:#f7edc9!important;--side:#e9dca5!important;--panel:#fff7db!important;--text:#302b3d!important;--fg:#302b3d!important;--muted:#675d65!important;--line:#51445b!important;--accent:#287e61!important}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
