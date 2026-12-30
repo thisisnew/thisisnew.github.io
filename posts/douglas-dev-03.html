@@ -1,15 +1,17 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="에이전트끼리 토론시켜 보고 발언 길이와 라운드를 줄인 과정."><title>DOUGLAS 개발기 03 · AI끼리 토론하면 답이 나아질까 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="에이전트끼리 토론시켜 봤더니 맞장구가 많아서 발언과 라운드를 줄였다."><title>DOUGLAS 개발기 03 · AI끼리 토론하면 답이 나아질까 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/douglas-dev-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
 <body data-series="douglas">
 <main class="dougle-story">
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLAS 개발기 03 / 06</p><h1>AI끼리 토론하면 답이 나아질까</h1></header>
 <article>
-<p>여러 명이 불려오면 일단 토론을 시켰다. 서로 다른 눈으로 보면 나은 결론이 나올 것 같잖아. 막상 돌려보니 엉뚱한 소리를 하는 경우보다 너무 당연한 얘기만 반복하다 끝나는 경우가 많았다. 문구 하나만 고치면 되는데 구조까지 바꾸자고 할 때도 있었다. 그게 더 나은 답일 때도 있긴 하다.</p>
-<p>말도 길었다. 다섯 문장 안으로 하라고 했는데 서너 문단씩 썼고, 프론트 담당이 백엔드 기술을 설명하고 있었다. <a href="https://github.com/thisisnew/douglas-ai/commit/3cb334c">네 문장으로 줄이고 남의 영역은 건드리지 말라고 했다</a>.</p>
-<p>누가 모였는지에 따라 <a href="https://github.com/thisisnew/douglas-ai/commit/9dde11b">토론 방식도 셋으로 나눴다</a>. 같은 분야끼리 모이면 동의만 하지 말고 빈틈을 찾으라고 한다. 분야가 다르면 자기 쪽에서 보이는 영향을 보태게 한다. 방향이 정해졌고 누가 뭘 맡을지만 남았으면 짧게 확인만 한다.</p>
-<p>끝이 안 나는 것도 문제였다. ‘정제된 결론이 나올 때까지’라고 하면 어디까지가 정제된 건지 아무도 모른다. 그래서 <a href="https://github.com/thisisnew/douglas-ai/commit/fedb4cf">많아야 세 라운드</a>에서 끊었다. 비용은 에이전트 수, 말한 양, 라운드 수가 곱해져서 커진다. 답이 나아질 때도 있지만 항상 시킬 건 아니다. 지금이라면 꼭 필요할 때만 시키겠다.</p>
+<p>에이전트가 여러 명 모이면 일을 시작하기 전에 토론부터 시켰다. 백엔드랑 프론트가 같은 문제를 다르게 볼 테니 의견을 나누면 더 나은 결론이 나올 줄 알았다.</p>
+<p>막상 해보니 엉뚱한 소리를 하는 경우는 적었다. 대신 당연한 얘기를 서로 맞다고 하다가 끝나는 경우가 많았다. 화면 문구 하나만 바꾸면 되는 일인데 구조를 이렇게 바꾸자는 제안이 나오기도 했다. 가끔은 그쪽이 더 좋은 답이라서 무조건 막기도 애매했다.</p>
+<p>다섯 문장 안으로 말하라고 적어뒀는데 서너 문단씩 써내서 읽는 것도 일이었다. 프론트 담당은 백엔드 기술을 한참 설명하고 있었다. 그래서 <a href="https://github.com/thisisnew/douglas-ai/commit/3cb334c">네 문장으로 줄이고, 자기 분야가 아닌 얘기는 하지 말라고</a> 다시 적었다.</p>
+<p>맞장구만 치는 건 모인 사람에 따라 <a href="https://github.com/thisisnew/douglas-ai/commit/9dde11b">토론 방식을 바꿔서</a> 풀어보려고 했다. 백엔드만 둘이 모였으면 생각이 비슷할 테니 서로 빈틈을 찾게 했다. 백엔드와 프론트가 모였으면 반박보다는 각자 자기 쪽에 어떤 영향이 있는지 말하라고 했고, 할 일이 이미 정해졌으면 누가 뭘 맡을지만 짧게 맞추고 끝냈다.</p>
+<p>그래도 언제 끝낼지가 남았다. 처음에는 ‘정제된 결론이 나올 때까지’ 하라고 했는데, 어느 정도면 정제된 건지 내 머릿속에는 그림이 있어도 AI는 그걸 모른다. 라운드마다 에이전트 전원이 한 번씩 말하니까 길어지면 비용도 금방 불어난다. 그래서 반박하는 토론은 <a href="https://github.com/thisisnew/douglas-ai/commit/fedb4cf">세 라운드, 나머지는 두 라운드</a>까지만 하고 끊었다.</p>
+<p>토론해서 답이 좋아진 적도 있기는 하다. 그래도 기본으로 켜둘 기능은 아니었던 것 같다. 다시 만든다면 의견이 갈릴 만한 일에만 쓰거나 아예 다른 방식을 찾아볼 생각이다.</p>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-02.html">← 02. 이건 누구한테 시켜야 하지</a><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-04.html">04. 언제 사람한테 물어봐야 할까 →</a></nav>
 </main>
