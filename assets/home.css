@@ -1,6 +1,6 @@
 /* 홈 전용 스타일. pixel-quest.css 뒤에 읽힌다. */
 .hero-links{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 14px}
-.hero-links a{padding:8px 16px;border:3px solid #40384c;border-radius:3px;background:#fff5cb;color:#352a42!important;font-weight:700;box-shadow:3px 3px 0 #42364d}
+.hero-links a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 16px;border:3px solid #40384c;border-radius:3px;background:#fff5cb;color:#352a42!important;font-weight:700;box-shadow:3px 3px 0 #42364d}
 .hero-links a:first-child{background:#ffd268}
 
 /* DEV LOG와 STUDY NOTES 구분 */
@@ -10,24 +10,22 @@
 
 /* STUDY NOTES 주제 카드 */
 #topics{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:18px;margin-top:22px}
-.topic{display:block;padding:16px 18px;background:var(--series-tint);border:3px solid #44394e;border-left:8px solid var(--series-edge);border-radius:4px;box-shadow:4px 4px 0 #b08e74}
+.topic{display:block;padding:16px 18px;background:var(--series-tint);border:3px solid #44394e;border-radius:4px;box-shadow:4px 4px 0 #b08e74}
 .topic:hover,.topic:focus-visible{transform:translateY(-2px)}
 .topic h3{margin:0;font-size:19px;color:#38314c}
 .topic-count{margin-left:4px;font-size:14px;color:var(--series-ink)}
-.topic p{margin:6px 0 0;word-break:keep-all;font-size:14px;line-height:1.6;color:#574c60}
+.topic p{margin:6px 0 0;word-break:keep-all;font-size:15px;line-height:1.6;color:#574c60}
 #show-all{margin-top:26px}
 #show-all a{font-weight:700;text-decoration:underline;text-underline-offset:4px}
 
 /* Kafka를 골랐을 때만 보이는 안내 */
 #kafka-note{margin:20px 0;padding:16px;border:2px solid #a69c80}
 
-/* 어두운 화면. 하늘색 첫 화면은 그대로 두고 글자색만 되돌린다. */
-
 .hero p span{display:inline-block}
 
 @media(min-width:821px){.layout .sidebar{overflow-y:auto}}
 @media(min-width:821px) and (max-height:1020px){.layout .sidebar{padding-block:28px}.sidebar .sidecap{margin-bottom:18px}.sidebar nav{gap:2px}}
-.sidebar .navgroup{margin:14px 0 0;font-size:11px;font-weight:750;letter-spacing:2px;color:#6b5a63}
+.sidebar .navgroup{margin:14px 0 0;font-size:13px;font-weight:750;letter-spacing:2px;color:#6b5a63}
 .sidebar nav a{white-space:nowrap}
 
 @media(min-width:821px) and (max-height:1020px){.layout .sidebar nav a{padding-block:7px}}
@@ -35,11 +33,8 @@
 /* 좁은 화면: 위에 한 줄만 두고 메뉴는 버튼으로 펼친다. 주제 버튼은 한 줄로 옆으로 민다. */
 @media(max-width:820px){
 .layout .sidebar{position:sticky!important;top:0;z-index:10;display:flex;flex-flow:row wrap;align-items:center;justify-content:space-between;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left))!important;border-bottom-width:4px!important;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain}
-.layout .sidebar .brand{font-size:22px}
 .sidebar .sidecap,.sidebar .sidebottom{display:none}
 .menu-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;font:inherit;font-size:15px;font-weight:700;line-height:1.4;cursor:pointer}
-.menu-toggle:before{content:"☰"}
-.menu-toggle[aria-expanded="true"]:before{content:"✕"}
 .layout .sidebar nav{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important;flex-basis:100%;padding:14px 0 8px}
 .menu-toggle[aria-expanded="false"]~nav{display:none!important}
 .layout .sidebar nav a{display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px!important;background:#f6e9bd;font-size:15px}
@@ -54,3 +49,45 @@
 .menu-toggle,.chip,.sidebar nav a{touch-action:manipulation}
 }
 @media(max-width:820px) and (scripting:none){.layout .sidebar nav{display:grid!important}.menu-toggle{display:none}}
+
+.skip-link{position:absolute;left:12px;top:-80px;z-index:20;padding:10px 16px;background:#fff5cb;border:3px solid #42384e}
+.skip-link:focus{top:12px}
+.menu-toggle[aria-expanded="false"] .icon:nth-of-type(2),.menu-toggle[aria-expanded="true"] .icon:nth-of-type(1){display:none}
+.sidebar nav a,.sidebottom a{display:flex;align-items:center;gap:10px}
+.sidebottom a{width:fit-content;min-height:44px;font-size:15px;font-weight:650}
+/* 연재마다 정해진 색을 이름 앞의 네모로 보여준다. */
+.sidebar nav a[data-category-link]:not([data-category-link="all"]):before{content:"";flex:none;width:12px;height:12px;margin:0 2px;background:var(--series-edge);border:2px solid #493951}
+
+/* 첫 화면. 땅 높이(--ground)에 그림의 바닥을 맞춘다. */
+.hero{--ground:60px;margin-top:0!important;padding:44px 40px calc(var(--ground) - 26px)!important;background:linear-gradient(#0000 calc(100% - var(--ground)),#8fbd6c 0,#8fbd6c calc(100% - var(--ground) + 8px),#659c66 0),#b3e1ef!important}
+.hero h1{margin:0 0 18px;font-size:clamp(32px,4vw,48px)!important}
+.hero .wordmark{font:400 .86em/1.5 "Press Start 2P",monospace;letter-spacing:-.04em}
+.hero-scene{display:block;width:min(100%,380px);height:auto;margin:8px 0 0 auto;image-rendering:pixelated}
+@media(min-width:1280px){
+.hero{min-height:396px;padding-bottom:calc(var(--ground) + 40px)!important}
+.hero-scene{position:absolute;right:4px;bottom:34px;width:448px;margin:0}
+.hero>:not(img){position:relative;z-index:1}
+}
+
+/* 글 카드. 넓은 화면에서는 두 줄로 나열한다. */
+#experience,#articles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:18px}
+#experience>h2{grid-column:1/-1}
+#articles{margin-top:20px}
+.layout .post{display:grid;grid-template-columns:1fr!important;grid-template-rows:auto auto 1fr auto;gap:0;margin:0!important;padding:18px 20px!important;border-width:3px!important;box-shadow:4px 4px 0 #b08e74!important}
+.layout .post:hover{box-shadow:4px 7px 0 #9c755f!important}
+.post>div:nth-child(2){display:contents}
+.post .number{display:none} /* 순서는 날짜 줄에 이미 있다 */
+.post .tags{font:700 13px/1.5 "Pretendard Variable",Pretendard,sans-serif!important;letter-spacing:0!important}
+.layout .post h3{margin:6px 0;font-size:19px!important;line-height:1.45;word-break:keep-all;text-wrap:balance}
+.post p{margin:0 0 12px;font-size:15px;line-height:1.65;word-break:keep-all;text-wrap:pretty}
+.post .date{font-size:13px}
+.posts{padding-top:16px!important}
+.sectiontop{align-items:center}
+.sectiontop h2{margin:0}
+.search{position:relative;display:block}
+.search .icon{position:absolute;left:15px;top:50%;translate:0 -50%;pointer-events:none}
+#search{min-width:260px;padding:10px 14px 10px 42px;font-size:16px}
+#topics-back{display:inline-flex;align-items:center;gap:6px}
+footer{font-size:13px}
+@media(max-width:820px){.layout main{padding:18px 16px}.hero{padding:28px 22px 34px!important}.hero-scene{width:min(100%,300px)}.search{width:100%}.layout .post{padding:16px!important}}
+@media(max-width:820px){.sectiontop{align-items:stretch!important}.sectiontop h2{text-align:left}}

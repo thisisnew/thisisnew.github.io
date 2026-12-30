@@ -23,7 +23,7 @@ for(const l of lessons){
 }
 let home=fs.readFileSync(path.join(root,'index.html'),'utf8');
 if(!home.includes('href="/assets/redis-study.css"'))home=home.replace('</head>','<link rel="stylesheet" href="/assets/redis-study.css"></head>');
-const cards=lessons.map(l=>`<a class="post" data-category="redis" data-order="${l.n}" href="posts/redis-study-${String(l.n).padStart(2,'0')}.html"><div class="number">${String(l.n).padStart(2,'0')}</div><div><div class="tags">REDIS QUEST · ${l.n===0?'LEARNING MAP':'DEEP STUDY'}</div><h3>${esc(l.title)}</h3><p>${esc(l.desc)}</p><div class="date">${l.n===0?'학습 안내':`연재 ${l.n}/30`} · 원리·예제·면접 문답</div></div><div class="arrow">↗</div></a>`).join('\n');
+const cards=lessons.map(l=>`<a class="post" data-category="redis" data-order="${l.n}" href="posts/redis-study-${String(l.n).padStart(2,'0')}.html"><div class="number">${String(l.n).padStart(2,'0')}</div><div><div class="tags">REDIS QUEST · ${l.n===0?'LEARNING MAP':'DEEP STUDY'}</div><h3>${esc(l.title)}</h3><p>${esc(l.desc)}</p><div class="date">${l.n===0?'학습 안내':`연재 ${l.n}/30`} · 원리·예제·면접 문답</div></div></a>`).join('\n');
 const block=`<!-- REDIS-SERIES-START -->\n${cards}\n<!-- REDIS-SERIES-END -->`;
 if(home.includes('<!-- REDIS-SERIES-START -->'))home=home.replace(/<!-- REDIS-SERIES-START -->[\s\S]*?<!-- REDIS-SERIES-END -->/,block);else home=home.replace('<div id="articles">','<div id="articles">\n'+block);
 if(!home.includes('data-category-link="redis"'))home=home.replace('<a href="#about">','<a href="#archive" data-category-link="redis">▤ Redis</a><a href="#about">');

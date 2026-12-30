@@ -38,7 +38,7 @@ status='<h2>검증 범위와 재현 조건</h2><p>모든 글은 독립적으로 
 p=ROOT/'index.html';s=p.read_text()
 start='<!-- MYSQL-SERIES-START -->';end='<!-- MYSQL-SERIES-END -->'
 # Replace in place so other series retain their existing order.
-links=[f'<a class="post" data-category="mysql" data-order="{n}" href="posts/mysql-study-{n:02}.html"><div class="number">M{n:02}</div><div><div class="tags">BACKEND · MYSQL DEEP STUDY · {n:02}/12</div><h3>{html.escape(t)}</h3><p>쉬운 비유부터 내부 원리·SQL 실습·상세 면접 답변까지</p><div class="date">2026.10.20 개정 · MySQL 8.0 심화 학습</div></div><div class="arrow">↗</div></a>' for n,t in enumerate(TITLES,1)]
+links=[f'<a class="post" data-category="mysql" data-order="{n}" href="posts/mysql-study-{n:02}.html"><div class="number">M{n:02}</div><div><div class="tags">BACKEND · MYSQL DEEP STUDY · {n:02}/12</div><h3>{html.escape(t)}</h3><p>쉬운 비유부터 내부 원리·SQL 실습·상세 면접 답변까지</p><div class="date">2026.10.20 개정 · MySQL 8.0 심화 학습</div></div></a>' for n,t in enumerate(TITLES,1)]
 assert '<div id="articles">' in s
 if start in s:
  s=s[:s.index(start)]+start+''.join(links)+end+s[s.index(end)+len(end):]

@@ -21,7 +21,7 @@ for(const l of lessons){
  audit.push({n:l.n,title:l.title,source:sources[l.n].file,pdfPages:sources[l.n].pages,characters:l.body.length,sections:k,questions:(html.match(/<details/g)||[]).length,officialLinks:[...l.body.matchAll(/\]\((https:\/\/[^)]+)\)/g)].map(x=>x[1])});
 }
 let home=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const cards=lessons.map(l=>`<a class="post" data-category="aws" data-order="${l.n}" href="posts/aws-study-${String(l.n).padStart(2,'0')}.html"><div class="number">${String(l.n).padStart(2,'0')}</div><div><div class="tags">AWS QUEST · ${l.n===0?'LEARNING MAP':l.n<=13?'CORE':'DEEP DIVE'}</div><h3>${esc(l.title)}</h3><p>${esc(l.desc)}</p><div class="date">2026.10.20 · SAA-C03 · ${l.n===0?'학습 안내':`${l.n}/22`}</div></div><div class="arrow">↗</div></a>`).join('\n');
+const cards=lessons.map(l=>`<a class="post" data-category="aws" data-order="${l.n}" href="posts/aws-study-${String(l.n).padStart(2,'0')}.html"><div class="number">${String(l.n).padStart(2,'0')}</div><div><div class="tags">AWS QUEST · ${l.n===0?'LEARNING MAP':l.n<=13?'CORE':'DEEP DIVE'}</div><h3>${esc(l.title)}</h3><p>${esc(l.desc)}</p><div class="date">2026.10.20 · SAA-C03 · ${l.n===0?'학습 안내':`${l.n}/22`}</div></div></a>`).join('\n');
 const block=`<!-- AWS-SERIES-START -->\n${cards}\n<!-- AWS-SERIES-END -->`;
 if(home.includes('<!-- AWS-SERIES-START -->'))home=home.replace(/<!-- AWS-SERIES-START -->[\s\S]*?<!-- AWS-SERIES-END -->/,block);else home=home.replace('<div id="articles">','<div id="articles">\n'+block);
 if(!home.includes('data-category-link="aws"'))home=home.replace('<a href="#about">','<a href="#archive" data-category-link="aws">▤ AWS / SAA</a><a href="#about">');
