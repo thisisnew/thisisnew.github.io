@@ -24,14 +24,34 @@ const server=http.createServer((req,res)=>{
  async function worker(){
   const page=await browser.newPage({viewport:{width:1440,height:960}});
   await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  let jsErrors=[];page.on('pageerror',e=>jsErrors.push(e.message));
   while(cursor<pages.length){
-   const file=pages[cursor++];let issues=[];
+   const file=pages[cursor++];let issues=[];jsErrors=[];
    try{
     await page.goto(origin+'/posts/'+file,{waitUntil:'domcontentloaded',timeout:30000});
     const figures=page.locator('figure.study-visual,figure.ib-fig');
     const count=await figures.count();
     const summary=page.locator('.study-summary li');
     if(count<1||await summary.count()<2)throw Error('missing article diagram or bullet summary');
+    if(/^(jvm-study-|system-design-study-|sre-)/.test(file)&&await page.locator('figure.study-visual:visible').count()<1)
+      throw Error('no diagram in the initial reading');
+    if(file.startsWith('sre-')){
+      const outputState=await page.evaluate(()=>[...document.querySelectorAll('main article output')].map(e=>e.textContent.trim()));
+      if(outputState.some(t=>!t))throw Error('SRE calculator failed to initialize');
+      // A real input event must recalculate the canary's failure rate, even inside a disclosure.
+      if(file==='sre-study-17.html'){
+        const actual=await page.evaluate(()=>{
+          const inputs=[...document.querySelectorAll('main article input')],out=document.querySelector('main article output');
+          if(inputs.length!==2||!out)return '';
+          const prev=inputs.map(i=>i.value);
+          inputs[0].value='1000';inputs[1].value='30';inputs[1].dispatchEvent(new Event('input',{bubbles:true}));
+          const answer=out.textContent;inputs.forEach((i,n)=>i.value=prev[n]);inputs[1].dispatchEvent(new Event('input',{bubbles:true}));
+          return answer;
+        });
+        if(!actual.includes('3.00%')||!actual.includes('0.030%'))throw Error('SRE canary calculator result '+actual);
+      }
+      if(jsErrors.length)throw Error('SRE calculator/page JS errors '+jsErrors.join('; '));
+    }
     // Expanded details can contain supplementary figures. Test their real layout too.
     await page.evaluate(()=>document.querySelectorAll('main details').forEach(d=>d.open=true));
     for(const width of [1440,390]){

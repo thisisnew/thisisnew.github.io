@@ -1,2 +1,18 @@
 /* System Design 연재. 화면은 post-common.css가 맡는다. */
 body[data-series="system-design"] article section{margin-bottom:2rem}
+
+/* One short first reading; configuration and exercises are separate disclosures. */
+body[data-series="system-design"]>main article>section{margin-bottom:1.25rem}
+body[data-series="system-design"]>main article>section>h2{
+ margin:38px 0 12px!important;font-size:clamp(21px,3.2vw,24px)!important;
+}
+body[data-series="system-design"]>main article .study-summary{
+ background:none!important;border-radius:0!important;padding:8px 14px!important;
+}
+body[data-series="system-design"]>main article>section>figure{
+ margin:18px 0 24px!important;padding:14px!important;
+}
+@media(max-width:600px){
+ body[data-series="system-design"]>main article>section>h2{margin-top:32px!important}
+ body[data-series="system-design"]>main article>section>figure{padding:12px!important}
+}

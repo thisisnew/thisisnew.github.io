@@ -81,3 +81,21 @@ body>main:not(.about-page) .study-visual .sv-branch>.sv-node::after{content:"";p
 body>main:not(.about-page) :is(.study-points,.study-summary) li{overflow-wrap:anywhere!important;word-break:normal}
 body>main:not(.about-page) :is(.study-points,.study-summary) li :is(code,kbd,samp){white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-all!important}
 @media(max-width:660px){body>main:not(.about-page) :is(.study-points,.study-summary) li :is(code,kbd,samp){padding:.10em .18em!important}}
+
+/* SRE: let the examples lead, with advanced operational notes in optional disclosures. */
+body[data-series="sre"]>main article h2:not(details h2){
+  margin:38px 0 12px!important;font-size:clamp(21px,3.2vw,24px)!important;
+}
+body[data-series="sre"]>main article>.study-summary,
+body[data-series="sre"]>main article>section>.study-summary{
+  background:none!important;border-radius:0!important;padding:8px 14px!important;
+}
+body[data-series="sre"]>main article>figure.study-visual,
+body[data-series="sre"]>main article>section>figure.study-visual{
+  margin:18px 0 24px!important;padding:14px!important;
+}
+@media(max-width:600px){
+ body[data-series="sre"]>main article h2:not(details h2){margin-top:32px!important}
+ body[data-series="sre"]>main article>figure.study-visual,
+ body[data-series="sre"]>main article>section>figure.study-visual{padding:12px!important}
+}
