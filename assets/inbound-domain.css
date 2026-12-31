@@ -43,3 +43,4 @@ body>main.dougle-story .ib-rows tr.new td{background:#fff3c9!important}
 body>main.dougle-story .ib-rows tr.off td{color:var(--soft)!important;text-decoration:line-through;text-decoration-thickness:1px}
 .ib-rows small{font-size:14px;color:var(--soft)}
 .ib-rows ins small{color:inherit}
+body>main.dougle-story .ib-rows table:has(th:nth-child(8)) th,body>main.dougle-story .ib-rows table:has(th:nth-child(8)) td{padding-left:10px!important;padding-right:10px!important}
