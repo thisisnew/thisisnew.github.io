@@ -31,7 +31,8 @@ body>main.dougle-story .ib-rows figcaption code{background:none!important;border
 .ib-rows figcaption span{display:block;color:var(--soft)}
 body>main.dougle-story .ib-rows table{display:table!important;width:100%!important;margin:0!important;font-size:15px!important;border:0!important}
 body>main.dougle-story .ib-rows table th,body>main.dougle-story .ib-rows table td{min-width:0!important;padding:9px 14px!important;white-space:nowrap;vertical-align:top}
-body>main.dougle-story .ib-rows table th code{display:block;white-space:normal!important;word-break:keep-all;overflow-wrap:normal;line-height:1.35;background:none!important;border:0!important;padding:0!important;color:var(--soft);font-size:12px;font-weight:400}
+body>main.dougle-story .ib-rows table th code{display:block;white-space:nowrap!important;line-height:1.35;background:none!important;border:0!important;padding:0!important;color:var(--soft);font-size:11.5px!important;letter-spacing:-.02em;font-weight:400}
+body>main.dougle-story .ib-rows .table-scroll{margin:0!important}
 body>main.dougle-story .ib-rows table td code{white-space:nowrap}
 body>main.dougle-story .ib-rows tbody tr:last-child td{border-bottom:0!important}
 .ib-rows i{color:var(--soft);font-style:normal;opacity:.85}
@@ -43,4 +44,7 @@ body>main.dougle-story .ib-rows tr.new td{background:#fff3c9!important}
 body>main.dougle-story .ib-rows tr.off td{color:var(--soft)!important;text-decoration:line-through;text-decoration-thickness:1px}
 .ib-rows small{font-size:14px;color:var(--soft)}
 .ib-rows ins small{color:inherit}
-body>main.dougle-story .ib-rows table:has(th:nth-child(8)) th,body>main.dougle-story .ib-rows table:has(th:nth-child(8)) td{padding-left:10px!important;padding-right:10px!important}
+body>main.dougle-story .ib-rows table:has(th:nth-child(5)) th,body>main.dougle-story .ib-rows table:has(th:nth-child(5)) td{padding-left:8px!important;padding-right:8px!important}
+body>main.dougle-story .ib-rows table:has(th:nth-child(5)) :is(th,td):first-child{padding-left:14px!important}
+body>main.dougle-story .ib-rows table:has(th:nth-child(5)) :is(th,td):last-child{padding-right:14px!important}
+.ib-rows.ib-wide{margin-inline:calc(-1*clamp(0px,(100vw - 100% - 40px)/2,30px))}
