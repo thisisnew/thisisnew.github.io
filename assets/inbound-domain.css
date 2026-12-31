@@ -48,3 +48,23 @@ body>main.dougle-story .ib-rows table:has(th:nth-child(5)) th,body>main.dougle-s
 body>main.dougle-story .ib-rows table:has(th:nth-child(5)) :is(th,td):first-child{padding-left:14px!important}
 body>main.dougle-story .ib-rows table:has(th:nth-child(5)) :is(th,td):last-child{padding-right:14px!important}
 .ib-rows.ib-wide{margin-inline:calc(-1*clamp(0px,(100vw - 100% - 40px)/2,30px))}
+
+/* Domain lessons: the core business flow stays in view, and schema/SQL examples can be opened separately. */
+body:is([data-series="inbound"],[data-series="inventory"],[data-series="purchase"])>main article>h2{
+ margin:38px 0 12px!important;font-size:clamp(21px,3.2vw,24px)!important;
+}
+body:is([data-series="inbound"],[data-series="inventory"],[data-series="purchase"])>main article>.study-summary{
+ background:none!important;border-radius:0!important;padding:8px 14px!important;
+}
+body:is([data-series="inbound"],[data-series="inventory"],[data-series="purchase"])>main article>.ib-lead{
+ margin:0 0 1.15em!important;font-weight:500!important;
+}
+body:is([data-series="inbound"],[data-series="inventory"],[data-series="purchase"])>main article>.ib-fig,
+body:is([data-series="inbound"],[data-series="inventory"],[data-series="purchase"])>main article>.ib-rows{
+ margin-top:18px!important;margin-bottom:24px!important;
+}
+body>main .domain-optional .ib-rows.ib-wide{margin-inline:0!important}
+body>main .domain-optional .ib-scroll{max-width:100%;min-width:0}
+@media(max-width:600px){
+ body:is([data-series="inbound"],[data-series="inventory"],[data-series="purchase"])>main article>h2{margin-top:32px!important}
+}

@@ -1,16 +1,34 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MySQL 인덱스: B-tree, 기본 키와 보조 인덱스의 구조 | thisisnew</title><meta name="description" content="기본 키를 따라 실제 행을 찾는 방법과 보조 인덱스에 기본 키가 저장되는 이유를 알아봅니다."><style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.95}main{max-width:960px;margin:auto;padding:36px 24px 100px}h1{font-size:clamp(30px,5vw,48px);line-height:1.4}h2{margin-top:64px;line-height:1.5}p,li{font-size:17px}a{color:inherit}pre{padding:18px;line-height:1.65;overflow:auto}table{border-collapse:collapse;width:100%}td,th{padding:12px;border:1px solid #a69c80;vertical-align:top}details{border:2px solid #a69c80;margin:16px 0;padding:16px}summary{font-weight:700;cursor:pointer}details p{margin-bottom:0}.meta{font-size:13px}.lesson-nav{display:flex;flex-wrap:wrap;gap:18px;margin-top:50px}.callout{border:2px solid #a69c80;padding:18px;margin:24px 0}.series-grid{display:grid;gap:18px}.series-card{border:2px solid #a69c80;padding:20px}.series-card h2{margin:0;font-size:22px}</style><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-reading.css"><link rel="stylesheet" href="/assets/study-visual.css"></head><body><main><a href="/">thisisnew / Engineering Notes</a><p class="meta">MYSQL DEEP STUDY · 07 / 12 · 2026-10-20</p><h1>MySQL 인덱스: B-tree, 기본 키와 보조 인덱스의 구조</h1><div class="callout"><strong>실습 환경</strong><ul class="study-points"><li>설명과 SQL 예제는 MySQL 8.0.36 및 InnoDB 기준입니다. </li><li>이해를 위한 수치 예시는 실제 운영 측정값이 아닙니다. </li><li>DB를 처음 준비한다면 <a href="/posts/mysql-study-01.html">1편 실습 서버 준비</a>를 먼저 확인하세요.</li></ul><p><a href="/learning/mysql/">전체 학습 지도·검증 범위</a></p></div><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>B+tree는 범위를 선택하며 페이지를 찾아 내려가는 구조다.</li><li>클러스터드 인덱스의 리프에는 실제 행 데이터가 들어 있다.</li><li>보조 인덱스에 필요한 열이 없으면 기본 키 인덱스를 다시 탐색할 수 있다.</li></ul></div>
-<h2 id="section-0">1. 인덱스가 조회를 빠르게 하는 이유</h2>
-<ul class="study-points"><li>상품 번호가 100만 개 들어 있는 테이블에서 713,204번의 상품 이름을 찾는다고 가정합니다. </li><li>번호를 정리한 목록이 없다면 첫 상품부터 원하는 번호가 나올 때까지 비교할 수밖에 없습니다. </li><li>번호순으로 정리된 목록이 있다면 원하는 번호가 속하는 범위를 먼저 좁혀 훨씬 빨리 찾을 수 있습니다.</li></ul><ul class="study-points"><li>DB에서 이런 검색용 구조를 인덱스(index)라고 합니다. </li><li>인덱스의 키는 검색 기준으로 정한 값입니다. </li><li>상품 번호로 검색하는 인덱스라면 상품 번호가 키입니다. </li><li>정렬된 인덱스를 별도로 관리하므로 조회에는 도움이 되지만 새 상품을 추가하거나 번호를 바꿀 때 해당 인덱스도 수정해야 합니다. </li><li>저장 공간이 더 들고 쓰기 작업도 늘어날 수 있습니다.</li></ul><ul class="study-points"><li>InnoDB는 자료를 일정한 크기의 페이지로 나눠 관리합니다. </li><li>필요한 페이지가 메모리에 없다면 저장장치에서 가져와야 합니다. </li><li>따라서 검색할 때 얼마나 적은 페이지를 읽고도 원하는 값에 도달하느냐가 중요합니다.</li></ul><ul class="study-points"><li>B-tree 계열 인덱스는 각 페이지에 여러 범위의 안내 정보를 저장하고 원하는 다음 페이지를 고를 수 있게 구성합니다. </li><li>예를 들어 1~100, 101~200 같은 구간을 보고 원하는 값이 들어 있는 쪽으로 내려갑니다. </li><li>이 구조를 이해하면 왜 InnoDB 인덱스가 일반적인 조회뿐 아니라 범위 검색과 정렬에도 유리한지 알 수 있습니다.</li></ul><h2 id="section-1">2. B+tree의 루트, 내부, 리프 페이지</h2>
+<section class="mysql-first-reading" aria-label="먼저 읽는 본문">
+<h2>상품 100만 개에서 하나를 찾으려면?</h2><p>쇼핑몰에 상품이 100만 개 있습니다. 직원이 상품 번호 713,204의 이름과 재고를 찾습니다. 번호를 정리하지 않았다면 저장된 행을 계속 읽고 번호를 검사해야 합니다. 번호순으로 정리한 검색 구조가 있다면 필요한 범위만 찾아갈 수 있습니다. 이 구조를 <strong>인덱스(index)</strong>라고 합니다.</p><p>InnoDB는 데이터를 일정한 크기로 나누어 저장합니다. 이 단위를 페이지라고 합니다. 필요한 페이지가 메모리에 없으면 디스크에서 읽어야 합니다. 따라서 읽을 페이지 수를 줄이는 것이 중요합니다.</p>
+<h2>어떻게 범위를 좁힐까?</h2><p>맨 위 페이지에서 713,204가 포함된 범위를 찾고, 그 범위를 가리키는 다음 페이지로 이동합니다. 다시 범위를 좁혀 가장 아래 페이지에 도착합니다.</p>
 <figure class="study-visual sv-flow"><figcaption>상품 713204번 검색을 위해 트리를 내려가는 과정</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">루트 페이지</span><span class="sv-node-detail">713204가 속한 큰 키 범위 찾기</span></div><div class="sv-edge"><span>큰 범위 선택</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">내부 페이지</span><span class="sv-node-detail">더 좁은 하위 키 범위를 고름</span></div><div class="sv-edge"><span>리프까지 내려가기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">리프 페이지</span><span class="sv-node-detail">713204와 대응 데이터 위치 확인</span></div></div><p class="sv-takeaway">루트와 내부 페이지가 버퍼 풀에 있다면 디스크 읽기를 하지 않을 수 있다.</p></figure>
-<ul class="study-points"><li>B-tree(비트리)는 범위를 기준으로 여러 갈래 중 하나를 선택하면서 원하는 데이터 위치까지 내려가는 인덱스 구조입니다. </li><li>InnoDB의 인덱스는 B+tree(비플러스트리) 계열로 이해할 수 있으며 공식 문서에는 보통 B-tree라고 표기합니다. </li><li>맨 위인 루트(root) 페이지에서 범위에 맞는 내부(internal) 페이지를 찾아 내려가면 마지막에 리프(leaf) 페이지에 도착합니다. </li><li>리프는 트리에서 나무의 잎처럼 끝에 해당하는 페이지입니다.</li></ul><p>리프 페이지는 인덱스 키 순서의 순회를 지원합니다. 50번에서 80번 사이의 데이터를 찾는다면 50번이 있는 페이지를 먼저 찾아 이어지는 키 범위를 탐색할 수 있습니다.</p><p>설명을 위한 가정으로 한 내부 페이지가 200개 하위 페이지를 가리키고 리프 하나에 100행이 있다고 해 봅시다. 루트 → 내부 → 리프의 3단계면 200×200×100=400만 행을 표현할 수 있습니다.</p>
-<p>이것은 실제 용량 보장이 아닙니다. 키 길이·페이지 빈 공간·행 크기에 따라 달라집니다. 핵심은 분기 수가 많아 높이가 낮아질 수 있다는 점입니다.</p><ul class="study-points"><li>상위 페이지는 반복해서 방문하므로 버퍼 풀에 남기 쉽습니다. </li><li>따라서 트리 높이가 3이라고 매번 디스크 I/O를 3번 수행하는 것은 아닙니다. </li><li>논리적 페이지 방문과 물리 읽기를 구분해야 합니다.</li></ul>
-<p>반대로 범위 검색으로 수십만 행을 읽으면 시작점 탐색이 빨라도 전체 조회는 느릴 수 있습니다.</p><h2 id="section-2">3. 기본 키 인덱스에 실제 행을 저장하는 방식</h2>
-<ul class="study-points"><li>InnoDB는 실제 행 데이터를 기본 키 순서의 트리에 저장합니다. </li><li>예를 들어 PRIMARY KEY가 상품 id라면 그 키로 만든 인덱스의 가장 아래 페이지(리프)에 상품 id뿐 아니라 수량이나 이름 등 실제 행의 데이터가 들어 있습니다. </li><li>이런 구조를 클러스터드 인덱스(clustered index)라고 합니다. </li><li>기본 키로 찾을 때 별도의 행 주소를 받아 다른 곳으로 이동하는 것과 다릅니다.</li></ul><ul class="study-points"><li>기본 키가 없으면 모든 열이 NOT NULL인 적절한 UNIQUE 인덱스를 선택합니다. </li><li>그것도 없다면 숨겨진 행 식별자로 인덱스를 구성합니다. </li><li>PRIMARY KEY를 선언하지 않았다고 클러스터드 인덱스 자체가 없어지는 것은 아닙니다.</li></ul><ul class="study-points"><li>기본 키 순서로 정리되어 있다는 말은 파일의 모든 바이트가 영원히 연속된 물리 주소에 있다는 뜻이 아닙니다. </li><li>페이지 분할·할당·재사용이 있습니다. </li><li>또한 ORDER BY 없는 SELECT 결과 순서를 보장하지 않습니다.</li></ul>
-<p>정렬된 출력이 필요하면 SQL에 정렬 조건을 명시해야 합니다.</p><h2 id="section-3">4. 이름 인덱스에서 기본 키를 알아내는 방식</h2>
-<ul class="study-points"><li>상품 이름으로 검색할 때 쓰는 보조 인덱스(secondary index)에는 검색할 이름과 해당 행의 기본 키가 들어 있습니다. </li><li>예를 들어 사과라는 이름의 상품이 3개라면 사과가 들어 있는 인덱스 항목 3개에서 각 상품의 기본 키를 얻을 수 있습니다. </li><li>InnoDB 보조 인덱스는 원본 행의 디스크 주소를 직접 가지고 있는 구조가 아닙니다.</li></ul><p>상품 이름과 기본 키만으로 요청한 결과를 만들 수 없다면 이 기본 키 값으로 클러스터드 인덱스를 다시 조회합니다. 이 둘째 접근을 흔히 테이블 접근 또는 bookmark lookup이라고 합니다.</p><table><thead><tr><th>조회</th><th>가능한 경로</th><th>읽기 비용</th></tr></thead><tbody><tr><td>PK로 qty 조회</td><td>클러스터드 인덱스 → 행</td><td>추가 보조 인덱스 탐색 불필요</td></tr><tr><td>sku로 qty 조회</td><td>sku 보조 인덱스 → PK → 행</td><td>후보마다 원본 행 읽기이 필요할 수 있음</td></tr><tr><td>sku로 id·sku 조회</td><td>보조 인덱스가 필요한 열을 포함</td><td>커버링 경로가 가능</td></tr></tbody></table>
-<p>커버링 인덱스는 SQL이 필요한 열을 해당 인덱스에서 얻을 수 있다는 의미입니다. MVCC 가시성 확인 등으로 클러스터드 접근이 필요한 상황도 있으므로 “실행 중 어떤 상황에서도 본문에 절대 접근하지 않는다”까지 확대하지 않습니다.</p>
+
+<h2>가장 아래 페이지에는 무엇이 있을까?</h2><p>맨 위 페이지는 루트, 중간 페이지는 내부, 가장 아래 페이지는 리프라고 합니다. 여러 범위로 갈라져 내려가는 이 구조가 InnoDB의 B+tree입니다. 루트와 내부 페이지가 버퍼 풀(메모리의 페이지 보관 공간)에 남아 있으면 디스크를 읽지 않을 수도 있습니다.</p><p>상품 번호가 기본 키(PK)라면 그 인덱스의 리프에는 번호뿐 아니라 이름, 재고 등 실제 행이 저장됩니다. 이것을 <strong>클러스터드 인덱스</strong>라고 합니다. 번호가 1,000~1,999인 상품을 찾을 때는 시작 번호를 찾아 리프를 이어서 읽습니다.</p>
+<h2>상품 이름으로 검색할 때는?</h2><p>작은 실습 테이블에서 APPLE인 상품의 기본 키가 1번과 3번, 보관 구역은 각각 A구역과 C구역이라고 합시다. 이름으로 만든 별도 인덱스(보조 인덱스)는 APPLE과 기본 키 1, 3을 함께 저장합니다. 이름과 번호만 요청하면 그 인덱스에서 얻을 수 있습니다. 보관 구역인 memo가 필요하면 번호 1과 3으로 기본 키 인덱스를 다시 찾아야 합니다.</p>
+<figure class="study-visual sv-flow"><figcaption>APPLE의 memo를 읽기 위한 보조 인덱스 조회</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">ix_sku 리프</span><span class="sv-node-detail">(APPLE, 1), (APPLE, 3)</span></div><div class="sv-edge"><span>기본 키 얻기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">기본 키 인덱스 탐색</span><span class="sv-node-detail">PK=1, PK=3을 각각 찾기</span></div><div class="sv-edge"><span>원본 행 읽기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">클러스터드 리프</span><span class="sv-node-detail">1: A구역, 3: C구역의 memo 확인</span></div></div><p class="sv-takeaway">보조 인덱스는 실제 행의 디스크 주소가 아닌 기본 키를 포함한다. 필요한 열이 인덱스에 있으면 추가 행 읽기를 줄일 수 있다.</p></figure>
+
+<h2>인덱스는 만들기만 하면 좋을까?</h2><p>필요한 열을 인덱스 자체에서 얻을 수 있는 경로를 커버링이라고 합니다. 하지만 원본 행이 많이 필요하면 보조 인덱스보다 전체 스캔을 선택하는 편이 저렴할 수도 있습니다.</p><p>새 상품을 넣거나 이름을 바꾸면 실제 행뿐 아니라 해당 인덱스도 갱신합니다. 페이지가 꽉 차면 레코드를 나누어 새 페이지에 저장하는 분할도 생길 수 있습니다. 여러 인덱스를 추가하면 읽기가 빨라지더라도 쓰기와 공간 부담이 커집니다.</p><p>아래 선택형 실습에서 같은 APPLE 조회라도 SELECT하는 열을 바꾸어 인덱스 접근과 결과가 어떻게 다른지 확인할 수 있습니다.</p>
+</section>
+<details class="mysql-optional"><summary>실습과 기본 개념 자세히 보기</summary>
+<h2 id="section-0">1. 인덱스가 조회를 빠르게 하는 이유</h2>
+
+<p>정렬한 검색 구조를 유지하는 비용은 쓰기와 저장 공간에 생깁니다. 인덱스 키는 검색 기준이며, 페이지가 메모리에 없으면 저장장치에서 가져옵니다.</p>
+<h2 id="section-1">2. B+tree의 루트, 내부, 리프 페이지</h2>
+
+<p>리프에서 키 순서로 이어 읽습니다. 분기 수 200, 리프당 100행이면 3단계로 400만 행을 나타낼 수 있다는 단순 계산입니다. 실제 분기 수는 키 길이, 페이지 여유 공간, 행 크기에 따라 다릅니다.</p>
+<h2 id="section-2">3. 기본 키 인덱스에 실제 행을 저장하는 방식</h2>
+
+<p>기본 키가 없으면 모든 열이 NOT NULL인 적절한 UNIQUE 키, 없으면 숨겨진 행 식별자로 클러스터드 인덱스를 구성합니다. 키 순서의 저장은 파일의 물리 연속성이나 ORDER BY 없는 결과 순서를 보장하지 않습니다.</p>
+<h2 id="section-3">4. 이름 인덱스에서 기본 키를 알아내는 방식</h2>
+
+<p>보조 인덱스에서 기본 키를 얻은 뒤 원본 행을 찾아 필요한 열을 읽는 접근을 bookmark lookup이라고도 합니다. MVCC 가시성 확인 등으로 커버링 경로에서도 행 접근이 필요한 경우가 있습니다.</p>
+<table><thead><tr><th>조회</th><th>가능한 경로</th><th>읽기 비용</th></tr></thead><tbody><tr><td>PK로 qty 조회</td><td>클러스터드 인덱스 → 행</td><td>추가 보조 인덱스 탐색 불필요</td></tr><tr><td>sku로 qty 조회</td><td>sku 보조 인덱스 → PK → 행</td><td>후보마다 원본 행 읽기이 필요할 수 있음</td></tr><tr><td>sku로 id·sku 조회</td><td>보조 인덱스가 필요한 열을 포함</td><td>커버링 경로가 가능</td></tr></tbody></table>
+
 <h2 id="section-4">5. 실습: SELECT하는 열에 따른 인덱스 접근</h2>
+
+<p>실습에서는 APPLE의 id=1,3이 결과입니다. 이름과 번호는 보조 인덱스에서 얻을 수 있지만 memo는 원본 행이 필요합니다. 작은 데이터에서는 전체 스캔도 합리적입니다. FORCE INDEX는 경로 이해용이며 운영 개선 증거가 아닙니다. key는 선택 인덱스, Using index는 커버링 관련 표시입니다. 순서를 비교할 때 ORDER BY id를 붙입니다.</p>
 <pre><code>CREATE DATABASE IF NOT EXISTS mysql_school;
 USE mysql_school;
 DROP TABLE IF EXISTS index_demo;
@@ -27,57 +45,57 @@ INSERT INTO index_demo VALUES
 EXPLAIN SELECT id, sku FROM index_demo WHERE sku='APPLE';
 EXPLAIN SELECT id, sku, memo FROM index_demo WHERE sku='APPLE';
 SHOW INDEX FROM index_demo;</code></pre>
+
 <ul class="study-points"><li>첫 SQL은 ix_sku가 id와 sku를 담으므로 커버링이 가능합니다. </li><li>두 번째는 memo가 필요해 본문을 찾아야 할 수 있습니다. </li><li>3행짜리 테이블에서는 옵티마이저가 전체 스캔을 고르는 것도 합리적입니다. </li><li>이때 학습 목적으로 <code>FROM index_demo FORCE INDEX(ix_sku)</code>를 사용해 경로 차이를 볼 수 있지만 실제 운영에서 강제가 빠르다는 증거가 되지는 않습니다.</li></ul>
-<ul class="study-points"><li>결과의 행 2개는 id가 1과 3입니다. </li><li>출력 순서를 확인하려면 ORDER BY id를 붙입니다. </li><li>실행 계획의 Extra에서 Using index가 보인다면 단순히 ‘인덱스를 사용했다’보다 구체적으로 커버링 접근 의미를 생각해야 합니다.</li></ul>
-<p>실제 어떤 인덱스를 골랐는지는 key 열을 확인합니다.</p><h2 id="section-5">6. 기본 키가 길수록 보조 인덱스도 커지는 이유</h2>
-<ul class="study-points"><li>InnoDB에서는 기본 키 길이가 길어질수록 보조 인덱스도 커질 수 있습니다. </li><li>보조 인덱스가 각 행의 기본 키를 함께 저장하기 때문입니다. </li><li>설명용으로 8바이트 기본 키 대신 36바이트 문자열 키를 쓰면 행과 보조 인덱스마다 28바이트가 더 들어갑니다. </li><li>보조 인덱스가 5개, 행이 1,000만 개라면 28 × 5 × 10,000,000 = 1,400,000,000바이트, 약 1.4GB의 추가 키 크기가 생기는 셈입니다.</li></ul>
-<p>실제 저장량은 인코딩과 압축, 레코드 오버헤드, 페이지 활용률에 따라 다릅니다. 다만 기본 키를 어떻게 정하느냐가 다른 인덱스의 저장량에도 반복해서 영향을 준다는 점은 확인할 수 있습니다.</p><ul class="study-points"><li>순차 증가 키는 새 삽입이 비슷한 리프 끝으로 모여 서로 가까운 페이지를 연속해서 사용할 수 있습니다. </li><li>무작위 키는 여러 페이지를 건드려 캐시와 분할 비용이 커질 수 있습니다. </li><li>그렇다고 AUTO_INCREMENT가 모든 상황의 정답은 아닙니다.</li></ul>
-<p>분산 ID 생성·외부 노출·업무 키 변경 가능성·쓰기 집중도까지 보고 결정합니다. ID 순서가 커밋 순서와 같다는 보장도 없습니다.</p><h2 id="section-6">7. 페이지 분할과 쓰기 비용</h2>
-<ul class="study-points"><li>한 리프 페이지가 꽉 찼는데 중간 키를 삽입해야 하면 레코드를 나누고 상위 경계를 갱신하는 작업이 필요할 수 있습니다. </li><li>이것이 페이지 분할입니다. </li><li>INSERT 한 줄이 논리적으로 행 1개를 추가해도 여러 페이지 변경과 redo를 만들 수 있습니다.</li></ul>
-<p>보조 인덱스가 10개면 각 인덱스 유지 작업도 고려해야 합니다.</p><ul class="study-points"><li>가상의 장애 상황으로 검색 성능 개선을 위해 인덱스를 여러 개 추가한 후 야간 대량 적재가 느려졌다고 합시다. </li><li>SELECT 성능만 보지 말고 쓰기 TPS, redo 생성량, 디스크 I/O, 버퍼 풀 압박, 인덱스 크기를 함께 봅니다. </li><li>실제 사용되지 않는 인덱스를 제거할 때도 UNIQUE 제약이나 외래 키 지원 역할이 있는지 먼저 확인합니다.</li></ul>
+
+<h2 id="section-5">6. 기본 키가 길수록 보조 인덱스도 커지는 이유</h2>
+
+<p>8바이트 기본 키를 36바이트로 바꾸면 보조 인덱스에 28바이트가 추가됩니다. 보조 인덱스 5개, 1,000만 행이면 1.4GB(약 1.30GiB)의 단순 추가량입니다. 실제는 인코딩, 압축, 오버헤드, 페이지 활용률에 따라 다릅니다.</p>
+<h2 id="section-6">7. 페이지 분할과 쓰기 비용</h2>
+
+<p>페이지가 꽉 차면 분할과 상위 경계 갱신, redo 기록이 필요할 수 있습니다. 인덱스 10개면 유지 부담도 살펴야 합니다. 읽기 외에 쓰기 TPS, redo, I/O, 버퍼 풀, 인덱스 크기를 측정합니다.</p>
+</details>
+<details class="mysql-optional"><summary>원리를 더 자세히 보기</summary>
 <h2 id="deep-0">B-tree와 이진 트리의 페이지 접근 비교</h2>
-<ul class="study-points"><li>이진 탐색 트리는 한 지점에서 왼쪽 또는 오른쪽 중 하나를 선택합니다. </li><li>B-tree는 페이지에 여러 키와 다음 페이지 위치를 저장해 한 번에 더 많은 범위 중 알맞은 곳을 고를 수 있습니다. </li><li>저장장치에서 새 페이지를 읽어 오는 비용이 크므로 필요한 페이지를 되도록 적게 가져오는 구조가 유리합니다.</li></ul>
-<p>단순한 설명용 모델에서 내부 페이지 하나가 200개를 가리키고 리프에 100행씩 들어간다고 합시다. 루트가 바로 리프를 가리키면 약 2만 행, 중간 층이 하나 더 있으면 약 400만 행, 하나 더 있으면 약 8억 행을 담는 구조를 상상할 수 있습니다.</p>
-<p>실제 페이지는 헤더·키·포인터·빈 공간을 포함하고 가득 차 있지도 않으므로 용량 예측 공식으로 사용하면 안 됩니다. 구조가 커져도 높이가 천천히 증가한다는 점이 핵심입니다.</p><ul class="study-points"><li>페이지 안에서도 원하는 레코드를 찾는 작업이 있습니다. </li><li>“트리 높이가 3이니 비교 3번”은 아닙니다. </li><li>반대로 루트와 내부 페이지가 메모리에 있으면 “높이가 3이니 디스크 읽기 3번”도 아닙니다.</li></ul>
-<p>CPU 비교 횟수, 논리 페이지 방문, 물리 읽기를 분리해 설명하면 B-tree의 장점을 과장하지 않을 수 있습니다.</p><h2 id="deep-1">기본 키 조회와 보조 인덱스 조회</h2>
-<ul class="study-points"><li>앞의 index_demo에 있는 행 3개를 기준으로 생각해 봅시다. </li><li>클러스터드 인덱스의 리프에는 id=1·2·3에 해당하는 행 데이터가 있습니다. </li><li>보조 인덱스 ix_sku에는 개념적으로 (APPLE,1), (APPLE,3), (BANANA,2)가 sku와 PK 순서로 정리됩니다.</li></ul>
-<p>물리 바이트 배치를 정확히 표현한 표가 아니라 검색 경로를 설명하기 위한 목록입니다.</p><table><tr><th>요청</th><th>첫 탐색</th><th>추가 작업</th></tr><tr><td>id=3의 memo</td><td>PK 트리에서 3</td><td>같은 리프의 행에서 memo 읽기</td></tr><tr><td>sku=APPLE의 id</td><td>ix_sku에서 APPLE 구간</td><td>인덱스에 있는 1·3 반환 가능</td></tr><tr><td>sku=APPLE의 memo</td><td>ix_sku에서 1·3 획득</td><td>PK 트리로 각각 찾아 memo 읽기</td></tr></table>
-<p>APPLE이 2행이면 추가 접근이 작지만 50만 행이면 이야기가 달라집니다. 보조 인덱스로 찾는 일이 빨라도 그 뒤 넓게 흩어진 본문을 많이 읽어야 할 수 있습니다.</p>
-<p>그래서 선택도가 낮고 많은 열을 반환하는 쿼리에서는 테이블 스캔이 더 합리적일 수 있습니다. 인덱스 사용 여부를 합격·불합격처럼 보면 이 선택을 이해하기 어렵습니다.</p><ul class="study-points"><li>커버링은 이 추가 원본 행 읽기을 줄일 기회입니다. </li><li>다만 MVCC 가시성 확인 때문에 클러스터드 레코드 확인이 필요한 경우가 있어 “아무 상황에서도 추가 접근이 0”이라고 약속하지 않습니다. </li><li>또한 앱이 실제로 필요하지 않은 memo까지 SELECT *로 가져오면 원래 가능했던 좁은 커버링 경로를 잃을 수 있습니다.</li></ul>
+
+<p>이진 탐색 트리는 갈래 2개 중 고르지만 B-tree는 페이지 1개에서 여러 범위를 고릅니다. 200×100=2만, 200×200×100=400만, 그 다음 층에서 약 8억 행이라는 단순 모델로 높이 변화를 이해할 수 있습니다. CPU 비교 횟수와 논리 페이지 방문, 실제 디스크 읽기는 별개입니다.</p>
+<h2 id="deep-1">기본 키 조회와 보조 인덱스 조회</h2>
+
+<p>ix_sku의 논리 순서는 (APPLE,1), (APPLE,3), (BANANA,2)입니다. 필요한 열이 인덱스에 없다면 PK로 원본을 찾습니다. APPLE이 50만 행이면 많은 원본을 찾는 경로가 전체 스캔보다 비쌀 수 있습니다. SELECT *는 원래 가능했던 커버링 기회를 없앨 수 있습니다.</p>
+<table><tr><th>요청</th><th>첫 탐색</th><th>추가 작업</th></tr><tr><td>id=3의 memo</td><td>PK 트리에서 3</td><td>같은 리프의 행에서 memo 읽기</td></tr><tr><td>sku=APPLE의 id</td><td>ix_sku에서 APPLE 구간</td><td>인덱스에 있는 1·3 반환 가능</td></tr><tr><td>sku=APPLE의 memo</td><td>ix_sku에서 1·3 획득</td><td>PK 트리로 각각 찾아 memo 읽기</td></tr></table>
+
 <h2 id="deep-2">1,000번부터 1,999번까지 인덱스로 찾는 과정</h2>
-<ul class="study-points"><li>id가 1000 이상 2000 미만인 행을 읽는다고 합시다. </li><li>먼저 트리에서 시작 지점 1000을 찾고 이후 키 순서로 리프 레코드를 순회합니다. </li><li>모든 id마다 루트부터 처음 검색하는 것과는 다릅니다. </li><li>이것이 정렬과 범위 조회에 B-tree 계열이 잘 맞는 이유입니다.</li></ul>
-<ul class="study-points"><li>하지만 시작점 탐색이 빠르다고 범위 전체가 공짜는 아닙니다. </li><li>결과가 100만 행이면 그 행을 검사하고 필요 시 원본 행 읽기·전송·객체 생성까지 해야 합니다. </li><li>“O(log N)”은 주로 탐색 시작 비용을 설명할 때 유용하며 결과 k개를 읽는 비용을 빼면 안 됩니다.</li></ul>
-<p>범위 비용을 생각할 때는 시작점과 읽을 결과·후보량을 함께 봅니다.</p><h2 id="deep-3">행 삽입과 인덱스 페이지 갱신</h2>
-<p>새 행을 추가하면 클러스터드 인덱스의 적절한 리프에 넣고, 각 보조 인덱스에도 대응 항목을 넣어야 합니다. 해당 페이지에 충분한 공간이 없다면 분할이 필요할 수 있습니다.</p>
-<p>분할은 레코드를 여러 페이지로 나누고 상위에서 올바른 범위를 가리키게 만드는 작업입니다. 모든 INSERT가 분할을 일으키는 것은 아니지만 분할이 생기면 행 1개 이상의 저장 작업이 발생합니다.</p><ul class="study-points"><li>기본 키를 바꾸는 UPDATE는 특히 주의합니다. </li><li>기본 키가 행의 저장 기준이면서 보조 인덱스가 행을 찾는 키이기 때문입니다. </li><li>업무상 자주 바뀌는 이름이나 상태를 기본 키로 선택하면 수정의 영향이 커집니다.</li></ul>
-<p>안정적인 대리 키와 별도의 업무 UNIQUE 제약을 조합하는 설계를 자주 사용하는 배경입니다.</p><ul class="study-points"><li>순차 키도 마법은 아닙니다. </li><li>끝부분 접근이 모여 가까운 페이지를 계속 사용할 수 있지만 높은 동시 쓰기에서는 같은 페이지를 동시에 수정하려는 작업이 몰릴 수 있습니다. </li><li>무작위 키가 불리하다는 설명을 “모든 시스템에서 AUTO_INCREMENT만 사용”이라는 규칙으로 바꾸지 말고 분산 생성 요구와 실제 쓰기 부하를 함께 봐야 합니다.</li></ul>
+
+<p>id가 1000 이상 2000 미만이면 시작점을 찾고 리프를 이어 읽습니다. 탐색 시작 비용이 작더라도 결과 k개를 읽고 전달하는 비용이 남습니다. O(log N)만으로 전체 조회를 평가하지 않습니다.</p>
+<h2 id="deep-3">행 삽입과 인덱스 페이지 갱신</h2>
+
+<p>기본 키 변경은 보조 인덱스에도 영향을 줍니다. 안정적인 대리 키와 업무 UNIQUE 제약을 결합할 수 있습니다. 순차 키는 가까운 페이지 쓰기에 유리하지만 높은 동시성에서 같은 페이지에 경쟁이 몰릴 수 있습니다. 무작위 키와 비교할 때 분산 생성, 외부 노출, 실제 쓰기 부하를 고려합니다. ID 순서가 커밋 순서와 같다고 단정하지 않습니다.</p>
 <h2 id="deep-4">기본 키 길이와 버퍼 풀 사용량</h2>
-<ul class="study-points"><li>기본 키를 8바이트에서 36바이트로 늘렸고 보조 인덱스가 5개, 행이 1,000만 개라고 합시다. </li><li>보조 인덱스에 추가되는 키 크기만 단순히 계산하면 28 × 5 × 10,000,000 = 1,400,000,000바이트입니다. </li><li>바로 앞에서 살펴본 숫자이며, 이런 변화가 메모리에 얼마나 많은 인덱스 페이지를 보관할 수 있는지에도 영향을 줄 수 있습니다.</li></ul>
-<p>약 1.4GB이며 GiB로는 약 1.30입니다. 문자열 인코딩과 가변 길이 관리, 페이지를 관리하는 데 필요한 추가 공간를 제외한 설명용 계산입니다.</p><ul class="study-points"><li>추가 공간은 디스크 요금만의 문제가 아닙니다. </li><li>1페이지에 들어가는 인덱스 레코드 수가 줄면 같은 후보 수를 읽는 데 더 많은 페이지가 필요할 수 있습니다. </li><li>작업 집합이 커져 버퍼 풀 미스가 늘 수 있고 백업·복제·인덱스 생성에도 영향을 줍니다.</li></ul>
-<p>기본 키의 결정은 해당 열 하나가 아니라 테이블 전체의 접근 비용에도 영향을 줍니다.</p><h2 id="deep-5">인덱스 삭제 전 확인할 항목</h2>
-<ul class="study-points"><li>인덱스는 검색 가속, 데이터 제약, 외래 키 지원처럼 여러 역할을 가질 수 있습니다. </li><li>최근 통계에서 사용 횟수가 낮다고 바로 삭제하면 월말 배치나 유일성 보장이 사라질 수 있습니다. </li><li>관찰 기간이 충분한지, UNIQUE가 업무 중복을 막는지, 다른 쿼리의 정렬·커버링을 담당하는지 확인합니다.</li></ul>
-<p>MySQL 8.0의 invisible index는 지원되는 인덱스를 옵티마이저의 일반 선택에서 숨겨 계획 영향을 살펴보는 데 사용할 수 있습니다. 하지만 유지 비용이 없어지는 것은 아닙니다.</p>
 
-<p>숨긴 동안에도 인덱스는 갱신되므로 쓰기 비용 절감 실험과 삭제 결과를 동일하게 보지 않습니다. 실제 삭제는 복원 비용까지 포함해 결정합니다.</p><h2 id="case-07-directory">페이지 접근 횟수를 줄이는 인덱스</h2>
-<ul class="study-points"><li>이진 탐색 트리에서 한 노드가 두 갈래로 갈라지는 모습을 배웠다면, 왜 DB는 B-tree 계열을 쓸까 궁금할 수 있습니다. </li><li>핵심은 비교 횟수만이 아니라 <strong>한 번 가져온 페이지에 얼마나 많은 탐색 정보를 담는가</strong>입니다. </li><li>책의 목차 한 줄을 읽을 때마다 다른 창고에 가는 것보다 목차 1장에 여러 범위를 담는 편이 좋습니다.</li></ul>
-<p>설명용으로 한 내부 페이지에 하위 페이지 200개를 가리킬 수 있고 리프 페이지 하나에 레코드 100개가 들어간다고 합시다. 루트→내부→리프의 3단계에서 대략 200×200×100=400만 레코드 규모를 생각할 수 있습니다.</p>
-<p>이 숫자는 구조를 이해하는 산술 예시입니다. 실제 분기 수는 키 길이, 페이지 크기, 레코드 헤더와 채움 정도에 따라 달라집니다.</p><ul class="study-points"><li>키가 길어지면 같은 페이지에 담을 수 있는 항목이 줄어듭니다. </li><li>트리 높이가 당장 한 단계 늘지 않더라도 페이지 수와 캐시 사용량이 증가할 수 있습니다. </li><li>따라서 인덱스 비용은 “O(log N)이니까 다 비슷하다”로 끝나지 않습니다.</li></ul>
-<p>페이지 접근, 메모리 지역성, 쓰기와 공간 비용까지 봐야 합니다.</p><h2 id="case-07-double-lookup">보조 인덱스에서 클러스터드 인덱스로 가는 과정</h2>
-<figure class="study-visual sv-flow"><figcaption>APPLE의 memo를 읽기 위한 보조 인덱스 조회</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">ix_sku 리프</span><span class="sv-node-detail">(APPLE, 1), (APPLE, 3)</span></div><div class="sv-edge"><span>기본 키 얻기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">기본 키 인덱스 탐색</span><span class="sv-node-detail">PK=1, PK=3을 각각 찾기</span></div><div class="sv-edge"><span>원본 행 읽기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">클러스터드 리프</span><span class="sv-node-detail">1: A구역, 3: C구역의 memo 확인</span></div></div><p class="sv-takeaway">보조 인덱스는 실제 행의 디스크 주소가 아닌 기본 키를 포함한다. 필요한 열이 인덱스에 있으면 추가 행 읽기를 줄일 수 있다.</p></figure>
-<ul class="study-points"><li>다음은 앞의 index_demo를 단순화한 논리 목록입니다. </li><li>실제 파일 배치 그림이 아닙니다. </li><li>기본 키 인덱스 리프에는 id와 나머지 행 데이터가 있고 ix_sku에는 sku와 해당 기본 키가 있습니다.</li></ul>
+<p>긴 키는 페이지당 레코드 수를 줄여 같은 조회에서도 더 많은 페이지를 쓸 수 있습니다. 버퍼 풀 미스, 백업, 복제, 인덱스 생성 비용에도 영향을 줍니다.</p>
+<h2 id="deep-5">인덱스 삭제 전 확인할 항목</h2>
+
+<p>삭제 전에는 최근 사용량뿐 아니라 월말 배치, UNIQUE 제약, 외래 키 지원, 정렬과 커버링을 확인합니다. MySQL 8.0의 invisible index는 일반 후보에서 숨길 수 있지만 여전히 갱신되므로 삭제 후 쓰기 이득과 같지 않습니다. 되돌리는 비용도 고려합니다.</p>
+</details>
+<details class="mysql-optional"><summary>실무 사례와 검증 자세히 보기</summary>
+<h2 id="case-07-directory">페이지 접근 횟수를 줄이는 인덱스</h2>
+
+<p>페이지를 한 번 가져올 때 다음 위치를 많이 고를 수 있어 B-tree의 높이가 천천히 늘어납니다. 분기 수 200은 설명용 숫자이며, 키가 길면 층이 늘지 않더라도 페이지와 캐시 부담이 늘 수 있습니다.</p>
+<h2 id="case-07-double-lookup">보조 인덱스에서 클러스터드 인덱스로 가는 과정</h2>
+
+<p>아래 표는 실제 바이트 배치가 아닌 검색 경로입니다. 요청한 열을 ix_sku 안에서 얻을 수 있는지 보고, 없으면 PK로 행을 찾을 수 있습니다. 필요한 결과가 대부분이라면 전체 스캔도 후보입니다.</p>
 <table><thead><tr><th>ix_sku 항목</th><th>기본 키로 다시 찾을 행</th><th>memo가 필요할 때</th></tr></thead><tbody><tr><td>(APPLE, 1)</td><td>(1, APPLE, 10, A구역)</td><td>PK=1 탐색</td></tr><tr><td>(APPLE, 3)</td><td>(3, APPLE, 30, C구역)</td><td>PK=3 탐색</td></tr><tr><td>(BANANA, 2)</td><td>(2, BANANA, 20, B구역)</td><td>PK=2 탐색</td></tr></tbody></table>
-<ul class="study-points"><li>sku='APPLE'의 id만 원하면 ix_sku가 필요한 열을 제공할 수 있습니다. </li><li>memo까지 원하면 보통 기본 키 인덱스로 행을 찾아야 합니다. </li><li>이 추가 접근을 줄이는 것이 커버링의 가치입니다. </li><li>단, MVCC 가시성 확인 등 내부 사정에 따라 클러스터드 레코드 접근이 필요할 수 있으므로 “커버링이면 어떤 경우에도 원본 페이지 접근 0회”로 과장하지 않습니다.</li></ul>
-<ul class="study-points"><li>찾는 행이 테이블 대부분이고 각 행의 memo가 필요하다면, 보조 인덱스를 훑고 PK로 계속 이동하는 것보다 테이블을 한 번 순차적으로 읽는 편이 저렴할 수 있습니다. </li><li>옵티마이저가 전체 스캔을 고른다고 바로 오류라고 볼 수 없는 이유입니다. </li><li>결과 건수뿐 아니라 필요한 열과 데이터 분포가 계획에 영향을 줍니다.</li></ul>
-<h2 id="case-07-mutation">값을 바꿀 때의 인덱스 갱신</h2>
-<ul class="study-points"><li>id=2의 sku를 BANANA에서 APPLE로 바꾼다고 합시다. </li><li>기본 키 순서는 바뀌지 않지만 ix_sku의 정렬 위치는 달라집니다. </li><li>엔진은 이전 보조 인덱스 항목을 제거 대상으로 처리하고 새 위치에 항목을 추가하는 등 인덱스 유지 작업을 합니다.</li></ul>
-<p>삭제된 항목의 물리 정리는 동시 읽기와 purge 같은 내부 처리와 연결되므로 SQL 완료 순간 모든 흔적이 사라진다고 생각하지 않습니다.</p><p>qty만 변경하고 qty가 어떤 보조 인덱스에도 없다면 모든 보조 인덱스의 정렬 위치를 바꿀 필요는 없습니다. 반대로 성능을 위해 qty까지 인덱스에 넣으면 조회가 유리해질 수 있지만 수량을 자주 바꿀 때 유지 비용이 생깁니다.</p>
-<p>“인덱스 1개 추가”는 모든 UPDATE에 동일한 비용이 추가된다는 뜻도, 비용이 없다는 뜻도 아닙니다. 어떤 열이 얼마나 자주 바뀌는지가 중요합니다.</p><ul class="study-points"><li>기본 키를 바꾸는 작업은 더 넓은 영향을 줍니다. </li><li>기본 키는 행 저장의 기준이며 보조 인덱스가 행을 식별하는 데도 사용됩니다. </li><li>업무 코드가 자주 수정된다면 그 코드를 기본 키로 삼는 선택과 변경되지 않는 별도 키를 두는 선택을 비교할 이유가 됩니다.</li></ul>
-<p>다만 별도 키를 만들면 업무 유일성을 지키는 UNIQUE 인덱스가 추가로 필요할 수 있습니다.</p><h2 id="case-07-key-budget">기본 키 크기에 따른 저장량 추정</h2>
-<ul class="study-points"><li>단순화해서 기본 키가 8바이트에서 32바이트로 늘고, 1,000만 행에 보조 인덱스가 4개 있다고 합시다. </li><li>보조 인덱스 항목에 추가되는 키 바이트만 계산하면 <code>(32−8) × 10,000,000 × 4 = 960,000,000바이트</code>입니다. </li><li>약 0.96GB의 원시 키 증가량입니다. </li><li>이것은 실제 .ibd 파일의 정확한 증가량이 아닙니다.</li></ul>
-<ul class="study-points"><li>실제에는 키 열의 중복 포함 여부, 문자 인코딩과 가변 길이, 레코드 부가 정보, 페이지 여유 공간, 압축 등이 영향을 줍니다. </li><li>계산의 목적은 “PK 길이가 보조 인덱스마다 반복될 수 있다”는 저장 크기가 늘 수 있는 이유를 이해하는 것입니다. </li><li>정확한 용량은 대표 데이터로 테이블과 인덱스를 만들어 측정해야 합니다.</li></ul>
-<p>순차 증가 키는 삽입 위치가 상대적으로 모이므로 무작위 키와 페이지 분할 양상이 다를 수 있습니다. 그렇다고 AUTO_INCREMENT가 모든 쓰기 병목을 없애는 것은 아닙니다.</p>
 
-<p>높은 동시성에서는 오른쪽 끝 페이지나 키 할당과 관련된 경쟁도 검토할 수 있습니다. 기본 키 선택은 유일성, 변경 가능성, 분산 생성 요구, 조회·쓰기 패턴을 함께 놓고 판단합니다.</p><h2 id="section-7">면접 질문과 답변</h2>
+<h2 id="case-07-mutation">값을 바꿀 때의 인덱스 갱신</h2>
+
+<p>값이 바뀌면 어떤 인덱스 키가 바뀌는지 구분합니다. PK가 바뀌는 경우 보조 인덱스의 PK도 영향을 받습니다. 삽입 시 분할이 항상 생기는 것은 아니며, 페이지 이용률과 데이터 크기에 따라 비용이 달라집니다.</p>
+<h2 id="case-07-key-budget">기본 키 크기에 따른 저장량 추정</h2>
+
+<p>기본 키의 크기 차이를 보조 인덱스마다 반복해서 저장하는 점을 반영한 계산입니다. 실제 테이블과 인덱스 크기, 버퍼 풀 압박과 실제 쓰기 속도를 비교합니다.</p>
+<ul class="study-points"><li>단순화해서 기본 키가 8바이트에서 32바이트로 늘고, 1,000만 행에 보조 인덱스가 4개 있다고 합시다. </li><li>보조 인덱스 항목에 추가되는 키 바이트만 계산하면 <code>(32−8) × 10,000,000 × 4 = 960,000,000바이트</code>입니다. </li><li>약 0.96GB의 원시 키 증가량입니다. </li><li>이것은 실제 .ibd 파일의 정확한 증가량이 아닙니다.</li></ul>
+
+</details>
+<h2 id="section-7">면접 질문과 답변</h2>
 <details><summary>해시가 O(1)이면 B-tree보다 항상 좋은가요?</summary><ul class="study-points"><li>평균 동등 검색 복잡도만으로 DB 인덱스를 결정하지 않습니다. </li><li>범위·정렬·접두 조건·디스크 페이지 접근·갱신 비용이 중요합니다. </li><li>B-tree 계열은 여러 검색 형태를 지원하며 높이를 낮게 유지합니다. </li><li>‘빠른 알고리즘 하나’로 모든 접근을 대체할 수 없습니다.</li></ul></details>
 <details><summary>InnoDB 보조 인덱스는 행의 디스크 주소를 저장하나요?</summary><p>일반적으로 기본 키 값을 포함하고 그것으로 클러스터드 인덱스를 탐색합니다. 물리 주소를 직접 따라가는 구조로 외우면 기본 키 길이가 보조 인덱스 크기에 미치는 영향과 2단계 조회를 설명하기 어렵습니다.</p></details>
 <details><summary>기본 키가 없으면 무슨 일이 생기나요?</summary><ul class="study-points"><li>적절한 NOT NULL UNIQUE 키를 사용하거나 숨겨진 행 식별자 기반 클러스터드 인덱스를 만듭니다. </li><li>따라서 기본 키를 생략한다고 인덱스 유지 비용이 없어지지 않습니다. </li><li>명시적이고 안정적인 짧은 키를 설계하는 것이 일반적으로 이해와 운영에 유리합니다.</li></ul></details>

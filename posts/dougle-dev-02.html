@@ -6,22 +6,17 @@
 <a class="series-home" href="/?category=project#archive">DOUGLE 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLE 개발기 02 / 06</p><h1>질문할 때 필요한 문서만 갱신하기</h1></header>
 <article>
-<p>더글에 업무 규칙을 정리해 뒀다고 그 내용이 계속 맞는 것은 아니다. 예를 들어 입하를 확정할 수 있는 조건이 바뀌었다면, 전에 확인해 둔 기술 문서에도 그 변경 내용을 반영해야 한다.</p>
-<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>전체 자료를 수동으로 다시 읽던 방식에서 질문과 관련된 자료 확인으로 바꿨다.</li><li>업무 규칙은 문서에 있지만 현재 미확정 건수는 DB 조회가 필요하다.</li><li>동료의 지식이 다르면 바로 덮어쓰지 않고 양쪽 출처를 남긴다.</li></ul></div>
+<p>입하 확정 조건이 바뀌면 더글에 전에 정리해 둔 내용도 바꿔야 한다. 자료를 모아 두는 것만으로는 답이 계속 맞는다고 할 수 없었다.</p>
+<p>처음에는 원본이 변경됐을 것 같을 때 <a href="https://github.com/thisisnew/dougle/blob/f652fd8/README.md"><code>dougle-reload</code></a>를 직접 실행해 문서를 다시 확인했다. 실행 시점을 내가 기억해야 했고, 지금 궁금한 질문과 무관한 자료까지 읽는 게 불편했다.</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">이 글에서 다룬 내용</p><ul><li>모든 문서를 다시 읽는 대신 질문에 필요한 원본부터 확인한다.</li><li>업무 규칙이 최신이라도 현재 건수는 데이터 조회가 필요하다.</li><li>동료와 기록이 다르면 덮어쓰지 않고 양쪽 근거를 보존한다.</li></ul></div>
 <figure class="study-visual sv-branch"><figcaption>질문에 필요한 문서만 확인한다</figcaption><div class="sv-branch"><div class="sv-node"><span class="sv-node-label">입하 확정 질문</span><span class="sv-node-detail">답에 필요한 원본 문서부터 검사</span></div><div class="sv-branch-children" style="--sv-cols:3"><div class="sv-branch-lane"><div class="sv-edge"><span>변경 없음</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">바뀌지 않음</span><span class="sv-node-detail">기존에 정리한 지식 사용</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>변경됨</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">원본 변경</span><span class="sv-node-detail">바뀐 관련 자료를 다시 확인</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>접근 불가</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">원본 열기 실패</span><span class="sv-node-detail">마지막 확인 날짜 유지</span></div></div></div></div><p class="sv-takeaway">문서를 읽지 못했는데 최신 정보라고 표시하지 않는다.</p></figure>
-<p>초기에는 원본이 바뀌었을 것 같을 때 <a href="https://github.com/thisisnew/dougle/blob/f652fd8/README.md"><code>dougle-reload</code></a>라는 명령어를 직접 실행했다. </p>
-<p>더글이 참고하는 문서를 다시 확인하는 명령이다. </p>
-<p>하지만 언제 확인해야 할지 내가 기억해야 했고, 한 번 실행하면 당장 궁금한 질문과 관계없는 자료까지 다시 읽었다.</p>
-<p>이후에는 질문이 들어왔을 때 <a href="https://github.com/thisisnew/dougle/blob/main/docs/skills/freshness.md">답에 필요한 자료부터 변경 여부를 확인하도록</a> 바꿨다. </p>
-<p>예를 들어 입하 확정에 관한 질문을 받았다면 그 조건을 설명하는 문서부터 확인한다. </p>
-<p>원본이 달라지지 않았으면 전에 정리한 내용을 사용한다. </p>
-<p>자주 바뀌지 않는 문서는 1주일마다 확인하는 식으로 주기를 정할 수도 있다.</p>
-<ul class="study-points"><li>문서에 접근할 권한이 없거나 다른 문제 때문에 원본을 열 수 없는 경우도 있다. </li><li>그때는 마지막으로 확인한 날짜를 바꾸지 않는다. </li><li>내용을 읽지 않았는데 오늘 확인했다고 적으면 다른 사람이 그 자료를 최신 정보라고 오해할 수 있기 때문이다.</li></ul>
-<h2>업무 규칙을 읽는 것과 현재 데이터의 건수를 확인하는 일</h2>
-<ul class="study-points"><li>업무 문서를 최신 상태로 유지해도 모든 질문에 답할 수 있는 것은 아니다. </li><li>‘입하를 확정할 때 이 상태도 검사해?’는 코드를 읽어 확인할 수 있다. </li><li>하지만 ‘오늘 아직 입하를 확정하지 못한 업무가 몇 건이야?’라는 질문은 문서에 답이 없다. </li><li>업무의 상태를 기록하는 DB(데이터베이스)에 들어가 현재 데이터를 직접 조회해야 숫자를 알 수 있다.</li></ul>
-<h2>동료가 작성한 지식을 받아올 때</h2>
-<p>동료에게 자료를 공유하고 싶으면 <code>publish</code> 명령으로 공유할 업무 파일(토픽)과 출처를 골라 올린다. 다른 사람은 <code>fetch</code> 명령으로 자료를 받아 자신의 파일에 합칠 수 있다.</p>
-<ul class="study-points"><li>같은 업무 규칙을 2명이 서로 다르게 적었다고 해서 마지막에 올린 쪽이 반드시 맞는 것은 아니다. </li><li>그래서 <a href="https://github.com/thisisnew/dougle/blob/main/docs/design.md">한쪽 내용을 덮어쓰지 않고 둘 다 남긴다</a>. </li><li>서로 확인한 출처의 주소도 공유되지만, 주소를 받았다고 원본 문서를 열 권한까지 생기는 것은 아니다.</li></ul>
+<p>그래서 질문이 들어오면 <a href="https://github.com/thisisnew/dougle/blob/main/docs/skills/freshness.md">답에 필요한 자료부터 변경 여부를 확인하도록</a> 바꿨다. 입하 확정에 대한 질문이면 그 조건을 설명하는 문서부터 확인한다. 원본에 변화가 없으면 정리해 둔 답을 쓸 수 있다. 자주 바뀌지 않는 문서는 1주일마다 확인하도록 주기를 정할 수도 있다.</p>
+<p>문서에 접근할 권한이 없거나 원본을 읽지 못했다면 마지막 확인 날짜를 그대로 둔다. 확인하지 못한 내용을 오늘 확인했다고 남기면 동료가 최신 정보로 오해할 수 있기 때문이다.</p>
+<h2>규칙은 문서에서, 현재 건수는 데이터에서</h2>
+<p>'입하를 확정할 때 이 상태도 검사해?'라는 질문은 코드에서 답을 찾을 수 있다. 반면 '오늘 아직 확정하지 못한 업무가 몇 건이야?'라는 질문은 현재 업무 데이터가 저장된 DB를 직접 조회해야 한다. 규칙 문서가 최신 상태라도 건수까지 알 수 있는 것은 아니다.</p>
+<h2>동료가 정리한 자료를 합칠 때</h2>
+<p><code>publish</code> 명령으로 공유할 토픽과 출처를 선택해 올리고, 동료는 <code>fetch</code> 명령으로 받아 자신의 파일에 합칠 수 있게 했다.</p>
+<p>같은 규칙을 2명이 다르게 적는다면 나중에 올린 사람의 답이 항상 맞는 것은 아니다. 그래서 <a href="https://github.com/thisisnew/dougle/blob/main/docs/design.md">한쪽 내용을 덮어쓰지 않고 둘 다 남긴다</a>. 함께 받은 출처 주소를 열어 확인하려면 그 원본에 대한 접근 권한도 따로 있어야 한다.</p>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-01.html">← 01. 장애 대응 지식을 정리하는 더글</a><a href="/?category=project#archive">연재 목록</a><a rel="next" href="/posts/dougle-dev-03.html">03. 예외 조건을 빼지 않고 토큰 줄이기 →</a></nav>
 </main>

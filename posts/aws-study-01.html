@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="긴 문제를 읽을 때 처리 시간, 데이터 보존, 비용, 운영 책임을 어떻게 구분할지 주문 접수 예제로 설명합니다."><title>AWS 01 · AWS SAA 시험: 요구사항으로 서비스 선택하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 01 / 22 · 기초부터 읽기</p><h1>AWS SAA 시험: 요구사항으로 서비스 선택하기</h1><p class="lead">긴 문제를 읽을 때 처리 시간, 데이터 보존, 비용, 운영 책임을 어떻게 구분할지 주문 접수 예제로 설명합니다.</p></header><article><section class="walk beginner"><pre><code>지금 필요함  주문 번호
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="긴 문제를 읽을 때 처리 시간, 데이터 보존, 비용, 운영 책임을 어떻게 구분할지 주문 접수 예제로 설명합니다."><title>AWS 01 · AWS SAA 시험: 요구사항으로 서비스 선택하기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 01 / 22 · 기초부터 읽기</p><h1>AWS SAA 시험: 요구사항으로 서비스 선택하기</h1><p class="lead">긴 문제를 읽을 때 처리 시간, 데이터 보존, 비용, 운영 책임을 어떻게 구분할지 주문 접수 예제로 설명합니다.</p></header><article><section class="walk beginner"><p>행사 중 주문량이 평소보다 10배 늘었습니다. 고객은 주문 번호를 바로 받고 싶지만 송장 생성에는 30초가 걸립니다. 고객을 어떻게 기다리지 않게 할 수 있을까요?</p><pre><code>지금 필요함  주문 번호
 나중에 가능  송장 파일
-바쁜 시간대  주문량 10배</code></pre><h3><span class="seq">1</span> 고객 응답과 후속 처리를 구분하기</h3><ul class="study-points"><li>AWS SAA(Solutions Architect Associate)는 AWS 서비스를 골라 시스템의 구조를 설계하는 능력을 평가하는 시험입니다. </li><li>어떤 서비스를 쓰는지 외우기보다 먼저 고객이 무엇을 기다리는지 파악해야 합니다. </li><li>행사 때 고객이 주문을 하면 바로 주문 번호를 받고 싶겠지만, 택배 송장 발행에는 30초가 걸리고 주문 번호를 받는 순간 송장까지 필요하지는 않다고 가정합니다.</li></ul><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>AWS SAA는 요구사항에 맞는 서비스 선택을 평가한다.</li><li>주문 번호 응답이 빠르려면 송장 발행 완료까지 기다리지 않는다.</li><li>SQS는 나중에 처리할 메시지를 보관한다.</li></ul></div>
-<figure class="study-visual sv-compare"><figcaption>고객이 주문 번호를 언제 받을까?</figcaption><div class="sv-compare"><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">송장 완료까지 대기</span><span class="sv-node-detail">주문 저장→송장 생성 30초→주문 번호 반환</span></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">후속 작업으로 전달</span><span class="sv-node-detail">주문과 작업 기록 저장→주문 번호 반환</span></div></div><p class="sv-takeaway">고객 응답과 송장 완료 시점을 분리한다. 30초는 학습용 가정이다.</p></figure>
-<p>요청 안에서 2가지를 순서대로 실행하면 고객은 송장이 생성될 때까지 기다립니다.</p><h3><span class="seq">2</span> 나중에 처리할 일을 보관하기</h3><p>서버의 작업용 메모리(RAM)에만 송장 발행이 필요하다고 기록하면 서버가 꺼지거나 다시 시작할 때 그 정보가 사라질 수 있습니다. 주문을 데이터베이스(DB)에 저장할 때 송장 발행 작업에 대한 기록도 함께 남기고 별도 프로그램이 SQS로 전달할 수 있습니다.</p><p>SQS는 메시지를 보관하는 대기열입니다. 송장 프로그램은 그 대기열을 읽어 각 주문의 송장을 생성합니다.</p><h3><span class="seq">3</span> 선택지에서 필수 조건 확인하기</h3><p>서버를 증설하면 주문 처리량은 늘어날 수 있습니다. 그러나 송장 완료까지 응답을 기다리는 구조가 그대로라면 주문 번호를 즉시 반환하라는 요구는 충족하지 못합니다.</p><p>먼저 주문 번호를 응답하고 송장 발행을 후속 작업으로 처리하는 구성을 찾아봅니다.</p><section class="try-it"><h3>문제가 “응답에 송장 파일을 첨부해야 한다”로 바뀌었다면?</h3><details name="choice" class="choice"><summary>파일을 준비한 뒤 응답한다</summary><p><strong>맞습니다.</strong> 이번에는 송장 자체가 응답에 필요합니다. 작업 완료 시간을 줄이는 방법을 찾아야 합니다.</p></details><details name="choice" class="choice"><summary>주문 번호만 먼저 보낸다</summary><p><strong>다시 생각해 보세요.</strong> 바뀐 조건에서는 번호만 받은 고객이 파일을 받을 수 없습니다. 대기열을 넣는 것만으로는 해결되지 않습니다.</p></details></section><a class="continue" href="/posts/aws-study-02.html">다음 글 · AWS 리전과 가용 영역, 장애에 대비한 배치 →</a></section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>SAA 문제에서 ‘운영 부담 최소화’가 보이면 무엇부터 읽을까?</strong></p>
-<p>언제까지 어떤 결과를 돌려줘야 하는지 먼저 찾으세요. 그 기한을 지키는 후보끼리 설치와 패치, 장애 복구에 드는 일을 비교하면 됩니다.</p>
+바쁜 시간대  주문량 10배</code></pre><h3>지금 꼭 끝나야 할 일은 무엇인가요?</h3><p>주문 정보가 저장되어야 주문 번호를 응답할 수 있습니다. 하지만 고객이 주문 목록을 보는 데 송장 파일이 즉시 필요하지는 않다고 가정합니다.</p><p>송장 생성까지 기다려 응답하면 고객은 30초 이상 기다립니다. 주문 접수와 송장 생성을 분리할 수 있는지 먼저 살펴봅니다.</p><h3>송장 생성은 나중에 어떻게 실행하나요?</h3><p>서버가 주문과 송장 생성에 필요한 작업 기록을 같은 DB 트랜잭션에서 저장합니다. 트랜잭션이란 관련 변경을 모두 성공시키거나 모두 취소하는 작업입니다. 주문을 접수했다고 먼저 답할 수 있습니다.</p><p>별도 프로그램이 작업 기록을 읽어 SQS에 메시지를 전달합니다. SQS는 나중에 실행할 작업을 보관하는 대기열입니다. 송장 프로그램이 메시지를 꺼내고 처리합니다. 메모리에만 작업을 남기면 서버를 재시작할 때 잃을 수 있습니다.</p><figure class="study-visual sv-compare"><figcaption>고객이 주문 번호를 언제 받을까?</figcaption><div class="sv-compare"><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">송장 완료까지 대기</span><span class="sv-node-detail">주문 저장→송장 생성 30초→주문 번호 반환</span></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">후속 작업으로 전달</span><span class="sv-node-detail">주문과 작업 기록 저장→주문 번호 반환</span></div></div><p class="sv-takeaway">고객 응답과 송장 완료 시점을 분리한다. 30초는 학습용 가정이다.</p></figure>
+<h3>시험에서는 어떤 선택지를 골라야 하나요?</h3><ul class="study-points"><li>꼭 필요한 결과와 기한을 먼저 확인합니다.</li><li>서버 증설로 처리량이 늘어도 송장 완료를 기다리는 구조라면 즉시 응답한다는 조건과 맞지 않습니다.</li><li>기한·보안·장애 조건을 모두 만족하는 방법끼리 운영 부담을 비교합니다.</li></ul><p>AWS SAA는 이런 요구사항에 맞는 설계를 고르는 시험입니다. 서비스 이름부터 외우기보다 요구사항에서 선택 근거를 찾는 것이 중요합니다.</p><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">기억할 것</p><ul><li>주문 접수와 송장 완료의 기한을 따로 읽습니다.</li><li>SQS는 뒤에서 실행할 작업 메시지를 보관합니다.</li></ul></div>
+<section class="try-it"><h3>문제가 “응답에 송장 파일을 첨부해야 한다”로 바뀌었다면?</h3><details name="choice" class="choice"><summary>파일을 준비한 뒤 응답한다</summary><p><strong>맞습니다.</strong> 이번에는 송장 자체가 응답에 필요합니다. 작업 완료 시간을 줄이는 방법을 찾아야 합니다.</p></details><details name="choice" class="choice"><summary>주문 번호만 먼저 보낸다</summary><p><strong>다시 생각해 보세요.</strong> 바뀐 조건에서는 번호만 받은 고객이 파일을 받을 수 없습니다. 대기열을 넣는 것만으로는 해결되지 않습니다.</p></details></section><a class="continue" href="/posts/aws-study-02.html">다음 글 · AWS 리전과 가용 영역, 장애에 대비한 배치 →</a></section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>SAA 문제에서 ‘운영 부담 최소화’가 보이면 무엇부터 읽을까?</strong></p>
+<p>먼저 결과와 기한을 확인합니다. 이를 만족하는 후보끼리 설치·패치·복구 부담을 비교합니다.</p>
 <aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">두 선택지가 모두 가능할 때</a> · <a href="#section-7">면접 질문</a> · <a href="#section-10">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">요청의 접수 시간과 처리 시간</a></li>
 <li><a href="#section-2">시험 구성과 응시 조건</a></li>
 <li><a href="#section-3">시험의 4가지 영역</a></li>
@@ -16,12 +16,12 @@
 <li><a href="#section-8">문제에서 요구사항 찾기</a></li>
 <li><a href="#section-9">서비스 선택 근거 설명하기</a></li>
 <li><a href="#section-10">복구 시간과 비용 비교</a></li>
-<li><a href="#section-11">공식 문서</a></li></ol></details></aside><h2 id="section-1">요청의 접수 시간과 처리 시간</h2>
-<ul class="study-points"><li>사진 분석을 신청하는 서비스를 생각해 봅시다. </li><li>사진을 올리면 1초 안에 신청 번호를 받아야 하지만 실제 분석 결과는 5분 안에만 볼 수 있으면 된다는 요구입니다. </li><li>즉 화면에서 고객의 요청을 받았다고 알려 주는 시간과 분석 프로그램이 일을 끝내는 시간은 다른 기준으로 측정합니다. </li><li>20초짜리 분석이 끝날 때까지 화면을 기다리게 할 필요는 없습니다.</li></ul><p>분석 자체가 20초 걸려도 원본과 처리할 일을 보존하면 접수 번호를 먼저 반환할 수 있습니다. 대기열에서 기다리는 시간까지 합쳐 분석이 5분 내 완료되는지 확인해야 합니다.</p><h2 id="section-2">시험 구성과 응시 조건</h2>
+<li><a href="#section-11">공식 문서</a></li></ol></details></aside><details class="aws-optional"><summary>요청의 접수 시간과 처리 시간</summary><h2 id="section-1">요청의 접수 시간과 처리 시간</h2>
+<p>사진 분석 신청 번호는 1초 안에, 실제 분석 결과는 5분 안에 제공한다고 가정합니다. 분석 프로그램과 고객 응답에 각각 다른 기한을 둡니다.</p><p>20초짜리 분석은 후속 작업으로 실행할 수 있습니다. 원본과 작업을 보존하고 대기까지 포함해 5분 안에 끝나는지 확인합니다.</p></details><details class="aws-optional"><summary>시험 구성과 응시 조건</summary><h2 id="section-2">시험 구성과 응시 조건</h2>
 <p>시험 가이드에는 AWS에서 설계 업무를 경험한 지 1년 이상인 사람이 주요 대상으로 소개돼 있습니다. 응시를 위해 반드시 1년의 경력을 갖춰야 한다는 요구사항은 아닙니다.</p><ul class="study-points"><li>가이드에는 채점 대상 50문항과 비채점 15문항이 설명되어 있습니다. </li><li>비채점 문항은 시험 중 구별되지 않습니다. </li><li>객관식은 1개의 답을 고르는 형식과 여러 답을 고르는 형식이 있으며 미응답은 오답으로 취급되고 추측 자체에 별도 감점은 없습니다.</li></ul>
 <p>시험 점수는 100~1,000점으로 환산하며 720점부터 합격입니다.</p><ul class="study-points"><li><strong>720점을 72% 정답과 동일시하면 안 됩니다.</strong> 난이도 차이를 조정하는 척도이기 때문입니다. </li><li>한 영역에서 낮은 점수를 받아도 다른 영역에서 만회할 수 있습니다. </li><li>합격 여부는 전체 점수로 정합니다.</li></ul>
-<ul class="study-points"><li>이 정보를 이용해 시험 중 비채점 문제를 추정하려고 시간을 쓰지 마세요. </li><li>불확실한 문제에는 현재 가장 타당한 답을 선택하고 재검토 표시를 하는 편이 낫습니다. </li><li>공식 가이드의 영역 비중은 학습 시간 배분의 출발점이지 개별 시험에 등장할 서비스 횟수 예측표가 아닙니다.</li></ul>
-<h2 id="section-3">시험의 4가지 영역</h2>
+<p>비채점 문제를 추측할 필요는 없습니다. 불확실하면 가장 타당한 답에 표시하고 나중에 검토합니다. 영역 비중은 학습 시간 배분에 쓰고 실제 서비스별 출제 횟수로 해석하지 않습니다.</p>
+</details><details class="aws-optional"><summary>시험의 4가지 영역</summary><h2 id="section-3">시험의 4가지 영역</h2>
 <table>
 <thead>
 <tr>
@@ -53,7 +53,7 @@
 </tbody></table>
 <ul class="study-points"><li>보안은 네트워크 방화벽 하나로 끝나지 않습니다. </li><li>신원·권한·애플리케이션 보호·데이터 보호가 함께 필요합니다. </li><li>복원력도 서버 2대로 끝나지 않습니다. </li><li>서버 2대가 같은 단일 DB와 같은 AZ에 의존하면 공통 장애 지점이 남습니다.</li></ul>
 <p>고성능은 무조건 큰 인스턴스가 아니라 올바른 데이터 모델과 캐시·분산 전략을 포함합니다. 비용은 인스턴스 단가 외에 전송·요청·라이선스·운영 노동을 포함합니다.</p>
-<h2 id="section-4">영역별 과제와 관련 글</h2>
+</details><details class="aws-optional"><summary>영역별 과제와 관련 글</summary><h2 id="section-4">영역별 과제와 관련 글</h2>
 <table>
 <thead>
 <tr>
@@ -134,30 +134,30 @@
 </tr>
 </tbody></table>
 <p>가이드의 과제는 3+2+5+4로 총 14개입니다. 서비스 하나가 여러 과제에 반복해서 등장하는 이유는 같은 서비스도 보안·복구·성능·비용 관점에서 다른 판단을 요구하기 때문입니다.</p>
-<h2 id="section-5">사진 분석 서비스 문제 풀이</h2>
-<ul class="study-points"><li>가상 문제: “검수 이미지 업로드 후 분석을 실행한다. </li><li>업로드는 빠르게 끝나야 하고, 분석 서버 장애 중에도 작업을 보존해야 한다. </li><li>분석 결과는 수 분 뒤 나와도 된다.” 먼저 즉시 응답이 필요한 것은 업로드 접수이지 분석 완료가 아니라는 점을 분리합니다.</li></ul>
+</details><details class="aws-optional"><summary>사진 분석 서비스 문제 풀이</summary><h2 id="section-5">사진 분석 서비스 문제 풀이</h2>
+<p>가상 문제: “검수 사진 업로드는 빠르게 접수하되, 분석 서버가 멈춰도 작업은 잃지 않는다. 분석 결과는 수 분 뒤 나와도 된다.” 즉시 필요한 것은 업로드 접수입니다.</p>
 <p>다음으로 이미지 본문과 작업 메시지를 구분합니다.</p><p>S3에 이미지를 두고 메시지에는 객체 키와 작업 ID를 넣는 방식이 자연스럽습니다. 분석 소비자는 실패하면 재시도하고 같은 ID가 다시 들어와도 중복 결과를 만들지 않아야 합니다.</p>
 <p>여기서 SNS만 연결하고 끝내면 소비자의 장애 기간과 재시도 계약을 확인하지 않은 설계가 됩니다. 각 분석 서비스가 자기 큐를 가지면 독립적인 backlog와 재처리가 쉬워집니다.</p>
 <p>그러나 “정확히 한 번만 분석 비용을 내야 한다”는 추가 조건이 붙으면 큐의 중복 방지 기능만으로는 부족하고 작업 상태 저장과 멱등 처리가 필요합니다. 한 단어의 조건 변경이 답을 바꿉니다.</p>
-<h2 id="section-6">시험에서 다루는 서비스</h2>
+</details><details class="aws-optional"><summary>시험에서 다루는 서비스</summary><h2 id="section-6">시험에서 다루는 서비스</h2>
 <p>가이드에 나오는 서비스 분야는 분석, 통합, 비용, 컴퓨팅, 컨테이너, DB, 개발 도구입니다. 웹·모바일, ML, 관리·거버넌스, 미디어, 이전, 네트워크, 보안, 서버리스, 스토리지도 포함합니다.</p>
 <p>목록에 있다고 모든 제품의 모든 API를 외울 필요는 없습니다. 예를 들어 Textract는 문서에서 텍스트를 추출하는 목적, Transcribe는 음성을 텍스트로 바꾸는 목적, Translate는 언어 변환이라는 대표 역할부터 구분합니다.</p>
 <p>X-Ray는 요청 추적, Amplify는 웹·모바일 개발 지원, Device Farm은 장치 테스트라는 연결 고리를 잡습니다.</p>
 <p>시험 가이드에 나온 목록은 바뀔 수 있고 실제 출제 범위를 전부 열거하지는 않습니다. 시험 범위에 예전 제품이 등장한다고 신규 운영 환경에서 무조건 도입할 수 있는 것은 아닙니다.</p>
 <p>서비스 종료·신규 고객 제한과 시험 가이드상의 명칭은 별도로 확인합니다. AR/VR·게임·양자·위성 등의 범위 밖 목록도 개별 서비스 기준으로 읽어야지, 비슷한 이름만으로 다른 서비스를 제외하면 안 됩니다.</p>
-<h2 id="worked-example">두 선택지가 모두 가능할 때</h2>
-<ul class="study-points"><li>예를 들어 A안은 회사가 서버의 운영체제와 소프트웨어를 직접 설치하고 업데이트하며, B안은 AWS가 그 실행 환경을 관리합니다. </li><li>두 방법이 필요한 처리 시간과 보안을 모두 만족한다면 B안은 담당자가 직접 설치하거나 보안 업데이트를 해야 할 서버를 줄일 수 있습니다. </li><li>시험의 운영 부담 최소화라는 요구는 이런 차이를 가리키는 경우가 많습니다.</li></ul>
+</details><details class="aws-optional"><summary>두 선택지가 모두 가능할 때</summary><h2 id="worked-example">두 선택지가 모두 가능할 때</h2>
+<p>A안은 OS 설치와 업데이트를 직접 하고 B안은 AWS가 실행 환경을 관리합니다. 기한과 보안을 둘 다 만족한다면 B안에서 직접 유지할 서버가 줄 수 있습니다.</p>
 <table><thead><tr><th scope="col">문제에서 찾은 표현</th><th scope="col">선택지를 지울 근거</th></tr></thead><tbody><tr><td>접수 후 5분 안에 완료</td><td>대기 시간과 실행 시간을 합쳐 5분을 넘는 후보를 지웁니다.</td></tr>
 <tr><td>기존 앱 수정 불가</td><td>호출 방식이나 파일 접근 코드를 고쳐야 하는 후보를 지웁니다.</td></tr>
 <tr><td>운영 부담 최소화</td><td>남은 후보에서 직접 관리할 서버와 복구 절차를 비교합니다.</td></tr></tbody></table>
-<details class="question"><summary>문제의 마지막 문장이 ‘분석 결과를 보고 출입을 결정한 뒤 응답한다’로 바뀌면요?</summary><div class="answer"><p>접수 번호만 돌려주는 방식은 탈락합니다. 분석 결과가 나와야 응답을 마칠 수 있기 때문입니다. 분석에 20초가 그대로 걸린다면 실행 속도를 개선하거나 요구 시간을 조정해야 합니다.</p></div></details>
+</details><details class="question"><summary>문제의 마지막 문장이 ‘분석 결과를 보고 출입을 결정한 뒤 응답한다’로 바뀌면요?</summary><div class="answer"><p>접수 번호만 돌려주는 방식은 탈락합니다. 분석 결과가 나와야 응답을 마칠 수 있기 때문입니다. 분석에 20초가 그대로 걸린다면 실행 속도를 개선하거나 요구 시간을 조정해야 합니다.</p></div></details>
 <h2 id="section-7">면접 질문과 답변</h2>
 <details class="question"><summary>“가장 비용 효율적인 설계”는 가장 싼 서비스인가요?</summary><div class="answer"><ul class="study-points"><li>먼저 기능·지연·가용성 요구를 충족하는 후보만 남긴 뒤 총비용을 비교합니다. </li><li>수 시간 복원이 필요한 저장소는 즉시 조회가 필요한 요구에서 탈락합니다. </li><li>자체 운영이 서비스 요금은 싸더라도 패치·당직·복구 인력 비용이 크면 총비용은 더 높을 수 있습니다.</li></ul></div></details>
 <details class="question"><summary>두 답이 모두 동작할 때는 어떻게 고르나요?</summary><div class="answer"><ul class="study-points"><li>문제의 우선 목표를 다시 찾습니다. </li><li>“기존 코드를 거의 변경하지 않기”, “최소 운영 부담”, “최소 지연”은 서로 다른 선택을 만들 수 있습니다. </li><li>두 구성이 기능적으로 가능해도 목표와 제약을 더 직접 만족하는 구성이 답입니다.</li></ul><p>명시되지 않은 조건을 임의로 추가해 후보를 탈락시키지 않는 것도 중요합니다.</p></div></details>
 <details class="question"><summary>720점이면 65문항 중 몇 개를 맞혀야 하나요?</summary><div class="answer"><ul class="study-points"><li>단순 환산할 수 없습니다. </li><li>채점 대상은 50문항이며 비채점 문항이 섞여 있고 점수는 환산 척도입니다. </li><li>정확히 몇 개를 맞히면 합격이라는 보장 대신 각 영역에서 설계 근거를 설명할 수 있는지로 준비도를 평가하세요.</li></ul></div></details>
 <details class="question"><summary>SAA 지식과 실무 설계의 차이는 무엇인가요?</summary><div class="answer"><ul class="study-points"><li>시험에서는 문제에 나온 조건과 보기 중에서 답을 고릅니다. </li><li>실제 회사에서는 답을 고르기 전에 고객이 원하는 처리 시간과 잃어도 되는 데이터의 양을 확인하고 비용과 복구 시간도 측정해야 합니다. </li><li>예를 들어 하루 주문 100건과 100만 건은 같은 방식으로 시스템을 운영하기 어려울 수 있습니다. </li><li>서비스가 처리할 수 있는 양, 데이터 조회 방법, 팀이 관리할 수 있는 범위를 조사하고 작은 실험부터 수행한 뒤 도입합니다.</li></ul></div></details>
 
-<h2 id="section-8">문제에서 요구사항 찾기</h2>
+<details class="aws-optional"><summary>문제에서 요구사항 찾기</summary><h2 id="section-8">문제에서 요구사항 찾기</h2>
 <figure class="study-visual sv-flow sv-long"><figcaption>주문 접수 뒤 송장 생성까지</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">주문 API</span><span class="sv-node-detail">주문과 작업 기록을 DB에 저장</span></div><div class="sv-edge"><span>접수 기록 확인</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">발행 프로그램</span><span class="sv-node-detail">DB에서 할 일 조회</span></div><div class="sv-edge"><span>메시지 전달</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">SQS</span><span class="sv-node-detail">송장 생성 메시지 보관</span></div><div class="sv-edge"><span>대기열에서 읽기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">송장 프로그램</span><span class="sv-node-detail">메시지를 읽어 발행</span></div></div><p class="sv-takeaway">후속 처리 중 실패를 대비해 업무 기록과 메시지를 안전하게 처리한다.</p></figure>
 <h3>문제가 길 때 메모할 4가지</h3>
 <ul class="study-points"><li>‘배송 사진을 1년 보관한다. </li><li>원본을 잃으면 안 된다. </li><li>기존 앱은 S3 API를 쓴다. </li><li>운영 인력은 2명이다.’ 이렇게 길게 나오면 먼저 처리할 데이터가 사진인지 거래 기록인지, 얼마 동안 남겨야 하는지 적습니다.</li></ul>
@@ -166,11 +166,11 @@
 <h3>직접 만든 연습 문제 1: 파일 공유</h3>
 <p>여러 Linux 서버가 같은 디렉터리 경로에서 파일을 읽고 수정합니다. 기존 프로그램은 POSIX 파일 접근 방식을 사용하며 애플리케이션 변경은 최소화해야 합니다.</p>
 <ul class="study-points"><li>이때 “파일이니까 S3”로 바로 답하면 안 됩니다. </li><li>S3는 객체 API로 접근하는 저장소입니다. </li><li>애플리케이션이 기대하는 파일 잠금·디렉터리·파일 시스템 동작을 같은 방식으로 제공한다고 가정할 수 없습니다. </li><li>공유 파일 시스템 후보를 먼저 검토합니다.</li></ul>
-<ul class="study-points"><li>반대로 정적 이미지가 HTTP로 배포되고 수정할 때 새 객체로 교체한다면 객체 스토리지와 CDN 조합이 자연스러울 수 있습니다. </li><li>데이터의 확장자가 같아도 <strong>접근 계약</strong>이 다르면 정답이 달라집니다. </li><li>여기서 외워야 할 것은 “이미지=S3”가 아니라 “어떤 API와 공유 의미가 필요한가”입니다.</li></ul>
+<p>정적 이미지는 수정 시 새 객체로 교체하고 HTTP로 제공한다면 객체 스토리지와 CDN을 검토합니다. 확장자가 아니라 데이터 접근 방식과 공유 조건이 중요합니다.</p>
 <h3>직접 만든 연습 문제 2: 장애와 읽기 부하</h3>
 <p>DB 장애 시 자동 복구가 필요하며 읽기 요청도 증가했다고 합시다. 전통적인 RDS Multi-AZ DB instance의 standby를 읽기 서버로 쓰겠다는 선택은 맞지 않습니다.</p>
 <p>이 배포 형태의 standby는 읽기 부하 분산용이 아닙니다. 읽기 복제본이나 읽기 가능한 standby를 가진 다른 배포 형태를 구분해야 합니다.</p>
-<ul class="study-points"><li>여기서 “Multi-AZ면 읽을 수 없다”로 역암기해도 틀립니다. </li><li>Multi-AZ DB cluster는 읽기 가능한 replica를 갖습니다. </li><li>문제에 나온 <strong>정확한 배포 형태</strong>를 먼저 확인해야 합니다. </li><li>또한 읽기 서버가 생겨도 최신 쓰기 결과를 즉시 읽어야 하는 요청은 복제 지연 영향을 따져야 합니다. </li><li>기능의 존재와 업무 요구 충족은 한 단계 더 떨어져 있습니다.</li></ul>
+<p>Multi-AZ DB cluster의 replica는 읽기 가능합니다. 전통적 Multi-AZ DB instance의 standby와 구별하고, 최신 쓰기를 바로 읽어야 하는 업무는 복제 지연 여부까지 확인합니다.</p>
 <h3>직접 만든 연습 문제 3: 갑자기 몰리는 주문</h3>
 <p>가상 조건으로 API는 초당 1,000건을 접수할 수 있지만 후속 처리 시스템은 초당 200건만 처리할 수 있다고 합시다. 잠깐 몰린 요청을 나중에 처리해도 된다면 큐가 후보입니다.</p>
 <p>하지만 초당 1,000건이 계속 들어오면 초당 800건씩 대기가 증가합니다. 큐를 도입했다는 이유만으로 문제 해결이라고 말하면 안 됩니다.</p>
@@ -216,16 +216,16 @@
 <td>확실히 지속되는 사용량은 얼마인가?</td>
 </tr>
 </tbody></table>
-<ul class="study-points"><li>오답을 기록할 때 정답 서비스, 결정 문구, 탈락 이유, 조건을 바꾸면 정답이 바뀌는 경우를 각각 한 줄로 남깁니다. </li><li>예를 들어 “재처리 가능한 배치라 Spot 후보, 중단 불가 단일 작업이면 다른 용량 필요”라고 적습니다. </li><li>같은 문제를 다시 맞히는 것보다 조건 변화에 따라 판단을 바꾸는 능력이 중요합니다.</li></ul>
-<h2 id="section-9">서비스 선택 근거 설명하기</h2>
+<p>오답 노트에는 정답 서비스, 결정 문구, 탈락 이유, 정답이 바뀌는 조건을 적습니다. 재처리 가능한 배치에서 쓰는 Spot과 중단을 허용하지 않는 작업을 구분하는 식입니다.</p>
+</details><h2 id="section-9">서비스 선택 근거 설명하기</h2>
 <details class="question"><summary>운영 부담을 줄이라는 요구에 무조건 서버리스를 고르면 되나요?</summary><div class="answer"><p>서버 운영 책임을 줄일 수 있는 것은 맞지만 실행 시간, 네트워크, 동시성, 연결 방식, 기존 코드의 제약을 먼저 확인합니다. 맞지 않는 애플리케이션을 억지로 분리하면 장애 분석과 배포 복잡도가 오히려 커질 수 있습니다.</p><p><strong>꼬리 질문:</strong> 비교할 때 서버 관리 시간뿐 아니라 재시도 설계, 관측성, 테스트, 팀 학습 비용까지 포함합니다. 문제에서 요구한 운영 최소화가 어떤 범위인지 문맥으로 판단합니다.</p></div></details>
 <details class="question"><summary>읽기 복제본을 만들면 DB 성능 문제를 해결할 수 있나요?</summary><div class="answer"><ul class="study-points"><li>읽기가 병목이며 요청을 적절히 분산할 수 있을 때 도움이 됩니다. </li><li>쓰기 락 경합이나 잘못된 쿼리, 연결 폭증이 원인이라면 복제본만 추가해도 문제가 남습니다. </li><li>복제 지연을 허용하지 못하는 읽기는 별도로 취급해야 합니다.</li></ul><p><strong>답변 순서:</strong> 병목 측정 → 읽기·쓰기 분리 가능성 → 일관성 요구 → 복제 지연 및 장애 시 연결 전환을 설명합니다. “서버 1대 추가”보다 이 판단 과정이 핵심입니다.</p></div></details>
 <details class="question"><summary>정답 후보가 둘 다 요구를 만족하면 무엇으로 구분하나요?</summary><div class="answer"><ul class="study-points"><li>문제의 최적화 목표를 다시 봅니다. </li><li>운영 부담 최소화와 월 비용 최소화는 같은 기준이 아닙니다. </li><li>기존 환경 변경 최소화, 복구 목표, 관리형 기능 제공 여부도 비교합니다. </li><li>필수 조건과 선호 조건을 섞지 않으면 후보를 좁히기 쉽습니다.</li></ul><p><strong>실무와 차이:</strong> 시험은 주어진 조건으로 최선의 후보를 고르지만 실무에서는 빠진 조건을 질문하고 작은 실험으로 검증합니다. 시험 문제에 없는 업무 제약을 임의로 추가해 오답을 만들지 않습니다.</p></div></details>
 <details class="question"><summary>모르는 서비스가 나왔을 때 무엇을 추론할 수 있나요?</summary><div class="answer"><ul class="study-points"><li>이름만으로 기능을 발명하지 않고, 알고 있는 선택지에서 요구와 명백히 충돌하는 것을 제거합니다. </li><li>저장·전송·처리·탐지처럼 역할의 범주와 관리 책임을 비교할 수 있습니다. </li><li>다만 지원 프로토콜이나 배포 범위 같은 제품 사실은 추측으로 확정하면 안 됩니다.</li></ul><p><strong>학습 방법:</strong> 틀린 뒤 공식 문서에서 서비스 정의와 제한을 확인하고 기존 비교표에 행 1개를 추가합니다. 제품 전체 문서를 처음부터 외우려 하기보다 판단에 필요한 차이를 채웁니다.</p></div></details>
 
-<h2 id="section-10">복구 시간과 비용 비교</h2>
+<details class="aws-optional"><summary>복구 시간과 비용 비교</summary><h2 id="section-10">복구 시간과 비용 비교</h2>
 <ul class="study-points"><li>예시 선택지 A는 월비용 100, 복구 10분이고 B는 월비용 60, 복구 3시간입니다. </li><li>업무는 최대 30분만 중단될 수 있습니다. </li><li>어떤 구성이 복구 요구사항을 충족하는지 먼저 판단합니다. </li><li>실제 상품 가격·성능을 나타내는 수치가 아닙니다.</li></ul>
-<details class="question"><summary>풀이와 조건이 바뀌었을 때의 답</summary><div class="answer"><ul class="study-points"><li><strong>먼저 제약 검사:</strong> B는 비용이 낮지만 중단 허용 조건을 만족하지 못하므로 비교 후보에서 제외합니다. </li><li>주어진 두 후보 중에서는 A가 요구를 만족합니다. </li><li>비용 최소화는 필수 조건을 만족하는 집합 안에서 수행합니다.</li></ul><ul class="study-points"><li><strong>확인할 가정:</strong> 복구 시간이 백업 복원만 뜻하는지 업무 검증까지 포함하는지 확인합니다. </li><li>A의 10분이 반복 시험의 결과인지 단순 예상인지도 중요합니다. </li><li>실무라면 숫자의 근거를 질문해야 합니다.</li></ul><p><strong>조건 변경:</strong> 업무가 다음 날까지 복구되어도 된다면 B가 후보가 됩니다. 반대로 데이터 손실을 허용하지 않는 조건을 추가하면 두 후보의 RPO도 확인해야 하므로 주어진 정보만으로 최종 결론을 내리기 어렵습니다.</p><ul class="study-points"><li><strong>학습 포인트:</strong> 좋은 오답 노트는 “A 정답”에서 끝나지 않습니다. </li><li>어떤 문구가 B를 탈락시켰는지와 어떤 조건에서 B가 다시 후보가 되는지 적습니다. </li><li>조건을 바꿔 답도 바꿀 수 있으면 암기를 넘어선 이해입니다.</li></ul></div></details>
+</details><details class="question"><summary>풀이와 조건이 바뀌었을 때의 답</summary><div class="answer"><ul class="study-points"><li><strong>먼저 제약 검사:</strong> B는 비용이 낮지만 중단 허용 조건을 만족하지 못하므로 비교 후보에서 제외합니다. </li><li>주어진 두 후보 중에서는 A가 요구를 만족합니다. </li><li>비용 최소화는 필수 조건을 만족하는 집합 안에서 수행합니다.</li></ul><ul class="study-points"><li><strong>확인할 가정:</strong> 복구 시간이 백업 복원만 뜻하는지 업무 검증까지 포함하는지 확인합니다. </li><li>A의 10분이 반복 시험의 결과인지 단순 예상인지도 중요합니다. </li><li>실무라면 숫자의 근거를 질문해야 합니다.</li></ul><p><strong>조건 변경:</strong> 업무가 다음 날까지 복구되어도 된다면 B가 후보가 됩니다. 반대로 데이터 손실을 허용하지 않는 조건을 추가하면 두 후보의 RPO도 확인해야 하므로 주어진 정보만으로 최종 결론을 내리기 어렵습니다.</p><ul class="study-points"><li><strong>학습 포인트:</strong> 좋은 오답 노트는 “A 정답”에서 끝나지 않습니다. </li><li>어떤 문구가 B를 탈락시켰는지와 어떤 조건에서 B가 다시 후보가 되는지 적습니다. </li><li>조건을 바꿔 답도 바꿀 수 있으면 암기를 넘어선 이해입니다.</li></ul></div></details>
 
 <h2 id="section-11">공식 문서</h2>
 <p>참고 자료는 01_SAA-C03_공식_시험가이드.pdf (30쪽)입니다. 초판의 공식 문서 확인일은 2026년 10월 20일입니다.</p>

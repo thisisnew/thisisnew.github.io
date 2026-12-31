@@ -33,8 +33,21 @@ const server=http.createServer((req,res)=>{
     const count=await figures.count();
     const summary=page.locator('.study-summary li');
     if(count<1||await summary.count()<2)throw Error('missing article diagram or bullet summary');
-    if(/^(jvm-study-|system-design-study-|sre-)/.test(file)&&await page.locator('figure.study-visual:visible').count()<1)
+    if(/^(jvm-study-|system-design-study-|sre-|aws-study-|mysql-study-|dougle-dev-|douglas-dev-|suite-dev-)/.test(file)&&await page.locator('figure.study-visual:visible').count()<1)
       throw Error('no diagram in the initial reading');
+    if(/^(inbound|inventory|purchase)-domain-/.test(file)){
+      if(await page.locator('figure.ib-fig:visible,figure.study-visual:visible').count()<1)
+        throw Error('no core business-flow diagram in the initial reading');
+      const optional=page.locator('details.domain-optional');
+      if(await page.locator('details.domain-optional[open]').count())throw Error('domain reference must start folded');
+      if(/^(inbound|inventory|purchase)-domain-01\.html$/.test(file)&&await optional.count()){
+        const branch=optional.first();
+        await branch.locator(':scope > summary').click();
+        if(!await branch.evaluate(d=>d.open))throw Error('domain details cannot open');
+        await branch.locator(':scope > summary').click();
+        if(await branch.evaluate(d=>d.open))throw Error('domain details cannot close');
+      }
+    }
     if(file.startsWith('sre-')){
       const outputState=await page.evaluate(()=>[...document.querySelectorAll('main article output')].map(e=>e.textContent.trim()));
       if(outputState.some(t=>!t))throw Error('SRE calculator failed to initialize');
