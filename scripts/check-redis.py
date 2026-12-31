@@ -51,7 +51,7 @@ for n in range(31):
  rows.append({'n':n,'sourceCharacters':len(raw),'questions':q.questions,'advancedTopics':q.topics,'diagrams':q.diagrams,'workedExercises':q.walkthroughs,'sections':len(q.ids),'primaryLessonHeadings':len(re.findall(r'<h2 id="lesson-[0-9]+">',s))})
 home=(ROOT/'index.html').read_text()
 if len(re.findall(r'class="post" data-category="redis"',home))!=31:errors.append('home Redis cards')
-if 'data-filter="redis"' not in home:errors.append('Redis filter')
+if 'data-category-link="redis"' not in home:errors.append('Redis filter')
 result={'checkedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'scope':'31 Redis pages: metadata, internal links, anchors, minimum content structure, Q&A and pixel skin; length thresholds are only omission guards, not quality scores','errors':errors,'lessons':rows,'questions':sum(x['questions'] for x in rows),'sourceCharacters':sum(x['sourceCharacters'] for x in rows),'runtimeValidation':'not assessed by this structural checker; consult separate runtime records','browserValidation':'not assessed by this structural checker; consult browser-checks.json if present','externalLinks':'presence only; not HTTP or semantic verification'}
 (ROOT/'learning/redis').mkdir(parents=True,exist_ok=True)
 (ROOT/'learning/redis/site-checks.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')

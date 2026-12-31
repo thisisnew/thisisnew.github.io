@@ -46,7 +46,7 @@ for n in range(23):
  rows.append({'n':n,'sourceCharacters':len(raw),'questions':q.details,'interviewQuestions':q.details-1,'workedExercises':1,'pdf':manifest[n]['file'],'pdfPages':manifest[n]['pages']})
 home=(ROOT/'index.html').read_text()
 if len(re.findall(r'class="post" data-category="aws"',home))!=23:errors.append('home AWS cards')
-if 'data-filter="aws"' not in home:errors.append('AWS filter')
+if 'data-category-link="aws"' not in home:errors.append('AWS filter')
 r={'scope':'23 authored AWS lessons, local links, anchors, source mapping, JSON snippet, skin and Q&A structure','errors':errors,'lessons':rows,'questions':sum(x['questions'] for x in rows),'interviewQuestions':sum(x['interviewQuestions'] for x in rows),'workedExercises':len(rows),'sourceCharacters':sum(x['sourceCharacters'] for x in rows),'awsIntegrationTests':'not run; no AWS credentials or resources used'}
 (ROOT/'learning/aws/site-checks.json').write_text(json.dumps(r,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps({k:v for k,v in r.items() if k!='lessons'},ensure_ascii=False,indent=2));sys.exit(bool(errors))
