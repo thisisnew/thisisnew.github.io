@@ -93,7 +93,7 @@ main{min-width:0}
 .empty{padding:56px 0;color:var(--soft);text-align:center}
 
 /* 첫 화면의 DEV LOG: 시리즈마다 한 판, 위아래로 두 편 */
-[data-view=home] #experience{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto auto;grid-auto-flow:column;column-gap:20px}
+[data-view=home] #experience{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(5,auto);grid-auto-flow:column;column-gap:20px}
 [data-view=home] #experience>h2{grid-column:1/-1}
 [data-view=home] #experience .post{display:flex;padding:22px 22px 20px;border:1px solid var(--rule);background:var(--surface)}
 [data-view=home] #experience .post>div:last-child{display:flex;flex:1;flex-direction:column}
@@ -101,7 +101,9 @@ main{min-width:0}
 [data-view=home] #experience .tags{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding-bottom:12px;border-bottom:3px solid var(--navy);color:var(--ink);font-size:14px;font-weight:700;line-height:1.4}
 [data-view=home] #experience .tags .icon{width:32px;height:32px}
 [data-view=home] #experience [data-order="1"]{border-bottom:0;border-radius:10px 10px 0 0}
-[data-view=home] #experience [data-order="2"]{border-radius:0 0 10px 10px}
+[data-view=home] #experience [data-order="2"]{margin-bottom:20px;border-radius:0 0 10px 10px}
+/* 아직 1편뿐인 연재는 아래에 이어질 카드가 없으므로 판을 혼자 닫는다. */
+[data-view=home] #experience [data-order="1"]:not(:has(+ [data-order="2"])){margin-bottom:20px;border-bottom:1px solid var(--rule);border-radius:10px}
 [data-view=home] #experience [data-order="2"] .tags{display:none}
 [data-view=home] #experience h3{font-size:18px;line-height:1.45}
 [data-view=home] #experience .post p{margin:7px 0 14px;font-size:14.5px;line-height:1.65}
@@ -146,7 +148,7 @@ footer{max-width:1240px;margin:auto;padding:24px 56px 40px;color:var(--soft);fon
   [data-view=home] #experience .tags{grid-column:1/-1}
   [data-view=home] #experience .post p{grid-column:1;margin-bottom:0}
   [data-view=home] #experience .date{grid-area:auto/2;margin:0;align-self:end}
-  [data-view=home] #experience [data-order="2"]{margin-bottom:16px}
+  [data-view=home] #experience [data-order="2"],[data-view=home] #experience [data-order="1"]:not(:has(+ [data-order="2"])){margin-bottom:16px}
 }
 @media(max-width:820px){
   .layout{display:block}
@@ -159,7 +161,6 @@ footer{max-width:1240px;margin:auto;padding:24px 56px 40px;color:var(--soft);fon
   .sidebar nav{display:none;position:absolute;inset:56px 0 auto;grid-template-columns:1fr 1fr;gap:2px 8px;max-height:calc(100dvh - 56px);padding:12px 12px 20px;overflow-y:auto;background:var(--surface);border-bottom:1px solid var(--rule-strong);box-shadow:0 18px 30px -18px rgba(23,35,63,.45)}
   .menu-toggle[aria-expanded=true]~nav{display:grid}
   .sidebar nav a{min-height:44px;font-size:15px}
-  .sidebar nav a[data-category-link=suite]{grid-column:1/-1}
   .sidebar nav .navgroup{grid-column:1/-1;margin-top:12px}
   .sidebar nav a[data-category-link=all]{grid-column:1/-1}
   .sidebar nav a[href="/about.html"]{grid-column:1/-1;margin-top:8px}

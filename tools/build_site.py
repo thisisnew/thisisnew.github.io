@@ -182,7 +182,8 @@ FONT = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/p
 CODE_FONT = """<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/jetbrains-mono@5/index.css" media="print" onload="this.media='all'">"""
 
 SERIES = {'kafka': 'Kafka', 'mysql': 'MySQL', 'jvm': 'JVM / Java', 'aws': 'AWS / SAA', 'redis': 'Redis', 'system-design': 'System Design',
-          'sre': 'SRE', 'douglas': 'DOUGLAS 개발기', 'project': 'DOUGLE 개발기', 'suite': 'INBOUND-AI-SUITE 개발기'}
+          'sre': 'SRE', 'douglas': 'DOUGLAS 개발기', 'project': 'DOUGLE 개발기', 'suite': 'INBOUND-AI-SUITE 개발기',
+          'inbound': '입고 도메인'}
 BACK = '<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#back"/></svg>'
 
 
