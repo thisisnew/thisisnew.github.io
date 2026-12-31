@@ -32,7 +32,7 @@ docker exec -it redis-reading-lab redis-cli</code></pre><ol class="redis-lab-ste
 <h2 id="lesson-6">다음 글에서 이어갈 내용</h2>
 <p>이 글에서는 키와 값, 명령 실행, 응답이 오지 않았을 때의 재시도를 배웠다. 이어지는 글은 설정, 메모리, 파일 저장, 복제와 장애 전환, 성능 진단, 보안 순서로 구성했다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>처음 재고: 10
 첫 DECR 실행: 9 (단, 앱은 응답을 못 받음)
-재시도 DECR: 8</code></pre><section class="try-it" id="lesson-check"><h3>응답이 없다는 사실만으로 재고가 그대로라고 볼 수 있을까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>실행되지 않았다</summary><p><strong>다시 생각해 보세요.</strong> 답을 받지 못한 시점과 Redis가 값을 바꾼 시점은 다를 수 있습니다.</p></details><details name="choice" class="choice"><summary>실행됐는지 아직 모른다</summary><p><strong>맞습니다.</strong> 요청이 도착하지 않았을 수도 있고 실행 후 답만 사라졌을 수도 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-01.html">01편부터 읽기 · Redis 설정: 설정 파일, 시작 옵션, CONFIG →</a><h2 id="paths">주제별로 찾아보기</h2><h3>설정과 메모리</h3><ul><li><a href="/posts/redis-study-01.html">01 · Redis 설정: 설정 파일, 시작 옵션, CONFIG</a></li><li><a href="/posts/redis-study-02.html">02 · Redis 메모리: 제한을 걸었는데도 서버가 꺼지는 이유</a></li><li><a href="/posts/redis-study-03.html">03 · Redis String과 Hash: 상품 정보는 어떻게 저장할까?</a></li></ul><h3>저장과 복구, 복제</h3><ul><li><a href="/posts/redis-study-04.html">04 · Redis RDB: 재시작했는데 왜 예전 데이터가 돌아올까?</a></li><li><a href="/posts/redis-study-05.html">05 · Redis AOF: 서버가 꺼져도 변경한 데이터를 남기는 방법</a></li><li><a href="/posts/redis-study-06.html">06 · Redis 백업과 복구: 데이터가 사라지면 어떻게 되살릴까?</a></li><li><a href="/posts/redis-study-07.html">07 · Redis 복제: 서버 2대에 같은 데이터를 복사해 두는 방법</a></li><li><a href="/posts/redis-study-08.html">08 · Redis 복제 설정: 저장 직후 조회가 다를 수 있는 이유</a></li></ul><h3>Sentinel로 장애에 대비하기</h3><ul><li><a href="/posts/redis-study-09.html">09 · Redis Sentinel: 서버가 고장 나면 어떻게 다른 Redis로 연결할까?</a></li><li><a href="/posts/redis-study-10.html">10 · Redis Sentinel: 서버가 바뀐 뒤 앱은 어떻게 다시 연결할까?</a></li><li><a href="/posts/redis-study-11.html">11 · Redis Sentinel: 로그인은 되는데 장애 전환이 실패하는 이유</a></li><li><a href="/posts/redis-study-12.html">12 · Redis Sentinel: 몇 대가 동의해야 새 원본 서버로 바뀔까?</a></li></ul><h3>여러 서버에 데이터를 나누는 Cluster</h3><ul><li><a href="/posts/redis-study-13.html">13 · Redis Cluster: 여러 서버가 데이터를 어떻게 나눠 저장할까?</a></li><li><a href="/posts/redis-study-14.html">14 · Redis Cluster 리샤딩: 서버를 추가하고 데이터를 옮기는 방법</a></li><li><a href="/posts/redis-study-15.html">15 · Redis Cluster 노드 교체: 장애가 난 서버를 대신하고 다시 복구하는 방법</a></li><li><a href="/posts/redis-study-16.html">16 · Redis Cluster 키 설계: 장바구니의 키를 한 번에 읽는 방법</a></li><li><a href="/posts/redis-study-17.html">17 · Redis Cluster의 MOVED와 ASK: 데이터 이동 중 요청은 어디로 갈까?</a></li><li><a href="/posts/redis-study-18.html">18 · Redis Cluster: 고장 난 서버를 누가 대신할지 어떻게 결정할까?</a></li><li><a href="/posts/redis-study-19.html">19 · Redis Cluster: 고장 났던 서버가 다시 돌아오면 어떻게 될까?</a></li></ul><h3>느려진 이유 찾기</h3><ul><li><a href="/posts/redis-study-20.html">20 · Redis 응답이 느릴 때: 어느 단계에서 기다리는지 확인하기</a></li><li><a href="/posts/redis-study-21.html">21 · Redis 백그라운드 저장 지연: fork와 CoW</a></li><li><a href="/posts/redis-study-22.html">22 · Redis LATENCY 모니터: 기록 시각과 지연 값</a></li><li><a href="/posts/redis-study-23.html">23 · redis-benchmark 사용법: 처리량과 응답 시간 비교</a></li></ul><h3>접근 권한과 운영 관리</h3><ul><li><a href="/posts/redis-study-24.html">24 · Redis 보안: 네트워크, 인증, ACL과 앱 권한</a></li><li><a href="/posts/redis-study-25.html">25 · Redis ACL 설정: 사용자별 명령과 키 권한</a></li><li><a href="/posts/redis-study-26.html">26 · Redis TLS와 인증서: 새 연결이 실패할 때</a></li><li><a href="/posts/redis-study-27.html">27 · Redis CPU 프로파일링: Flame Graph 읽는 방법</a></li><li><a href="/posts/redis-study-28.html">28 · Redis 정상 종료와 Streams 중복 처리</a></li></ul><h3>Redis 내부 동작</h3><ul><li><a href="/posts/redis-study-29.html">29 · Redis 이벤트 루프: BLPOP과 명령 실행 스레드</a></li><li><a href="/posts/redis-study-30.html">30 · Redis 문자열 내부 구조: SDS와 바이트 길이</a></li></ul></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>Redis 공부는 어디서 시작하면 될까요?</strong></p>
+재시도 DECR: 8</code></pre><section class="try-it" id="lesson-check"><h3>응답이 없다는 사실만으로 재고가 그대로라고 볼 수 있을까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>실행되지 않았다</summary><p><strong>다시 생각해 보세요.</strong> 답을 받지 못한 시점과 Redis가 값을 바꾼 시점은 다를 수 있습니다.</p></details><details name="choice" class="choice"><summary>실행됐는지 아직 모른다</summary><p><strong>맞습니다.</strong> 요청이 도착하지 않았을 수도 있고 실행 후 답만 사라졌을 수도 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-01.html">01편부터 읽기 · Redis 설정: 설정 파일, 시작 옵션, CONFIG →</a><h2 id="paths">주제별로 찾아보기</h2><h3>설정과 메모리</h3><ul><li><a href="/posts/redis-study-01.html">01 · Redis 설정: 설정 파일, 시작 옵션, CONFIG</a></li><li><a href="/posts/redis-study-02.html">02 · Redis 메모리: 제한을 걸었는데도 서버가 꺼지는 이유</a></li><li><a href="/posts/redis-study-03.html">03 · Redis String과 Hash: 상품 정보는 어떻게 저장할까?</a></li></ul><h3>저장과 복구, 복제</h3><ul><li><a href="/posts/redis-study-04.html">04 · Redis RDB: 재시작했는데 왜 예전 데이터가 돌아올까?</a></li><li><a href="/posts/redis-study-05.html">05 · Redis AOF: 서버가 꺼져도 변경한 데이터를 남기는 방법</a></li><li><a href="/posts/redis-study-06.html">06 · Redis 백업과 복구: 데이터가 사라지면 어떻게 되살릴까?</a></li><li><a href="/posts/redis-study-07.html">07 · Redis 복제: 서버 2대에 같은 데이터를 복사해 두는 방법</a></li><li><a href="/posts/redis-study-08.html">08 · Redis 복제 설정: 저장 직후 조회가 다를 수 있는 이유</a></li></ul><h3>Sentinel로 장애에 대비하기</h3><ul><li><a href="/posts/redis-study-09.html">09 · Redis Sentinel: 서버가 고장 나면 어떻게 다른 Redis로 연결할까?</a></li><li><a href="/posts/redis-study-10.html">10 · Redis Sentinel: 서버가 바뀐 뒤 앱은 어떻게 다시 연결할까?</a></li><li><a href="/posts/redis-study-11.html">11 · Redis Sentinel: 로그인은 되는데 장애 전환이 실패하는 이유</a></li><li><a href="/posts/redis-study-12.html">12 · Redis Sentinel: 몇 대가 동의해야 새 원본 서버로 바뀔까?</a></li></ul><h3>여러 서버에 데이터를 나누는 Cluster</h3><ul><li><a href="/posts/redis-study-13.html">13 · Redis Cluster: 여러 서버가 데이터를 어떻게 나눠 저장할까?</a></li><li><a href="/posts/redis-study-14.html">14 · Redis Cluster 리샤딩: 서버를 추가하고 데이터를 옮기는 방법</a></li><li><a href="/posts/redis-study-15.html">15 · Redis Cluster 노드 교체: 장애가 난 서버를 대신하고 다시 복구하는 방법</a></li><li><a href="/posts/redis-study-16.html">16 · Redis Cluster 키 설계: 장바구니의 키를 한 번에 읽는 방법</a></li><li><a href="/posts/redis-study-17.html">17 · Redis Cluster의 MOVED와 ASK: 데이터 이동 중 요청은 어디로 갈까?</a></li><li><a href="/posts/redis-study-18.html">18 · Redis Cluster: 고장 난 서버를 누가 대신할지 어떻게 결정할까?</a></li><li><a href="/posts/redis-study-19.html">19 · Redis Cluster: 고장 났던 서버가 다시 돌아오면 어떻게 될까?</a></li></ul><h3>느려진 이유 찾기</h3><ul><li><a href="/posts/redis-study-20.html">20 · Redis 응답이 느릴 때: 어느 단계에서 기다리는지 확인하기</a></li><li><a href="/posts/redis-study-21.html">21 · Redis는 파일 저장 중 왜 느려지고 메모리도 늘어날까?</a></li><li><a href="/posts/redis-study-22.html">22 · Redis 지연 기록 읽기: 언제, 어떤 작업이 느려졌을까?</a></li><li><a href="/posts/redis-study-23.html">23 · Redis 성능 측정: 초당 요청 수가 많으면 더 빠른 서버일까?</a></li></ul><h3>접근 권한과 운영 관리</h3><ul><li><a href="/posts/redis-study-24.html">24 · Redis 보안: 비밀번호만 설정하면 안전할까?</a></li><li><a href="/posts/redis-study-25.html">25 · Redis ACL: 서비스마다 읽을 데이터와 실행할 명령을 제한하는 방법</a></li><li><a href="/posts/redis-study-26.html">26 · Redis TLS: 통신 암호화와 인증서 교체 후 새 연결이 실패하는 이유</a></li><li><a href="/posts/redis-study-27.html">27 · Redis CPU 프로파일링: Flame Graph의 40%는 무슨 뜻일까?</a></li><li><a href="/posts/redis-study-28.html">28 · Redis 종료와 재시작: 정상 종료해도 같은 주문이 다시 처리되는 이유</a></li></ul><h3>Redis 내부 동작</h3><ul><li><a href="/posts/redis-study-29.html">29 · Redis 이벤트 루프: 주문을 기다리는 동안 다른 요청도 처리할 수 있을까?</a></li><li><a href="/posts/redis-study-30.html">30 · Redis 문자열: 한글 2글자가 왜 6바이트일까?</a></li></ul></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>Redis 공부는 어디서 시작하면 될까요?</strong></p>
 <p>주문 1건이 재고를 2번 차감한 사례부터 살펴보세요. 명령이 실행된 순간과 앱이 응답을 받은 순간을 나누면 원자성과 재시도의 차이가 보입니다.</p>
 <p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-2">전체 학습 지도와 읽는 방법</a> · <a href="#worked-example">DECR은 원자적인데 왜 이런 일이 생기나요?</a> · <a href="#section-26">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">재고 10개가 8개가 된 과정</a></li>
 <li><a href="#section-2">전체 학습 지도와 읽는 방법</a></li>
@@ -163,43 +163,43 @@ docker exec -it redis-reading-lab redis-cli</code></pre><ol class="redis-lab-ste
 </tr>
 <tr>
 <td>21</td>
-<td><a href="/posts/redis-study-21.html">Redis 백그라운드 저장 지연: fork와 CoW</a></td>
+<td><a href="/posts/redis-study-21.html">Redis는 파일 저장 중 왜 느려지고 메모리도 늘어날까?</a></td>
 </tr>
 <tr>
 <td>22</td>
-<td><a href="/posts/redis-study-22.html">Redis LATENCY 모니터: 기록 시각과 지연 값</a></td>
+<td><a href="/posts/redis-study-22.html">Redis 지연 기록 읽기: 언제, 어떤 작업이 느려졌을까?</a></td>
 </tr>
 <tr>
 <td>23</td>
-<td><a href="/posts/redis-study-23.html">redis-benchmark 사용법: 처리량과 응답 시간 비교</a></td>
+<td><a href="/posts/redis-study-23.html">Redis 성능 측정: 초당 요청 수가 많으면 더 빠른 서버일까?</a></td>
 </tr>
 <tr>
 <td>24</td>
-<td><a href="/posts/redis-study-24.html">Redis 보안: 네트워크, 인증, ACL과 앱 권한</a></td>
+<td><a href="/posts/redis-study-24.html">Redis 보안: 비밀번호만 설정하면 안전할까?</a></td>
 </tr>
 <tr>
 <td>25</td>
-<td><a href="/posts/redis-study-25.html">Redis ACL 설정: 사용자별 명령과 키 권한</a></td>
+<td><a href="/posts/redis-study-25.html">Redis ACL: 서비스마다 읽을 데이터와 실행할 명령을 제한하는 방법</a></td>
 </tr>
 <tr>
 <td>26</td>
-<td><a href="/posts/redis-study-26.html">Redis TLS와 인증서: 새 연결이 실패할 때</a></td>
+<td><a href="/posts/redis-study-26.html">Redis TLS: 통신 암호화와 인증서 교체 후 새 연결이 실패하는 이유</a></td>
 </tr>
 <tr>
 <td>27</td>
-<td><a href="/posts/redis-study-27.html">Redis CPU 프로파일링: Flame Graph 읽는 방법</a></td>
+<td><a href="/posts/redis-study-27.html">Redis CPU 프로파일링: Flame Graph의 40%는 무슨 뜻일까?</a></td>
 </tr>
 <tr>
 <td>28</td>
-<td><a href="/posts/redis-study-28.html">Redis 정상 종료와 Streams 중복 처리</a></td>
+<td><a href="/posts/redis-study-28.html">Redis 종료와 재시작: 정상 종료해도 같은 주문이 다시 처리되는 이유</a></td>
 </tr>
 <tr>
 <td>29</td>
-<td><a href="/posts/redis-study-29.html">Redis 이벤트 루프: BLPOP과 명령 실행 스레드</a></td>
+<td><a href="/posts/redis-study-29.html">Redis 이벤트 루프: 주문을 기다리는 동안 다른 요청도 처리할 수 있을까?</a></td>
 </tr>
 <tr>
 <td>30</td>
-<td><a href="/posts/redis-study-30.html">Redis 문자열 내부 구조: SDS와 바이트 길이</a></td>
+<td><a href="/posts/redis-study-30.html">Redis 문자열: 한글 2글자가 왜 6바이트일까?</a></td>
 </tr>
 </tbody></table>
 <p>첫 회독에는 00 → 01~03 → 04~08 → 09~12 → 13~15 → 20~26 → 28 순서로 읽으세요. 16~19는 Cluster가 왜 그렇게 행동하는지 확인하는 두 번째 회독에, 27·29·30은 성능과 구현을 깊이 파는 단계에 적합합니다.</p>
