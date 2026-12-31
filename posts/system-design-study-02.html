@@ -1,20 +1,21 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="브라우저에서 주문 조회를 요청할 때 DNS부터 ALB, Spring, MySQL까지 어떤 연결과 처리가 이어지는지 알아본다."><title>시스템 디자인 02 · 웹 요청이 서버에 도착하는 과정: DNS, HTTPS, ALB, MySQL | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
 <body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 공부 순서와 실습 안내</a><header><p class="meta">SYSTEM DESIGN 02 / 25</p><h1>웹 요청이 서버에 도착하는 과정: DNS, HTTPS, ALB, MySQL</h1><p class="lead">브라우저에서 주문 조회를 요청할 때 DNS부터 ALB, Spring, MySQL까지 어떤 연결과 처리가 이어지는지 알아본다.</p></header><article>
-<section><h2>도메인 이름과 HTTP 경로</h2>
-<p>브라우저가 주문 731번을 조회하려고 https://api.example.test/orders/731에 요청한다고 하자. api.example.test는 접속할 서버의 이름이고, /orders/731은 접속한 서버에 요청할 기능과 대상을 나타내는 경로다. DNS(Domain Name System)는 서버 이름을 주소로 바꾼다. 주문 번호나 HTTP 경로를 해석하지는 않는다.</p>
+<section><h2>주소에서 서버 이름과 조회할 대상은 어떻게 구분할까?</h2>
+<p>주소창에서 주문 상세 페이지를 열었다고 하자. 이 페이지는 주문 731번의 정보를 가져오기 위해 서버에 https://api.example.test/orders/731로 요청을 보낸다. https는 웹에서 데이터를 암호화해 주고받겠다는 뜻이다. api.example.test는 접속할 서버의 이름(도메인)이고 /orders/731은 그 서버에서 주문 731번을 조회하라는 경로다.</p>
+<p>컴퓨터가 다른 컴퓨터에 접속하려면 IP 주소가 필요하다. DNS(Domain Name System)는 사람이 기억하기 쉬운 이름을 IP 주소 같은 접속 정보로 바꿔 주는 시스템이다. DNS는 주문 731번이 어떤 상품인지는 모르며 주소창에서 어느 서버 이름에 접속할지만 처리한다.</p>
 <pre><code>브라우저 ── DNS 조회 ──→ DNS 리졸버 → 이름에 대응하는 주소
 브라우저 ── HTTPS ─────→ ALB 443
                            └── HTTP :8080 → Spring → JDBC → MySQL
 브라우저 ←─ 주문 JSON ── ALB ←──────────── Spring ←── 주문 행</code></pre>
-<p>이 구성에서는 브라우저와 ALB 사이에 HTTPS를 사용한다. ALB에서 TLS 연결을 종료하고 사설 네트워크의 Spring 앱에는 HTTP로 전달한다. 앞 구간이 암호화됐다고 ALB와 앱 사이도 자동으로 암호화되는 것은 아니다. 내부 연결에도 TLS가 필요하면 타깃 그룹과 앱의 포트, 프로토콜을 따로 맞춘다. 이미 연결을 열어 뒀다면 브라우저는 기존 연결을 재사용해 새 DNS 및 TLS 연결 단계를 건너뛸 수도 있다.</p></section>
+<p>아래 예에서는 ALB(Application Load Balancer)가 여러 Spring 앱에 요청을 나누어 준다. 브라우저와 ALB는 TLS라는 암호화 통신 규칙으로 연결된다. HTTPS는 HTTP에 TLS를 사용한 통신이다. ALB는 브라우저와 TLS 연결을 맺고 데이터를 해석한 뒤, 외부 인터넷에서 직접 접근할 수 없는 사설 네트워크의 Spring 앱으로 다시 HTTP 요청을 보낸다. 따라서 브라우저와 ALB 사이가 암호화됐다고 ALB에서 Spring 앱까지 암호화되는 것은 아니다. 내부 구간도 TLS를 사용하려면 앱과 ALB가 어떤 포트(통신을 받는 번호)와 프로토콜로 연결될지 따로 설정해야 한다. 기존 연결을 재사용하면 요청마다 새 DNS 조회나 TLS 연결이 필요한 것도 아니다. 그림에서 443은 HTTPS 포트, 8080은 예시 Spring 앱의 포트이고, JDBC는 Java 프로그램이 DB와 통신하는 인터페이스다.</p></section>
 <section><h2>테스트 환경 연결 순서</h2><ol>
-<li><strong>이름을 연결한다.</strong> Route 53을 쓰는 별도 테스트 도메인이라면 Hosted zones에서 레코드를 만들고, A 유형의 별칭 대상을 테스트 ALB로 지정한다. 브라우저가 ALB에 접속할 정해진 IP 한 개를 직접 고정하는 방식이 아니다. 예시의 <code>.test</code>는 설명용이므로 실제 테스트에서는 관리하는 별도 도메인을 쓴다.</li>
-<li><strong>HTTPS로 접근할 입구를 만든다.</strong> ALB의 443 HTTPS 리스너에 테스트 도메인에 맞는 인증서를 붙인다. 인증서가 올바른지 검사하는 단계는 앱에 HTTP 요청을 넘기기 전이다. 경로로 분기한다면 <code>/orders/*</code>를 주문 앱 타깃 그룹으로 전달하고, 매칭되지 않는 경로는 고정 404로 두는 예를 생각할 수 있다.</li>
-<li><strong>앱과 DB의 포트를 따로 연다.</strong> Spring 앱의 8080은 ALB 보안 그룹에서 접근하도록 하고, MySQL의 3306은 앱 보안 그룹에서 접근하도록 한다. 예시는 IP 타깃을 쓰는 ECS 앱이다. 앱은 주문 조회를 인증하고 조회 권한을 확인한 뒤, JDBC 커넥션 풀에서 연결을 받아 주문 번호 조건으로 조회한다. 성공 결과를 JSON으로 직렬화해 돌려준다. DB를 브라우저 쪽에 직접 노출할 이유는 없다.</li>
-<li><strong>한 건을 따라갈 표시를 남긴다.</strong> 테스트용 주문과 개인정보 없는 요청 식별자를 써서 앱 로그에 경로, 응답 코드, 처리 시간을 남긴다. ALB의 추적 헤더를 활용할 수 있지만 클라이언트가 제공한 값은 인증 근거가 아니다. 테스트 중에는 알맞은 상관 ID로 요청과 앱의 DB 구간을 연결하고, 쿠키나 결제 데이터는 그대로 기록하지 않는다.</li>
+<li><strong>이름을 연결한다.</strong> Route 53은 AWS가 제공하는 DNS 서비스다. 따로 확보한 테스트 도메인이 있다면 Hosted zones(그 도메인의 DNS 설정 목록)에서 이름과 접속 대상을 연결하는 레코드를 만들고, A 유형의 별칭 대상을 테스트 ALB로 지정한다. 브라우저가 ALB에 접속할 정해진 IP 1개를 직접 고정하는 방식이 아니다. 예시의 <code>.test</code>는 설명용이므로 실제 테스트에서는 관리하는 별도 도메인을 쓴다.</li>
+<li><strong>HTTPS로 접근할 입구를 만든다.</strong> ALB의 443 HTTPS 리스너(요청을 받는 포트의 설정)에 테스트 도메인에 맞는 인증서를 붙인다. 인증서는 연결한 서버가 그 도메인을 사용할 권한이 있는지 확인할 때 사용하는 전자 증명서다. 인증서가 올바른지 검사하는 단계는 앱에 HTTP 요청을 넘기기 전이다. 경로로 분기한다면 <code>/orders/*</code>를 주문 앱 타깃 그룹으로 전달하고, 매칭되지 않는 경로는 고정 404로 두는 예를 생각할 수 있다.</li>
+<li><strong>앱과 DB의 포트를 따로 연다.</strong> Spring 앱의 8080은 ALB 보안 그룹에서 접근하도록 하고, MySQL의 3306은 앱 보안 그룹에서 접근하도록 한다. 예시는 IP 타깃을 쓰는 ECS 앱이다. 앱은 주문 조회를 인증하고 조회 권한을 확인한 뒤, 미리 만들어 재사용하는 DB 연결 목록(JDBC 커넥션 풀)에서 연결을 하나 빌려 주문 번호 조건으로 DB를 조회한다. 성공한 결과를 JSON이라는 데이터 교환용 문자열 형식으로 변환해 돌려준다. DB를 브라우저 쪽에 직접 노출할 이유는 없다.</li>
+<li><strong>1건을 따라갈 표시를 남긴다.</strong> 테스트용 주문과 개인정보 없는 요청 식별자를 써서 앱 로그에 경로, 응답 코드, 처리 시간을 남긴다. ALB의 추적 헤더를 활용할 수 있지만 클라이언트가 제공한 값은 인증 근거가 아니다. 테스트 중에는 알맞은 상관 ID로 요청과 앱의 DB 구간을 연결하고, 쿠키나 결제 데이터는 그대로 기록하지 않는다.</li>
 </ol></section>
-<section><h2>DNS, TLS, HTTP, DB 오류 확인</h2><ol>
+<section><h2>웹 요청이 어디에서 실패했는지 확인하기</h2><ol>
 <li><strong>이름이 안 풀린다.</strong> 테스트 도메인에 <code>dig</code>를 실행해 응답이 나오는지 본다. 이 검사는 레코드와 DNS 경로를 대상으로 한다. 조회가 돼도 인증서나 Spring 상태는 아직 모른다.</li>
 <li><strong>이름은 풀리는데 인증서 검증이 실패한다.</strong> <code>curl -v</code>로 테스트 HTTPS 주소를 요청하고 인증서 이름을 확인한다. 정상 검증을 보려는 실험이므로 <code>-k</code>로 검증을 끄지 않는다. 아직 앱 로그가 없을 수 있다.</li>
 <li><strong>HTTP 404를 받았다.</strong> ALB가 규칙에 맞지 않아 보낸 404와 Spring에서 주문을 못 찾아 보낸 404를 구분한다. ALB의 리스너 규칙과 로그의 로드밸런서·타깃 응답 코드를 확인하고, 앱에 같은 요청의 로그가 남았는지 확인한다. 앱 로그가 비었다는 사실만으로는 로깅 누락 가능성까지 배제할 수 없다.</li>

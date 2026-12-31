@@ -1,64 +1,64 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Sentinel과 데이터 Redis가 맡는 역할을 구분하고 quorum과 primary 발견 방법을 알아본다."><title>Redis 09 · Redis Sentinel의 구성과 역할 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-09.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 09 / 30 · 기초부터 읽기</p><h1>Redis Sentinel의 구성과 역할</h1><p class="lead">Sentinel과 데이터 Redis가 맡는 역할을 구분하고 quorum과 primary 발견 방법을 알아본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">Redis A가 쓰기를 받고 B는 A의 데이터를 복제한다. A가 멈춘 뒤 B에 데이터가 남아 있어도 앱의 연결 주소가 A라면 주문 쓰기는 실패한다. Sentinel은 장애를 감지하고 쓰기 서버를 바꾸는 일을 맡는다. 데이터 서버와 감시 프로세스의 역할을 구분하는 것부터 시작하자.</p>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">복제본만으로는 자동 전환되지 않는다</h2>
-<p>A가 멈췄는데 Spring의 연결 설정에 A의 주소만 들어 있다면 쓰기가 멈춘다. B가 살아 있어도 복제본 상태에서는 기본적으로 쓰기가 허용되지 않는다.</p>
+<p>Redis 서버 A에서 상품 재고를 저장하고 B가 그 데이터를 복사한다고 하자. A를 primary(쓰기 담당 서버), B를 replica(복제 서버)라고 한다. 앱은 보통 A에게 재고를 변경해 달라고 요청한다.</p><p>A가 고장 나면 B가 같은 데이터를 가지고 있더라도 자동으로 A와 같은 역할을 하게 되는 것은 아니다. B가 살아 있는지 확인하고, B를 쓰기를 받는 서버로 바꾸고, 앱도 새 서버에 연결하도록 해야 한다. 기존 연결 설정이 A의 주소만 알고 있다면 계속 A로 요청할 수 있다.</p>
 <p>서비스를 복구하려면 누군가 A의 고장을 알아채고, B를 쓰기를 받을 수 있는 서버로 바꾸고, Spring에 B의 주소를 알려 줘야 한다. 사람이 직접 할 수도 있지만 언제 고장이 날지 알 수 없으니 이를 자동으로 맡기는 프로그램이 필요하다. Redis Sentinel이 바로 그 역할을 한다.</p>
 <h2 id="lesson-2">데이터 서버와 Sentinel의 차이</h2>
-<p>A와 B가 주문 데이터를 저장하는 Redis라면 S1, S2, S3은 상태를 감시하고 장애 전환을 조율하는 Sentinel이다. Sentinel을 세 대 추가했다고 주문 데이터 복제본이 세 벌 더 생기지는 않는다.</p>
+<p>A와 B가 주문 데이터를 저장하는 Redis라면 S1, S2, S3은 상태를 감시하고 장애 전환을 조율하는 Sentinel이다. Sentinel을 3대 추가했다고 주문 데이터 복제본이 3개 더 생기지는 않는다.</p>
 <p>Spring이 현재 쓰기 서버를 모를 때 Sentinel에 먼저 "logistics-main 그룹의 primary 주소가 무엇인가?"라고 묻는다. 주소가 A:6379라면 실제 주문 요청은 A:6379로 보낸다. Sentinel이 모든 GET이나 SET 요청을 중간에서 전달하는 프록시가 아니다. 이후 B가 새 primary가 되면 Sentinel이 반환하는 주소가 B로 바뀐다. Spring의 Redis 클라이언트도 변경된 주소를 찾아 연결해야 한다.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">Sentinel 구성에서 데이터와 감시 흐름</figcaption><ol class="redis-diagram-grid redis-compare"><li><span class="redis-diagram-label">데이터 쓰기</span><span class="redis-diagram-value">Spring → Primary A → Replica B</span></li><li><span class="redis-diagram-label">감시</span><span class="redis-diagram-value">Sentinel S1 · S2 · S3 → A와 B 상태 확인</span></li><li><span class="redis-diagram-label">주소 확인</span><span class="redis-diagram-value">Spring → Sentinel (현재 Primary 주소)</span></li><li><span class="redis-diagram-label">장애 뒤</span><span class="redis-diagram-value">B 승격 → Spring은 B의 데이터 포트로 연결</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
-<h2 id="lesson-3">quorum과 독립된 장애 범위</h2>
-<p>S1이 정해진 시간 동안 A의 PING 응답을 받지 못했다고 하자. A가 멈췄을 수도 있고 두 서버 사이의 통신만 끊겼을 수도 있다. S2나 Spring은 A에 접근할 수 있을지 모른다. S1 혼자 B를 승격시키면 서로 다른 쓰기 서버에 요청이 갈 위험이 있다.</p>
-<p>그래서 여러 Sentinel의 판단을 비교한다. 예를 들어 세 대 중 적어도 두 대가 A를 장애로 판단할 때 다음 절차로 넘어가도록 설정할 수 있다. 이 장애 판단에 요구하는 수를 quorum이라고 부른다. 또 실제 전환을 진행할 Sentinel을 승인하기 위한 과반수 조건이 따로 있다. 세 대 중 두 대가 필요하다는 예에서 숫자가 우연히 같을 뿐, 서로 다른 절차다.</p>
-<p>Sentinel을 다섯 개 띄우면 무조건 장애에 강해지는 것도 아니다. 하나의 EC2 인스턴스에 다섯 개를 모두 실행하면 인스턴스가 꺼지는 순간 다섯 개가 동시에 멈춘다. 서로 다른 장애 범위(예: 독립적인 가용 영역)에 나눠 실행해야 한 곳이 꺼져도 나머지가 서로 통신할 수 있다. 데이터 서버 A와 B도 같은 원리로 배치한다.</p>
+<h2 id="lesson-3">몇 개의 Sentinel이 장애로 판단해야 할까? (quorum)</h2>
+<p>S1이 정해진 시간 동안 A의 PING 응답을 받지 못했다고 하자. A가 멈췄을 수도 있고 서버 2대 사이의 통신만 끊겼을 수도 있다. S2나 Spring은 A에 접근할 수 있을지 모른다. S1 혼자 B를 승격시키면 서로 다른 쓰기 서버에 요청이 갈 위험이 있다.</p>
+<p>그래서 여러 Sentinel의 판단을 비교한다. 예를 들어 3대 중 적어도 2대가 A를 장애로 판단할 때 다음 절차로 넘어가도록 설정할 수 있다. 이 장애 판단에 요구하는 수를 quorum이라고 부른다. 또 실제 전환을 진행할 Sentinel을 승인하기 위한 과반수 조건이 따로 있다. 3대 중 2대가 필요하다는 예에서 숫자가 우연히 같을 뿐, 서로 다른 절차다.</p>
+<p>Sentinel을 5개 띄우면 무조건 장애에 강해지는 것도 아니다. 하나의 EC2 인스턴스에 5개를 모두 실행하면 인스턴스가 꺼지는 순간 5개가 동시에 멈춘다. 서로 다른 장애 범위(예: 독립적인 가용 영역)에 나눠 실행해야 한 곳이 꺼져도 나머지가 서로 통신할 수 있다. 데이터 서버 A와 B도 같은 원리로 배치한다.</p>
 <h2 id="lesson-4">Spring이 primary 주소를 찾는 과정</h2>
 <p>Sentinel에는 감시할 Redis 그룹의 이름을 등록한다. 다음은 로컬 실습 환경에서 쓸 수 있는 감시 설정이다.</p>
 <pre><code>sentinel monitor logistics-main 127.0.0.1 6379 2</code></pre>
 <p><code>logistics-main</code>은 감시 그룹 이름이고, <code>127.0.0.1 6379</code>는 처음 감시할 Redis primary의 주소다. 마지막 <code>2</code>는 장애 판단에 필요한 Sentinel 보고 수다. 앱의 Redis 클라이언트에는 이 그룹 이름과 Sentinel 주소 목록을 등록한다. 이 그룹 이름은 Redis 데이터의 키와 관련이 없다.</p>
-<p>Sentinel을 26379, 26380, 26381 포트에서 실행한 로컬 환경을 생각하자. Spring은 그중 하나에 현재 Redis 주소를 물어볼 수 있다. 어떤 Sentinel 한 대에 연락이 안 되더라도 다른 Sentinel에 주소를 물을 수 있어야 한다. 연결한 Sentinel이 반환한 새 Redis 주소에 Spring에서 실제로 접속 가능한지까지 확인해야 한다. 운영 환경에서는 로컬 주소 예시를 그대로 넣으면 안 된다.</p>
+<p>Sentinel을 26379, 26380, 26381 포트에서 실행한 로컬 환경을 생각하자. Spring은 그중 하나에 현재 Redis 주소를 물어볼 수 있다. 어떤 Sentinel 1대에 연락이 안 되더라도 다른 Sentinel에 주소를 물을 수 있어야 한다. 연결한 Sentinel이 반환한 새 Redis 주소에 Spring에서 실제로 접속 가능한지까지 확인해야 한다. 운영 환경에서는 로컬 주소 예시를 그대로 넣으면 안 된다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">Sentinel에게 현재 쓰기 서버 주소를 물어보기</h2><p class="redis-lab-link"><a href="/posts/redis-study-09.html#section-7">Sentinel 실습 환경 준비 (09편) →</a></p><p>이 글의 접힌 심화 실습에서 만든 Sentinel 3개가 로컬 26379~26381 포트로 동작하고 그룹 이름이 logistics-main이라고 가정한다. 이미 사용하는 서버가 아닌, 자신이 만든 로컬 샘플에서만 실행한다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>예: 127.0.0.1, 6379</p><p>반환되는 것은 Redis 데이터 값이 아니라 현재 primary 주소다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL REPLICAS logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>복제본 목록과 상태</p><p>이 복제본들이 실제 데이터를 저장한다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL SENTINELS logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>다른 Sentinel 구성원 목록</p><p>데이터를 저장하는 서버 목록과 다른 정보다.</p></li></ol><div class="redis-lab-conclusion"><p>앱이 직접 Redis에 GET을 보내는 것과 Sentinel에 주소를 물어보는 것은 서로 다른 네트워크 연결이다. 조회가 성공한다면 감시 그룹이 어떤 주소를 알려 주는지 확인할 수 있지만, 그것만으로 자동 전환까지 성공한다고 보장하지는 않는다.</p></div></section>
 <h2 id="lesson-5">Sentinel의 보장 범위</h2>
 <p>B는 A가 바꾼 내용을 비동기로 복제한다. A의 마지막 변경분이 B에 도착하기 전에 A가 사라지면 해당 쓰기를 잃을 수 있다. Sentinel은 쓸 수 있는 새 primary를 선정하지만 손실된 데이터를 백업에서 복원하지 않는다.</p>
-<p>구성을 완료했다고 판단하려면 다음 두 가지를 별도로 시험한다. 감시 쪽은 Sentinel끼리 서로 발견하고 Redis의 역할을 올바르게 파악하는지 본다. 데이터 쪽은 새 primary에 앱이 직접 접속해 실제 읽기와 쓰기가 성공하는지 확인한다. 단순 주소 조회나 데이터 서버 한 대의 종료 테스트가 모든 장애 상황을 증명하지는 않는다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>A  주문을 기록하는 Redis
+<p>구성을 완료했다고 판단하려면 다음 2가지를 별도로 시험한다. 감시 쪽은 Sentinel끼리 서로 발견하고 Redis의 역할을 올바르게 파악하는지 본다. 데이터 쪽은 새 primary에 앱이 직접 접속해 실제 읽기와 쓰기가 성공하는지 확인한다. 단순 주소 조회나 데이터 서버 1대의 종료 테스트가 모든 장애 상황을 증명하지는 않는다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>A  주문을 기록하는 Redis
 B  A의 데이터를 복사하는 Redis
-S1, S2, S3  두 서버를 살피는 Sentinel</code></pre><section class="try-it" id="lesson-check"><h3>B 없이 A와 Sentinel 세 대만 있으면 A가 꺼졌을 때 누가 쓰기를 받을까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>Sentinel 한 대가 주문을 받는다</summary><p><strong>다시 생각해 보세요.</strong> Sentinel은 서버의 역할을 바꾸는 일을 맡습니다. A의 주문 데이터를 보관하지 않습니다.</p></details><details name="choice" class="choice"><summary>승격할 복사본이 없다</summary><p><strong>맞습니다.</strong> 장애를 알아채도 대신 주문을 보관할 Redis가 없습니다.</p></details></section><a class="continue" href="/posts/redis-study-10.html">다음 글 · Sentinel 장애 전환과 Spring 연결 복구 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>Sentinel 세 개를 띄우면 데이터 사본도 세 개가 될까?</strong></p>
+S1, S2, S3  두 서버를 살피는 Sentinel</code></pre><section class="try-it" id="lesson-check"><h3>B 없이 A와 Sentinel 3대만 있으면 A가 꺼졌을 때 누가 쓰기를 받을까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>Sentinel 1대가 주문을 받는다</summary><p><strong>다시 생각해 보세요.</strong> Sentinel은 서버의 역할을 바꾸는 일을 맡습니다. A의 주문 데이터를 보관하지 않습니다.</p></details><details name="choice" class="choice"><summary>승격할 복사본이 없다</summary><p><strong>맞습니다.</strong> 장애를 알아채도 대신 주문을 보관할 Redis가 없습니다.</p></details></section><a class="continue" href="/posts/redis-study-10.html">다음 글 · Sentinel 장애 전환과 Spring 연결 복구 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>Sentinel 3개를 띄우면 데이터 사본도 3개가 될까?</strong></p>
 <p>데이터를 보관하는 쪽은 primary와 replica다. Sentinel은 쓰기를 맡은 서버를 감시하고 필요하면 복제본을 승격시킨다.</p>
-<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습 준비 · Sentinel과 데이터 서버 연결 확인</a> · <a href="#worked-example">Sentinel을 한 호스트에 모으면 어떤 문제가 생길까?</a> · <a href="#section-16">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">다섯 프로세스가 맡는 일</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습 준비 · Sentinel과 데이터 서버 연결 확인</a> · <a href="#worked-example">Sentinel을 한 호스트에 모으면 어떤 문제가 생길까?</a> · <a href="#section-16">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">프로세스 5개가 맡는 일</a></li>
 <li><a href="#section-2">Sentinel을 설치하기 전에 해결할 문제부터 정한다</a></li>
 <li><a href="#section-3">프로세스 수보다 독립 장애 도메인이 먼저다</a></li>
-<li><a href="#section-4">두 Sentinel에서 quorum을 1로 낮추면 왜 충분하지 않을까</a></li>
+<li><a href="#section-4">Sentinel 2개에서 quorum을 1로 낮추면 왜 충분하지 않을까</a></li>
 <li><a href="#section-5">네트워크와 설정 파일도 배치의 일부다</a></li>
-<li><a href="#section-6">설계 검토를 통과시키는 질문</a></li>
+<li><a href="#section-6">Redis 1대가 고장 났을 때 확인할 항목 5가지</a></li>
 <li><a href="#section-7">실습 준비 · Sentinel과 데이터 서버 연결 확인</a></li>
 <li><a href="#section-8">설계 예제: 배송 조회 서비스의 장애 행렬</a></li>
 <li><a href="#section-9">요청 경로 해설. 애플리케이션은 Sentinel을 거쳐 데이터를 읽는가</a></li>
 <li><a href="#section-10">서비스 이름 해설. logistics-main은 IP 주소도 Redis 키도 아니다</a></li>
-<li><a href="#section-11">배치 예제: 세 프로세스를 한 호스트에 두면 몇 번의 장애를 견디는가</a></li>
-<li><a href="#section-12">Java 배치 모델: 호스트 하나씩 지워 보며 남는 조건 계산하기</a></li>
+<li><a href="#section-11">배치 예제: 프로세스 3개를 한 호스트에 두면 몇 번의 장애를 견디는가</a></li>
+<li><a href="#section-12">Java 예제: 컴퓨터 1대의 장애로 Sentinel 몇 대가 남는지 계산</a></li>
 <li><a href="#section-13">Spring 연결 예제: Sentinel 목록과 데이터 연결 설정을 한 곳에 모으기</a></li>
-<li><a href="#section-14">구성 파일 보충. 초기 템플릿과 살아 있는 Sentinel 상태를 구별하기</a></li>
-<li><a href="#section-15">배치 검토 워크숍. 서버 한 칸을 지운 뒤 네 가지 경로를 따라가기</a></li>
+<li><a href="#section-14">초기 Sentinel 설정 파일과 현재 실행 중인 설정의 차이</a></li>
+<li><a href="#section-15">배치 검토 워크숍. 서버 1칸을 지운 뒤 4가지 경로를 따라가기</a></li>
 <li><a href="#worked-example">Sentinel을 한 호스트에 모으면 어떤 문제가 생길까?</a></li>
 <li><a href="#section-16">면접 질문과 답변</a></li>
 <li><a href="#section-17">배포가 감시자를 한꺼번에 지우지 않는지 확인하기</a></li>
 <li><a href="#section-18">배치의 필요조건을 정확히 설명하기</a></li>
-<li><a href="#section-19">공식 문서와 참고 자료</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">다섯 프로세스가 맡는 일</h2>
-</summary><div class="redis-topic-body"><p>서버 목록에 Redis 관련 프로세스 다섯 개가 보인다. 어떤 프로세스가 멈췄을 때 무엇을 잃는지부터 구분해 보자.</p>
-<table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>primary 한 대</td><td>앱이 주문을 기록하는 곳이다.</td></tr>
-<tr><td>replica 한 대</td><td>변경 이력을 따라가며 전환 때 승격 후보가 된다.</td></tr>
-<tr><td>Sentinel 세 개</td><td>관찰 결과를 교환하고 현재 primary의 주소를 알려 준다.</td></tr></tbody></table>
-<p>또한 서버라는 말부터 구분해야 한다. 물리 컴퓨터나 VM 한 대 안에 Redis 프로세스와 Sentinel 프로세스를 함께 실행할 수 있다. 이때 프로세스는 둘이지만 호스트 장애는 함께 겪을 수 있다.</p>
-<p>숫자를 셀 때 프로세스 수와 독립적으로 남을 수 있는 위치의 수를 따로 적는다. 이 구분이 세 대 배치의 이유를 이해하는 시작이다.</p>
+<li><a href="#section-19">공식 문서와 참고 자료</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">프로세스 5개가 맡는 일</h2>
+</summary><div class="redis-topic-body"><p>서버 목록에 Redis 관련 프로세스 5개가 보인다. 어떤 프로세스가 멈췄을 때 무엇을 잃는지부터 구분해 보자.</p>
+<table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>primary 1대</td><td>앱이 주문을 기록하는 곳이다.</td></tr>
+<tr><td>replica 1대</td><td>변경 이력을 따라가며 전환 때 승격 후보가 된다.</td></tr>
+<tr><td>Sentinel 3개</td><td>관찰 결과를 교환하고 현재 primary의 주소를 알려 준다.</td></tr></tbody></table>
+<p>또한 서버라는 말부터 구분해야 한다. 물리 컴퓨터나 VM 1대 안에 Redis 프로세스와 Sentinel 프로세스를 함께 실행할 수 있다. 이때 프로세스는 둘이지만 호스트 장애는 함께 겪을 수 있다.</p>
+<p>숫자를 셀 때 프로세스 수와 독립적으로 남을 수 있는 위치의 수를 따로 적는다. 이 구분이 3대 배치의 이유를 이해하는 시작이다.</p>
 <details><summary>기존 실습에서 확인한 범위</summary><p><a href="/learning/redis/sentinel-checks.json">로컬 Sentinel 통합 시험</a>은 Redis 7.2.5에서 정상 primary를 종료한 뒤 자동 승격되는지 확인했다. 이전 primary가 replica로 다시 편입되는지도 확인했다. 한 Sentinel의 발견 전용 계정으로 조회는 가능하고 강제 전환은 거부되는지도 시험했다.</p>
 <p>실제 호스트·네트워크 분할·전원 장애·Spring 클라이언트 재연결은 이 시험의 범위에 포함하지 않았다. <a href="/learning/redis/expansion-code-checks.json">Java 예제 검사</a>는 본문의 완전한 클래스와 소스 파일 일치, 컴파일 및 독립 main 실행 범위를 따로 기록한다.</p></details>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">Sentinel을 설치하기 전에 해결할 문제부터 정한다</h2>
-</summary><div class="redis-topic-body"><p>한 대의 Redis에 배송 조회 캐시를 저장하면 구조는 단순하다. 그러나 서버가 멈출 때마다 사람이 대기 서버의 역할을 바꾸고 애플리케이션 주소까지 수정해야 한다면 장애 시간이 길어진다. Sentinel이 해결하는 중심 문제는 <strong>복제 그룹의 현재 primary를 감시하고 교체하는 일</strong>이다. 메모리 용량을 여러 primary로 나누는 샤딩은 하지 않는다. replica를 추가해도 전체 데이터셋의 복사본이 늘어날 뿐 기본적인 쓰기 저장 용량이 합산되지 않는다.</p>
-<p>Sentinel의 네 역할을 각각 문장으로 표현하자. 감시는 주기적으로 상태를 확인하는 일이다. 알림은 이상과 역할 변경을 외부 운영 도구에 알리는 일이다.</p>
+</summary><div class="redis-topic-body"><p>1대의 Redis에 배송 조회 캐시를 저장하면 구조는 단순하다. 그러나 서버가 멈출 때마다 사람이 대기 서버의 역할을 바꾸고 애플리케이션 주소까지 수정해야 한다면 장애 시간이 길어진다. Sentinel이 해결하는 중심 문제는 <strong>복제 그룹의 현재 primary를 감시하고 교체하는 일</strong>이다. 메모리 용량을 여러 primary로 나누는 샤딩은 하지 않는다. replica를 추가해도 전체 데이터셋의 복사본이 늘어날 뿐 기본적인 쓰기 저장 용량이 합산되지 않는다.</p>
+<p>Sentinel의 역할 4개를 각각 문장으로 표현하자. 감시는 주기적으로 상태를 확인하는 일이다. 알림은 이상과 역할 변경을 외부 운영 도구에 알리는 일이다.</p>
 <p>자동 장애 전환은 적절한 replica를 primary로 승격하고 나머지 복제 관계를 바꾸는 일이다. 구성 제공은 클라이언트에게 논리 서비스 이름에 대응하는 현재 primary 주소를 알려 주는 일이다.</p>
 <p>Sentinel은 일반 명령을 전달해 주는 프록시가 아니므로 클라이언트는 Sentinel에서 주소를 알아낸 다음 데이터 Redis에 직접 접속한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-3">프로세스 수보다 독립 장애 도메인이 먼저다</h2>
-</summary><div class="redis-topic-body"><p><strong>장애 도메인</strong>은 하나의 원인으로 함께 고장 날 수 있는 범위다. 같은 물리 서버의 서로 다른 컨테이너, 같은 전원 장치에 연결된 서버, 같은 가용 영역의 VM은 서로 다른 수준의 공통 장애를 공유한다. “Sentinel 세 개를 실행했다”는 사실만으로 세 개의 독립 판단 지점을 확보한 것이 아니다. 세 프로세스가 같은 VM에 있다면 VM 정지 한 번으로 전부 사라진다.</p>
-<p>권장 출발점은 서로 독립적으로 실패한다고 볼 수 있는 세 위치의 Sentinel 세 개다. 데이터 Redis와 같은 호스트에 둘 수 있지만 그러면 그 호스트 실패로 데이터 노드와 감시자 하나가 함께 사라진다는 것을 도식에 표시한다.</p>
+</summary><div class="redis-topic-body"><p><strong>장애 도메인</strong>은 하나의 원인으로 함께 고장 날 수 있는 범위다. 같은 물리 서버의 서로 다른 컨테이너, 같은 전원 장치에 연결된 서버, 같은 가용 영역의 VM은 서로 다른 수준의 공통 장애를 공유한다. “Sentinel 3개를 실행했다”는 사실만으로 3개의 독립 판단 지점을 확보한 것이 아니다. 프로세스 3개가 같은 VM에 있다면 VM 정지 한 번으로 전부 사라진다.</p>
+<p>처음 설계할 때는 서로 독립적으로 장애가 발생할 수 있는 위치 3곳에 Sentinel을 1개씩 배치하는 것이 좋다. 데이터 Redis와 같은 호스트에 둘 수 있지만 그러면 그 호스트 실패로 데이터 노드와 감시자 하나가 함께 사라진다는 것을 도식에 표시한다.</p>
 <p>애플리케이션 서버에 두면 클라이언트와 비슷한 네트워크 관점을 얻을 수 있지만 애플리케이션 배포나 autoscaling으로 감시자 수가 바뀌지 않도록 수명주기를 관리해야 한다.</p>
 <table>
 <thead>
@@ -84,11 +84,11 @@ S1, S2, S3  두 서버를 살피는 Sentinel</code></pre><section class="try-it"
 <td>데이터 후보·감시자 하나</td>
 </tr>
 </tbody></table>
-<p>이 배치에서 A가 사라지면 B와 C의 Sentinel 두 개가 남아 과반 승인을 구성할 수 있고 살아 있는 replica를 후보로 삼을 수 있다. 그러나 B와 C가 같은 물리 네트워크 장비에 연결되어 그 장비가 함께 고장 나면 기대한 독립성은 깨진다.</p>
+<p>이 배치에서 A가 사라지면 B와 C의 Sentinel 2개가 남아 과반 승인을 구성할 수 있고 살아 있는 replica를 후보로 삼을 수 있다. 그러나 B와 C가 같은 물리 네트워크 장비에 연결되어 그 장비가 함께 고장 나면 기대한 독립성은 깨진다.</p>
 <p>비용표에는 서버 개수만 넣지 말고 장애 도메인, 네트워크 경로, 운영 권한, 업그레이드 시점을 함께 적는다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-4">두 Sentinel에서 quorum을 1로 낮추면 왜 충분하지 않을까</h2>
-</summary><div class="redis-topic-body"><p><strong>quorum</strong>은 primary가 장애라고 판단하는 데 필요한 감시자 동의 수다. <strong>과반수 승인</strong>은 실제 장애 전환을 수행할 Sentinel을 선출하고 허가하는 조건이다. 감시자가 두 개면 과반수는 두 개다. quorum을 1로 내려도 하나가 사라진 상황에서 남은 하나만으로 과반 승인을 받을 수 없다. 서로 상대방을 못 보는 대칭적인 상황에서 양쪽이 각자 새로운 primary를 만들도록 허용하면 안전한 단일 구성을 정하기 어려워진다.</p>
-<p>세 개와 quorum 2를 구성하면 한 감시자의 장애를 견딜 수 있다. 다섯 개와 quorum 2라면 두 개의 장애 판단으로 전환 시도를 시작할 수 있어도 승인에는 최소 세 개가 필요하다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-4">Sentinel 2개에서 quorum을 1로 낮추면 왜 충분하지 않을까</h2>
+</summary><div class="redis-topic-body"><p><strong>quorum</strong>은 primary가 장애라고 판단하는 데 필요한 감시자 동의 수다. <strong>과반수 승인</strong>은 실제 장애 전환을 수행할 Sentinel을 선출하고 허가하는 조건이다. 감시자가 2개면 과반수는 2개다. quorum을 1로 내려도 하나가 사라진 상황에서 남은 하나만으로 과반 승인을 받을 수 없다. 서로 상대방을 못 보는 대칭적인 상황에서 양쪽이 각자 새로운 primary를 만들도록 허용하면 안전한 단일 구성을 정하기 어려워진다.</p>
+<p>3개와 quorum 2를 구성하면 한 감시자의 장애를 견딜 수 있다. 5개와 quorum 2라면 2개의 장애 판단으로 전환 시도를 시작할 수 있어도 승인에는 최소 3개가 필요하다.</p>
 <p>quorum을 과반수보다 높이면 그보다 더 많은 동의가 필요하므로 민감도가 낮아지고 더 많은 장애를 참는 것이 아니라 전환 조건이 더 엄격해진다. 숫자를 줄이면 가용성이 무조건 좋아진다는 식의 튜닝은 금물이다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-5">네트워크와 설정 파일도 배치의 일부다</h2>
 </summary><div class="redis-topic-body"><p>Sentinel 기본 포트는 26379이며 데이터 Redis 기본 포트 6379와 다르다. Sentinel끼리 통신해야 하고 Sentinel은 모든 데이터 인스턴스를 감시·제어할 수 있어야 한다.</p>
@@ -96,9 +96,9 @@ S1, S2, S3  두 서버를 살피는 Sentinel</code></pre><section class="try-it"
 <p>Sentinel 설정 파일은 현재 구성과 epoch 같은 상태를 저장하기 때문에 쓰기 가능해야 한다. 읽기 전용으로 마운트한 초기 템플릿을 그대로 런타임 파일로 사용하면 시작 또는 상태 보존에 문제가 생긴다.</p>
 <p>템플릿과 Sentinel이 갱신하는 실제 파일의 책임을 나누고, 재배포 때 오래된 템플릿으로 현재 토폴로지를 덮어쓰지 않도록 한다. 각 Sentinel의 파일과 식별자도 따로 유지한다.</p>
 <p>NAT는 주소를 바꾸는 네트워크 변환이다. 컨테이너 내부에서 6379로 듣는 서버를 외부에는 16379로 노출했다면 Redis와 Sentinel이 서로에게 알려 주는 주소가 실제 접근 주소와 다를 수 있다. 단순히 최초 접속이 성공했다는 것만으로 자동 발견이 맞다고 볼 수 없다. <code>sentinel announce-ip</code>, <code>sentinel announce-port</code>나 replica의 광고 주소 설정을 검토하되 실제 버전의 옵션과 DNS 지원을 확인한다. DNS 이름을 쓴다면 이름 해석 지연과 장애도 의존성이다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-6">설계 검토를 통과시키는 질문</h2>
-</summary><div class="redis-topic-body"><p>설계도에서 A 한 칸을 지웠다고 생각하자. 남은 Sentinel이 전환을 승인할 수 있는가? 최신 데이터를 가진 승격 후보는 있는가? 애플리케이션이 그 후보에 직접 접속할 수 있는가? 후보의 쓰기 권한과 영속성 설정은 준비되어 있는가? 이전 primary가 돌아오면 복제 관계는 어떻게 되는가? 이 다섯 가지를 모두 설명할 수 있어야 한다.</p>
-<p>하나라도 답할 수 없다면 “세 대니까 HA”라고 판단해서는 안 된다. 이 사고 실험은 프로세스 종료 실습보다 먼저 수행할 수 있고 비용을 들이지 않고도 공통 장애 지점을 발견하게 해 준다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-6">Redis 1대가 고장 났을 때 확인할 항목 5가지</h2>
+</summary><div class="redis-topic-body"><p>Redis 서버 A가 고장 나서 사용할 수 없게 되었다고 가정하자. 남은 Sentinel이 전환을 승인할 수 있는가? 최신 데이터를 가진 승격 후보는 있는가? 애플리케이션이 그 후보에 직접 접속할 수 있는가? 후보의 쓰기 권한과 영속성 설정은 준비되어 있는가? 이전 primary가 돌아오면 복제 관계는 어떻게 되는가? 이 5가지를 모두 설명할 수 있어야 한다.</p>
+<p>이 조건을 확인하지 않은 채 Redis나 Sentinel이 3대 있다는 이유만으로 고가용성(일부가 고장 나도 서비스가 계속 실행되는 성질)이 확보됐다고 판단해서는 안 된다. 이 사고 실험은 프로세스 종료 실습보다 먼저 수행할 수 있고 비용을 들이지 않고도 공통 장애 지점을 발견하게 해 준다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-7">실습 준비 · Sentinel과 데이터 서버 연결 확인</h2>
 </summary><div class="redis-topic-body"><p>이 절은 09~12장을 각각 독립적으로 읽어도 실습 전제를 놓치지 않도록 제공하는 복습이다. Sentinel은 데이터를 저장하는 Redis의 다른 이름이 아니다. 데이터 Redis는 주문 상태를 읽고 쓰는 <strong>데이터 평면</strong>이고, Sentinel은 현재 쓰기를 받을 주 서버를 알려 주고 장애 전환을 조정하는 <strong>제어 평면</strong>이다.</p>
 <p>운영자는 두 역할별 정상 동작 여부를 각각 확인해야 한다. 감시가 정상이어도 Redis의 디스크가 가득 찰 수 있고 데이터 읽기가 정상이어도 Sentinel 사이의 연결이 끊어져 다음 장애를 처리하지 못할 수 있다.</p>
@@ -152,9 +152,9 @@ EOF
   redis-server "$LAB/$p/sentinel.conf" --sentinel
 done
 </code></pre>
-<p>여기서 <code>save ""</code>와 <code>appendonly no</code>는 실습을 단순화하기 위한 <strong>영속성 비활성화</strong>다. 재시작하면 데이터가 남는다고 기대하지 않는다. 운영에 이 설정을 복사해서는 안 된다. 세 Redis와 세 Sentinel이 한 컴퓨터에서 실행되므로 프로토콜은 관찰할 수 있지만 실제 고가용성은 제공하지 않는다.</p>
-<p>컴퓨터 하나가 멈추면 여섯 프로세스가 동시에 사라진다. <code>daemonize</code>를 지원하지 않는 배포 환경이라면 각 프로세스를 별도 터미널에서 foreground로 시작하고 종료할 대상을 직접 추적한다.</p>
-<h3>정상 상태를 숫자와 관계로 기록하기</h3>
+<p>여기서 <code>save ""</code>와 <code>appendonly no</code>는 실습을 단순화하기 위한 <strong>영속성 비활성화</strong>다. 재시작하면 데이터가 남는다고 기대하지 않는다. 운영에 이 설정을 복사해서는 안 된다. Redis 인스턴스 3개와 Sentinel 3개가 한 컴퓨터에서 실행되므로 프로토콜은 관찰할 수 있지만 실제 고가용성은 제공하지 않는다.</p>
+<p>컴퓨터 하나가 멈추면 프로세스 6개가 동시에 사라진다. <code>daemonize</code>를 지원하지 않는 배포 환경이라면 각 프로세스를 별도 터미널에서 foreground로 시작하고 종료할 대상을 직접 추적한다.</p>
+<h3>정상 작동할 때 서버 목록과 복제 관계 기록하기</h3>
 <pre><code class="language-bash">redis-cli -p 6379 INFO replication
 redis-cli -p 6380 INFO replication
 redis-cli -p 26379 SENTINEL MASTER logistics-main
@@ -163,8 +163,8 @@ redis-cli -p 26379 SENTINEL SENTINELS logistics-main
 redis-cli -p 26379 SENTINEL CKQUORUM logistics-main
 redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME logistics-main
 </code></pre>
-<p>처음에는 6379가 master이고 다른 두 인스턴스가 그 서버를 복제하는 관계가 예상된다. 일부 출력 필드에는 호환성 때문에 과거 용어 <code>slave</code>가 남아 있다. 단어보다 역할과 연결 대상 주소를 읽는다. <code>master_link_status:up</code>은 복제 링크가 연결되었다는 뜻이지 데이터 유실 가능성이 없다는 증명은 아니다.</p>
-<p><code>SENTINEL SENTINELS</code>는 요청받은 Sentinel 자신을 제외한 다른 감시자를 보여 주므로 정상적인 세 감시자 구성에서 목록의 두 항목을 보고 한 대가 사라졌다고 오해하지 않는다.</p>
+<p>처음에는 6379가 master이고 다른 인스턴스 2개가 그 서버를 복제하는 관계가 예상된다. 일부 출력 필드에는 호환성 때문에 과거 용어 <code>slave</code>가 남아 있다. 단어보다 역할과 연결 대상 주소를 읽는다. <code>master_link_status:up</code>은 복제 링크가 연결되었다는 뜻이지 데이터 유실 가능성이 없다는 증명은 아니다.</p>
+<p><code>SENTINEL SENTINELS</code>는 요청받은 Sentinel 자신을 제외한 다른 감시자를 보여 주므로 정상적인 감시자 3명 구성에서 목록의 항목 2개를 보고 1대가 사라졌다고 오해하지 않는다.</p>
 <p><code>CKQUORUM</code>은 현재 관점에서 장애 판단 정족수와 장애 전환 승인을 받을 수 있는지 검사하는 운영 진단이다. 이 결과가 정상이라고 미래의 복제 지연, 데이터 노드 장애, 클라이언트의 재연결 실패까지 검증되지는 않는다. 따라서 관찰 기록에는 Sentinel 응답만 쓰지 말고 Redis 역할, replica 연결, 애플리케이션 성공률을 함께 적는다.</p>
 <p>서로 다른 Sentinel에 같은 조회를 반복해 인식이 일치하는지도 비교한다. 발견 정보가 전파되는 동안 짧은 차이가 있을 수 있으므로 한 번의 서로 다른 응답만으로 영구 분할을 선언하지 않는다.</p>
 <h3>실습을 마친 뒤의 정리</h3>
@@ -177,7 +177,7 @@ done
 </code></pre>
 <p>종료 도중 연결이 닫혔다는 메시지는 종료 요청이 수락된 상황에서도 보일 수 있다. 프로세스와 포트 상태로 후속 확인한다. 로그에는 실제 주소와 운영 정보가 남으므로 공유 전에 확인한다. 이 실습의 목적은 명령을 외우는 것이 아니라, <strong>설정 → 발견 → 판단 → 승인 → 승격 → 재연결</strong>을 서로 다른 증거로 확인하는 습관을 만드는 것이다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-8">설계 예제: 배송 조회 서비스의 장애 행렬</h2>
-</summary><div class="redis-topic-body"><p>서울 센터에 primary와 S1, 부산 센터에 R1과 S2, 별도 운영 구역에 R2와 S3를 배치한다고 가정하자. 여기서 지명은 네트워크 지연과 장애 도메인을 설명하기 위한 가상 이름이며 실제 권장 리전 조합이 아니다. 세 위치를 멀리 떨어뜨리면 공통 전원 장애 위험은 줄어들 수 있지만 복제 지연과 감시 오탐 위험이 커질 수 있다. <strong>거리의 독립성</strong>과 <strong>통신의 안정성</strong>을 함께 계산해야 한다.</p>
+</summary><div class="redis-topic-body"><p>서울 센터에 primary와 S1, 부산 센터에 R1과 S2, 별도 운영 구역에 R2와 S3를 배치한다고 가정하자. 여기서 지명은 네트워크 지연과 장애 도메인을 설명하기 위한 가상 이름이며 실제 권장 리전 조합이 아니다. 배치 위치를 서로 멀리 떨어뜨리면 공통 전원 장애 위험은 줄어들 수 있지만 복제 지연과 감시 오탐 위험이 커질 수 있다. <strong>거리의 독립성</strong>과 <strong>통신의 안정성</strong>을 함께 계산해야 한다.</p>
 <table>
 <thead>
 <tr>
@@ -197,7 +197,7 @@ done
 <td>서울 호스트 전체 종료</td>
 <td>S2·S3</td>
 <td>R1·R2</td>
-<td>두 감시자 상호 통신과 후보 접근</td>
+<td>감시자 2명 상호 통신과 후보 접근</td>
 </tr>
 <tr>
 <td>서울-부산 경로만 단절</td>
@@ -227,17 +227,17 @@ done
 <h3>메모리와 유지보수도 실패 행렬에 넣는다</h3>
 <p>R1이 승격되면 primary의 쓰기 부하와 복제 송신을 감당해야 한다. 평소 읽기만 담당하던 작은 서버를 저비용 replica로 두었다가 승격 직후 CPU나 메모리가 포화되면 전환은 성공했지만 서비스는 여전히 실패한다.</p>
 <p>모든 승격 후보에 실제 primary 부하를 감당할 여유를 두거나 승격 가능성을 의도적으로 제한하고 그 결과 남는 후보 수를 계산한다. replica-priority를 바꾸는 일은 단순 선호도 지정이 아니라 실패 행렬을 바꾸는 작업이다.</p>
-<p>Sentinel이 세 개라도 유지보수로 하나를 내린 동안 다른 하나가 실패하면 과반이 사라진다. 따라서 감시자 업그레이드는 한 번에 하나씩 수행하고 재합류·발견을 확인한 뒤 다음 인스턴스로 넘어간다.</p>
+<p>Sentinel이 3개라도 유지보수로 하나를 내린 동안 다른 하나가 실패하면 과반이 사라진다. 따라서 감시자 업그레이드는 한 번에 하나씩 수행하고 재합류·발견을 확인한 뒤 다음 인스턴스로 넘어간다.</p>
 <p>데이터 노드 유지보수와 감시자 유지보수를 같은 시간에 겹치지 않는 것이 안전한 출발점이다. 자동 배포 시스템이 모든 replica와 Sentinel을 같은 업데이트 그룹에 넣지 않았는지 확인한다.</p>
 <h3>설계 승인 기준을 문장으로 쓴다</h3>
-<p>좋은 기준은 “Sentinel 세 대 구축 완료”가 아니라 “임의의 한 장애 도메인을 잃어도 남은 감시자가 승인 가능하며, 적격 replica에 애플리케이션이 재연결하여 정해진 시간 안에 배송 조회를 회복한다”다.</p>
+<p>좋은 기준은 “Sentinel 3대 구축 완료”가 아니라 “임의의 한 장애 도메인을 잃어도 남은 감시자가 승인 가능하며, 적격 replica에 애플리케이션이 재연결하여 정해진 시간 안에 배송 조회를 회복한다”다.</p>
 <p>여기에 데이터 조건을 붙인다. 배송 상태는 원장의 이벤트로 재구성 가능한 캐시이며 전환 후 마지막 갱신이 빠졌으면 원장을 읽어 보완한다. Redis가 유일한 출고 원장이라면 같은 배치라도 손실 허용 기준이 달라져 추가 설계가 필요하다.</p>
 <p>마지막으로 설계 문서에 아직 시험하지 않은 고장을 명시한다. 프로세스 종료를 시험했어도 호스트 정지와 비대칭 분할까지 검증한 것은 아니다. DNS 장애와 자격 증명 회전도 시험하지 않았다면 미시험으로 기록해야 정확하다.</p>
 <p>미시험 항목을 숨기지 않아야 다음 검증의 우선순위를 정할 수 있다. 고가용성은 제품 이름이 아니라 구체적인 장애 모델에 대해 확보한 증거의 집합이다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-9">요청 경로 해설. 애플리케이션은 Sentinel을 거쳐 데이터를 읽는가</h2>
 </summary><div class="redis-topic-body"><p>Sentinel의 주소 안내를 택시 안내소에 비유해 보자. 안내소는 지금 어느 승강장으로 가야 하는지 알려 준다. 승객의 모든 이동을 안내소 건물 안으로 통과시키는 것은 아니다.</p>
 <p>일반적인 Sentinel 사용에서도 클라이언트는 Sentinel에 현재 primary를 묻고, 얻은 데이터 노드에 직접 연결해 GET이나 SET을 보낸다.</p>
-<p>따라서 네트워크 경로가 두 종류다. 하나는 서비스 발견을 위한 경로이고 다른 하나는 실제 데이터를 읽고 쓰는 경로다. 애플리케이션이 Sentinel에 연결됐다는 사실은 새 primary의 데이터 포트에도 접근할 수 있다는 뜻이 아니다.</p>
+<p>따라서 네트워크 경로가 2종류다. 하나는 서비스 발견을 위한 경로이고 다른 하나는 실제 데이터를 읽고 쓰는 경로다. 애플리케이션이 Sentinel에 연결됐다는 사실은 새 primary의 데이터 포트에도 접근할 수 있다는 뜻이 아니다.</p>
 <p>반대로 Redis 데이터 연결이 잘되더라도 Sentinel 주소 발견 경로가 막혀 있으면 장애 전환 뒤 새 주소를 찾지 못할 수 있다.</p>
 <table>
 <thead>
@@ -290,8 +290,8 @@ done
 <p>이 이름은 Redis 안의 key-value 데이터와 별도다. <code>SET logistics-main ...</code>을 실행한다고 Sentinel 감시 그룹이 생성되지 않는다. DNS 이름을 자동으로 만드는 것도 아니다. 같은 문자열을 여러 시스템에서 쓸 수 있지만 어떤 주체가 해석하는 이름인지 구별해야 한다. 클라이언트 설정과 Sentinel 설정의 그룹 이름이 서로 다르면 정상 네트워크에서도 발견이 실패할 수 있다.</p>
 <p>운영 문서에는 논리 이름, 초기 데이터 주소, Sentinel 목록, 애플리케이션이 쓰는 이름을 함께 기록한다. 개발·검증·운영 환경의 이름과 주소를 혼동하지 않도록 해야 한다.</p>
 <p>이름이 사람이 읽기 좋다고 대상 확인을 생략할 수 있는 것은 아니다. 실제로 발견한 주소와 ROLE을 확인하는 절차가 필요하다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-11">배치 예제: 세 프로세스를 한 호스트에 두면 몇 번의 장애를 견디는가</h2>
-</summary><div class="redis-topic-body"><p>감시자 S1·S2·S3를 한 VM에 띄웠다고 하자. 프로세스 하나만 종료되는 사고에서는 나머지가 남을 수 있다. VM 자체가 멈추면 세 감시자가 함께 사라진다. “한 장애를 견딘다”는 말에서 그 장애의 단위가 무엇인지 적지 않으면 서로 다른 설계를 같은 것으로 보게 된다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-11">배치 예제: 프로세스 3개를 한 호스트에 두면 몇 번의 장애를 견디는가</h2>
+</summary><div class="redis-topic-body"><p>감시자 S1·S2·S3를 한 VM에 띄웠다고 하자. 프로세스 하나만 종료되는 사고에서는 나머지가 남을 수 있다. VM 자체가 멈추면 감시자 3명이 함께 사라진다. “한 장애를 견딘다”는 말에서 그 장애의 단위가 무엇인지 적지 않으면 서로 다른 설계를 같은 것으로 보게 된다.</p>
 <p>반대로 각 감시자를 다른 호스트에 두었다고 모든 공통 장애가 제거되는 것도 아니다. 같은 가용 영역, 네트워크 장비, 전원, 운영 계정과 일괄 배포가 공통 원인이 될 수 있다. 독립성은 전부 있거나 전부 없는 이분법보다 <strong>어떤 사고에 대해 독립적인가</strong>라는 질문으로 다루는 편이 정확하다.</p>
 <table>
 <thead>
@@ -309,9 +309,9 @@ done
 <td>호스트·전원·OS</td>
 </tr>
 <tr>
-<td>세 호스트에 하나씩</td>
+<td>호스트 3대에 하나씩</td>
 <td>다른 감시자 유지 가능</td>
-<td>두 감시자 유지 가능</td>
+<td>감시자 2명 유지 가능</td>
 <td>같은 영역·망·배포</td>
 </tr>
 <tr>
@@ -321,10 +321,10 @@ done
 <td>영역 간 통신·공통 권한</td>
 </tr>
 </tbody></table>
-<p>세 개의 감시자가 있는 이유도 “무조건 세 개가 가장 빠르다”가 아니다. 안정된 세 구성원 가운데 두 개는 과반수다. 한 감시자가 사라져도 나머지 두 개가 서로 통신하면 과반 조건을 구성할 수 있다.</p>
-<p>감시자가 두 개면 과반은 두 개이므로 한 개 상실 뒤 남은 하나가 충분하지 않다. quorum 값을 낮추어도 과반 승인이라는 다른 조건은 남는다.</p>
-<p>다만 두 감시자가 남았다는 사실만으로 데이터 서비스가 회복되지는 않는다. 살아 있는 적격 replica가 있어야 하고 제어·데이터 네트워크와 권한, 클라이언트 연결도 필요하다. 숫자 계산은 전환의 필요한 조건 일부를 검토하는 것이지 서비스 복구의 충분조건 전체가 아니다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-12">Java 배치 모델: 호스트 하나씩 지워 보며 남는 조건 계산하기</h2>
+<p>3개의 감시자가 있는 이유도 “무조건 3개가 가장 빠르다”가 아니다. Sentinel이 3개로 구성되어 있으면 2개가 과반수다. 한 감시자가 사라져도 나머지 2개가 서로 통신하면 과반 조건을 구성할 수 있다.</p>
+<p>감시자가 2개면 과반은 2개이므로 1개 상실 뒤 남은 하나가 충분하지 않다. quorum 값을 낮추어도 과반 승인이라는 다른 조건은 남는다.</p>
+<p>다만 감시자 2명이 남았다는 사실만으로 데이터 서비스가 회복되지는 않는다. 살아 있는 적격 replica가 있어야 하고 제어·데이터 네트워크와 권한, 클라이언트 연결도 필요하다. 숫자 계산은 전환의 필요한 조건 일부를 검토하는 것이지 서비스 복구의 충분조건 전체가 아니다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-12">Java 예제: 컴퓨터 1대의 장애로 Sentinel 몇 대가 남는지 계산</h2>
 </summary><div class="redis-topic-body"><p>아래는 배치 검토용 사고 실험이다. 알려진 감시자 집합이 고정되어 있고 살아 있는 호스트들끼리 통신할 수 있다고 가정한다. Redis Sentinel의 실제 멤버십 발견이나 선출 알고리즘은 구현하지 않는다. Java 21에서 실행해 <strong>프로세스 배치와 단일 호스트 상실의 관계</strong>를 확인한다.</p>
 <pre><code class="language-java">import java.util.List;
 import java.util.Set;
@@ -403,45 +403,45 @@ public class SentinelClientConfiguration {
     }
 }
 </code></pre>
-<p>여기서 세 sentinel 주소는 클라이언트가 서비스 발견에 사용할 초기 감시자 목록이다. GET과 SET이 이 세 포트로 번갈아 가며 보내진다는 뜻은 아니다.</p>
+<p>여기서 Sentinel 주소 3개는 클라이언트가 서비스 발견에 사용할 초기 감시자 목록이다. GET과 SET이 이 포트 3개로 번갈아 가며 보내진다는 뜻은 아니다.</p>
 <p>master에 지정한 문자열은 감시 그룹의 논리 이름이다. 이 문자열을 현재 primary의 IP 주소처럼 바꾸면 안 된다. 데이터 노드 주소가 바뀌어도 같은 그룹을 찾는 의도를 표현한다.</p>
 <p>127.0.0.1은 각 프로세스의 네트워크 환경에서 자기 자신을 가리킨다. Java가 컨테이너 안에 있다면 호스트에서 띄운 Sentinel의 루프백과 같다고 가정하면 안 된다.</p>
 <p>이 예제를 복사했는데 연결이 안 되면 먼저 실제 실행 위치와 포트, 네트워크 경로를 확인한다. 인증 오류와 연결 실패를 한 문제로 묶지 않는다.</p>
-<p>클래스의 컴파일은 API 형태를 확인하는 증거다. Spring 컨텍스트가 실제로 시작되고 연결이 생성되며 장애 전환 뒤 새 primary에 요청하는지는 별도 통합 시험이다.</p>
+<p>Java 코드의 컴파일이 성공했다면 작성한 코드가 라이브러리의 메서드 이름과 인자 형식에 맞는다는 사실은 확인할 수 있다. Spring 컨텍스트가 실제로 시작되고 연결이 생성되며 장애 전환 뒤 새 primary에 요청하는지는 별도 통합 시험이다.</p>
 <p>이 예제에는 main이 없고 단독 javac 명령으로 모든 의존성 없이 실행하는 프로그램도 아니다. 코드가 맡는 책임과 필요한 실행 환경을 함께 읽는다.</p>
 <p>실제 프로젝트에서는 자동 구성과 직접 등록한 빈이 어떻게 함께 동작하는지 확인한다. 같은 연결 팩토리를 여러 경로로 정의하거나 기존 Redis 설정을 일부만 덮어쓰면 의도와 다른 빈이 사용될 수 있다.</p>
 <p>설정 파일의 숫자만 바꾸기보다 최종 주입된 연결 구성과 실제 대상 주소를 관측하는 것이 중요하다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-14">구성 파일 보충. 초기 템플릿과 살아 있는 Sentinel 상태를 구별하기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-14">초기 Sentinel 설정 파일과 현재 실행 중인 설정의 차이</h2>
 </summary><div class="redis-topic-body"><p>일반적인 애플리케이션 설정 파일은 배포 시스템이 만들고 프로그램은 읽기만 하는 방식으로 관리할 수 있다. Sentinel의 런타임 설정 파일은 현재 알게 된 구성과 정체성, epoch 같은 상태를 유지하는 데 쓰이는 부분이 있다.</p>
 <p>그래서 읽기 전용 초기 템플릿을 그대로 런타임 파일로 사용하면 문제가 생길 수 있다.</p>
 <p>문제는 파일을 쓰기 가능하게 만드는 한 줄로 끝나지 않는다. 누가 초기 내용을 공급하고 각 Sentinel이 어디에 자기 상태를 보관하고 컨테이너가 재생성될 때 그 상태를 어떻게 유지할지 정해야 한다.</p>
-<p>세 Sentinel이 같은 파일을 공유하며 서로 덮어쓰는 방식도 각자의 정체성과 상태를 다루는 올바른 모델이 아니다.</p>
+<p>Sentinel 3개가 같은 파일을 공유하며 서로 덮어쓰는 방식도 각자의 정체성과 상태를 다루는 올바른 모델이 아니다.</p>
 <p>구성 원본과 런타임 상태의 책임을 나누어 생각하자. 배포 템플릿에는 의도한 초기 정책과 서비스 정보를 담을 수 있다. 실행 중인 Sentinel은 발견하고 채택한 상태를 자기 파일에 갱신한다.</p>
 <p>다음 배포에서 오래된 템플릿으로 최신 상태를 무조건 교체하면 재시작의 의미가 달라질 수 있다. 실제 운영 플랫폼의 지속 저장과 초기화 절차를 검토해야 한다.</p>
 <p>비밀번호가 든 설정 파일 전체를 로그에 출력하지 않는다. 설정값을 조사할 때는 어떤 파일에서 읽었는지와 실제 적용값을 확인한다. 다음 인증 편에서는 앱, Sentinel, replica 사이의 연결에 필요한 권한을 구분하고 역할 전환 뒤에도 확인한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-15">배치 검토 워크숍. 서버 한 칸을 지운 뒤 네 가지 경로를 따라가기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-15">배치 검토 워크숍. 서버 1칸을 지운 뒤 4가지 경로를 따라가기</h2>
 </summary><div class="redis-topic-body"><p>설계도를 그렸다면 가장 비싼 장애 실험부터 할 필요는 없다. 먼저 primary가 있는 상자를 지워 보자. 남은 감시자들이 서로 통신하며 필요한 판단과 승인을 할 수 있는가? 살아 있는 replica 중 후보가 있는가? Sentinel이 그 후보를 제어할 수 있는가? 애플리케이션이 새 주소로 직접 연결할 수 있는가? 각 질문의 증거를 선과 표로 표시한다.</p>
 <p>다음에는 replica가 있는 상자를 지운다. primary가 살아 있어도 최소 replica 쓰기 조건이 깨지는지 확인한다. 장애 전환이 필요 없는 사고인데도 쓰기 가용성이 영향을 받을 수 있다.</p>
 <p>감시자의 과반수만 계산한 설계표에는 이 문제가 보이지 않는다. 데이터 복제의 보호 조건과 제어 계층의 승인 조건을 함께 보아야 한다.</p>
 <p>세 번째는 애플리케이션과 Sentinel 사이의 선을 지워 본다. 기존 데이터 연결은 유지될 수 있지만 새 주소 발견이 필요한 순간 문제가 생길 수 있다. 네 번째는 애플리케이션과 잠재적 새 primary 사이의 선을 지운다.</p>
-<p>감시망이 완벽하게 새 담당자를 정해도 사용자는 여전히 실패를 볼 수 있다. 이 두 사례가 감시망과 데이터망을 나누는 이유다.</p>
+<p>감시망이 완벽하게 새 담당자를 정해도 사용자는 여전히 실패를 볼 수 있다. 이 사례 2개가 감시망과 데이터망을 나누는 이유다.</p>
 <p>실제 검토표에는 비용과 운영 조건도 적는다. 감시자와 데이터 노드가 같은 호스트에 있으면 그 호스트의 점검과 과부하를 함께 겪는다. 자동 확장되는 애플리케이션 프로세스와 수명을 공유하면 감시자 구성도 의도치 않게 변할 수 있다. 배치의 독립성은 하드웨어 위치뿐 아니라 배포와 종료 방식에도 달려 있다.</p>
 </div></details><h2 id="worked-example">Sentinel을 한 호스트에 모으면 어떤 문제가 생길까?</h2>
-<details class="question"><summary>풀이 보기</summary><div class="answer"><p>그 호스트가 멈추면 감시자 세 개가 함께 사라진다. 데이터 노드끼리 복제를 계속하더라도 자동 전환을 결정할 감시자가 없다. 배치도에서 호스트를 하나씩 지우고 남는 감시자와 데이터 사본을 따로 세어 본다.</p></div></details>
+<details class="question"><summary>풀이 보기</summary><div class="answer"><p>그 호스트가 멈추면 감시자 3개가 함께 사라진다. 데이터 노드끼리 복제를 계속하더라도 자동 전환을 결정할 감시자가 없다. 배치도에서 호스트를 하나씩 지우고 남는 감시자와 데이터 사본을 따로 세어 본다.</p></div></details>
 <h2 id="section-16">면접 질문과 답변</h2>
 
 <details class="question"><summary>Sentinel과 replica는 어떻게 다른가요?</summary><div class="answer">
 
 <p>replica는 데이터 사본을 보관하는 데이터 노드입니다. Sentinel은 데이터를 복사하는 대신 상태를 감시하고 전환을 결정하며 주소를 찾도록 돕는 제어 프로세스입니다.</p>
-<p>Sentinel을 세 개 추가해도 데이터 복사본이 세 개 늘지 않습니다. 설계도에는 두 종류를 별도 기호로 그리고 각 장애 때 무엇이 남는지 확인해야 합니다.</p>
+<p>Sentinel을 3개 추가해도 데이터 복사본이 3개 늘지 않습니다. 설계도에는 2종류를 별도 기호로 그리고 각 장애 때 무엇이 남는지 확인해야 합니다.</p>
 </div></details>
 
-<details class="question"><summary>왜 Sentinel 두 개에 quorum 1이면 부족한가요?</summary><div class="answer">
+<details class="question"><summary>왜 Sentinel 2개에 quorum 1이면 부족한가요?</summary><div class="answer">
 
-<p>quorum은 장애 판단 조건이고 실제 전환에는 감시자 과반 승인이 필요합니다. 두 개의 과반은 두 개이므로 한 감시자가 사라지면 승인할 수 없다. 특히 primary와 감시자를 같은 호스트에 둔 두 호스트 구성에서 그 호스트 장애는 데이터 서버와 표 한 개를 동시에 없앱니다.</p>
+<p>quorum은 장애 판단 조건이고 실제 전환에는 감시자 과반 승인이 필요합니다. 2개의 과반은 2개이므로 한 감시자가 사라지면 승인할 수 없다. 특히 primary와 감시자를 같은 호스트에 둔 호스트 2대 구성에서 그 호스트 장애는 데이터 서버와 표 1개를 동시에 없앱니다.</p>
 </div></details>
 
-<details class="question"><summary>Sentinel 세 개를 한 호스트에서 실행하면 HA인가요?</summary><div class="answer">
+<details class="question"><summary>Sentinel 3개를 한 호스트에서 실행하면 HA인가요?</summary><div class="answer">
 
 <p>프로토콜 학습은 가능하지만 호스트 장애 내성은 없습니다. 프로세스 단위 고장만 분리되었을 뿐 전원·커널·네트워크 인터페이스를 공유합니다. 독립 장애 도메인의 범위를 명시하고 한 도메인이 사라졌을 때 과반 감시자와 적격 replica가 남는지 검토해야 합니다.</p>
 </div></details>
@@ -475,31 +475,31 @@ public class SentinelClientConfiguration {
 
 
 <details class="redis-topic"><summary><h2 id="section-17">배포가 감시자를 한꺼번에 지우지 않는지 확인하기</h2>
-</summary><div class="redis-topic-body"><p>장애 도메인을 물리 위치만으로 보면 소프트웨어 배포가 만드는 공통 실패를 놓칠 수 있다. 서로 다른 세 호스트에 감시자가 있어도 같은 배포 작업이 세 프로세스를 동시에 재시작하면 잠시 판단 주체가 모두 사라질 수 있다.</p>
+</summary><div class="redis-topic-body"><p>장애 도메인을 물리 위치만으로 보면 소프트웨어 배포가 만드는 공통 실패를 놓칠 수 있다. 서로 다른 호스트 3대에 감시자가 있어도 같은 배포 작업이 프로세스 3개를 동시에 재시작하면 잠시 판단 주체가 모두 사라질 수 있다.</p>
 <p>자동 확장으로 애플리케이션 인스턴스와 함께 감시자가 제거되는 구조라면 알려진 구성과 실제 실행 수의 관계도 달라진다.</p>
 <p>따라서 정상 운영 절차도 배치 그림에 넣는다. 감시자 점검을 순차로 하는지, 재시작 뒤 현재 그룹과 다른 감시자들을 정상적으로 인식했는지, 다음 대상을 내려도 필요한 조건이 남는지 확인한다. 새 프로세스의 포트가 열렸다는 사실과 감시 집합에 필요한 상태가 준비됐다는 사실은 다르다.</p>
 <p>변경을 되돌릴 때도 현재 primary 주소와 저장된 상태를 먼저 확인한다. 오래된 설정 템플릿을 무조건 복사하면 실제로 채택한 구성과 다른 입력으로 감시자를 시작할 수 있다.</p>
 <p>재현 가능한 초기 구성과 실행 중 상태 보존을 함께 설계해야 한다. 이 항목들은 비용표의 서버 수에는 잘 보이지 않지만 실제 가용성에 영향을 준다.</p>
 </div></details><h2 id="section-18">배치의 필요조건을 정확히 설명하기</h2>
-<details class="question"><summary>Sentinel 세 대가 있으면 Redis 서버 한 대만 있어도 자동 복구되나요?</summary><div class="answer">
+<details class="question"><summary>Sentinel 3대가 있으면 Redis 서버 1대만 있어도 자동 복구되나요?</summary><div class="answer">
 
-<p>감시자 세 대와 데이터 복사본은 다른 자원이다. primary가 사라졌을 때 승격할 적격 replica가 없다면 Sentinel의 판단이 가능해도 대체 데이터를 가진 서버를 새 primary로 만들 수 없다. 감시자가 Redis 데이터셋을 대신 저장하는 것은 아니다.</p>
+<p>감시자 3대와 데이터 복사본은 다른 자원이다. primary가 사라졌을 때 승격할 적격 replica가 없다면 Sentinel의 판단이 가능해도 대체 데이터를 가진 서버를 새 primary로 만들 수 없다. 감시자가 Redis 데이터셋을 대신 저장하는 것은 아니다.</p>
 <p>답변에서는 감시자 수, 데이터 노드 수, 장애 도메인, 클라이언트 경로를 각각 말한다. 어떤 상실 뒤 어떤 후보가 남는지 구체적으로 설명해야 한다. 프로세스 숫자 하나만으로 전체 복구 가능성을 선언하지 않는다.</p>
 </div></details>
 
 <details class="question"><summary>Sentinel은 정상인데 애플리케이션만 장애가 날 수 있나요?</summary><div class="answer">
 
 <p>가능하다. Sentinel이 새 primary를 정확히 안내해도 애플리케이션이 그 주소의 데이터 포트에 접근하지 못하거나 인증이 맞지 않을 수 있다. 클라이언트가 이전 주소와 연결을 계속 사용해도 문제가 생긴다. 서버의 역할 변경과 사용자 요청의 회복은 다른 단계다.</p>
-<p>실제 애플리케이션 위치에서 서비스 발견과 새 데이터 연결을 모두 검사한다. 현재 연결 한 개가 살아 있다는 사실만으로 전환 후 접근성을 증명하지 않는다. 오류 주소와 역할, 발견 및 재연결 시각을 연결해 조사한다.</p>
+<p>실제 애플리케이션 위치에서 서비스 발견과 새 데이터 연결을 모두 검사한다. 현재 연결 1개가 살아 있다는 사실만으로 전환 후 접근성을 증명하지 않는다. 오류 주소와 역할, 발견 및 재연결 시각을 연결해 조사한다.</p>
 </div></details>
 
-<details class="question"><summary>다른 VM 세 대면 장애 도메인이 완전히 독립적인가요?</summary><div class="answer">
+<details class="question"><summary>다른 VM 3대면 장애 도메인이 완전히 독립적인가요?</summary><div class="answer">
 
 <p>어떤 사고에 대한 독립성인지 확인해야 한다. 같은 물리 호스트나 영역, 네트워크 장비, 전원, 일괄 배포를 공유할 수 있다. VM 식별자가 다르다는 사실만으로 모든 공통 원인이 제거되는 것은 아니다.</p>
 <p>배치 검토에서는 대비할 장애의 단위를 먼저 정하고 그 원인으로 함께 사라질 구성 요소를 묶는다. 한 상자를 지운 뒤 남은 감시자와 데이터 후보, 네트워크와 권한이 필요한 조건을 만족하는지 확인한다.</p>
 </div></details>
 
-<details class="question"><summary>Sentinel 연결 주소를 세 개 넣으면 데이터 읽기도 세 곳으로 분산되나요?</summary><div class="answer">
+<details class="question"><summary>Sentinel 연결 주소를 3개 넣으면 데이터 읽기도 3곳으로 분산되나요?</summary><div class="answer">
 
 <p>그 목록은 보통 발견에 사용할 감시자들의 주소다. 일반 데이터 명령은 발견한 Redis 노드로 직접 전송된다. Sentinel을 데이터 프록시나 읽기 분산 노드로 생각하면 포트와 연결 경로를 잘못 설계할 수 있다.</p>
 <p>replica 읽기를 사용할지는 클라이언트의 별도 라우팅과 일관성 정책이다. 오래된 값을 허용하는 업무인지 판단해야 하며, Sentinel 목록의 개수로 결정되지 않는다.</p>

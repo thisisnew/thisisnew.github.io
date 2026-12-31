@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="자바 소스를 컴파일한 클래스 파일은 운영체제별 JVM이 읽습니다. Java 버전과 네이티브 라이브러리까지 호환되는 조건을 살펴봅니다."><title>JVM 01 · JVM과 바이트코드: 같은 클래스 파일이 다른 OS에서 실행되는 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 01 / 16 · JVM과 클래스 파일 · Java 21</p><h1>JVM과 바이트코드: 같은 클래스 파일이 다른 OS에서 실행되는 이유</h1><p class="lead">자바 소스를 컴파일한 클래스 파일은 운영체제별 JVM이 읽습니다. Java 버전과 네이티브 라이브러리까지 호환되는 조건을 살펴봅니다.</p></header><article><section class="walk beginner"><pre><code>javac Hello.java</code></pre><p><code>javac</code>는 자바 소스 파일을 클래스 파일로 변환하는 컴파일러입니다. 소스인 <code>Hello.java</code>를 컴파일하면 JVM이 읽을 <code>Hello.class</code>가 생깁니다. 앞부분은 가상의 Hello 클래스 예시입니다. 실제 실행할 전체 소스는 아래 실습의 Lesson01.java에 있습니다.</p><h3><span class="seq">1</span> 클래스 파일을 복사한다</h3>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="자바 소스를 컴파일한 클래스 파일은 운영체제별 JVM이 읽습니다. Java 버전과 네이티브 라이브러리까지 호환되는 조건을 살펴봅니다."><title>JVM 01 · JVM과 바이트코드: 같은 클래스 파일이 다른 OS에서 실행되는 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-01.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 01 / 16 · JVM과 클래스 파일 · Java 21</p><h1>JVM과 바이트코드: 같은 클래스 파일이 다른 OS에서 실행되는 이유</h1><p class="lead">운영체제(OS)는 맥의 macOS, 서버에서 많이 쓰는 Linux처럼 컴퓨터의 프로그램과 하드웨어를 관리하는 소프트웨어입니다. Java 소스를 JVM이 이해하는 바이트코드라는 형식으로 변환하면 각 운영체제에서 실행되는 JVM이 그 코드를 읽을 수 있습니다.</p><p>예를 들어 맥에서 Hello.java를 컴파일해 Hello.class라는 파일을 만든 뒤 Linux 서버로 옮겨 보겠습니다. 서버에 해당 운영체제와 Java 버전에 맞는 JVM이 설치되어 있다면 같은 클래스 파일을 실행할 수 있습니다. 다만 사용하는 외부 라이브러리나 파일 경로도 호환되어야 합니다.</p></header><article><section class="walk beginner"><pre><code>javac Hello.java</code></pre><p><code>javac</code>는 자바 소스 파일을 클래스 파일로 변환하는 컴파일러입니다. 소스인 <code>Hello.java</code>를 컴파일하면 JVM이 읽을 <code>Hello.class</code>가 생깁니다. 앞부분은 가상의 Hello 클래스 예시입니다. 실제 실행할 전체 소스는 아래 실습의 Lesson01.java에 있습니다.</p><h3><span class="seq">1</span> 클래스 파일을 복사한다</h3>
 <p>이 예시처럼 Hello 클래스 하나와 표준 라이브러리만 사용하면 클래스 파일 하나를 복사해 실행할 수 있습니다. 파일에는 실행 환경의 운영체제 이름을 조회하라는 명령이 들어 있습니다. JVM용 명령을 바이트코드라고 부릅니다.</p>
 <h3><span class="seq">2</span> 각 운영체제의 JVM에서 실행한다</h3>
 <pre><code>java Hello</code></pre>
 <p>맥에는 맥에서 동작하는 JVM, 리눅스에는 리눅스에서 동작하는 JVM을 설치합니다. JVM이 자기 운영체제에서 필요한 작업을 하므로 클래스 파일 자체를 다시 컴파일할 필요는 없습니다.</p>
 <h3><span class="seq">3</span> 실행 결과를 비교한다</h3>
-<p>운영체제 이름은 맥에서 보통 <code>Mac OS X</code>, 리눅스에서 <code>Linux</code>입니다. 바이트코드가 같아도 실행 환경에서 조회한 값은 다를 수 있습니다.</p><p class="lesson-end">단, 양쪽 JVM이 클래스 파일 형식을 지원해야 합니다. Java 21 기본 설정으로 컴파일한 파일을 Java 17 JVM은 읽지 못합니다. 환경별 네이티브 라이브러리나 파일 경로에 의존한다면 그것도 확인해야 합니다.</p><section class="try-it"><h3>서버에도 맥에서 쓰던 java 실행 파일을 복사해야 할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>맥용 실행 파일도 옮긴다</summary><p><strong>설명: </strong>맥용 실행 파일은 맥에 맞게 만들어졌습니다. 서버에는 리눅스용 자바를 설치하고 Hello.class를 옮기면 됩니다.</p></details><details name="choice" class="choice"><summary>서버에 맞는 자바를 쓴다</summary><p><strong>정답: </strong>프로그램이 담긴 클래스 파일을 공유하고, 실행은 각 컴퓨터에 설치된 JVM이 맡습니다.</p></details></section><a class="continue" href="jvm-study-02.html">다음 글 · 자바의 실행 순서: 클래스 초기화와 main →</a></section><details class="extension"><summary>실습 및 추가 설명 (01편)</summary><p class="shortcuts"><a href="#section-6">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">바이트코드와 운영체제 정보</h2><pre><code>System.out.println(20 + 22);
+<p>운영체제 이름은 맥에서 보통 <code>Mac OS X</code>, 리눅스에서 <code>Linux</code>입니다. 바이트코드가 같아도 실행 환경에서 조회한 값은 다를 수 있습니다.</p><p class="lesson-end">단, 양쪽 JVM이 클래스 파일 형식을 지원해야 합니다. Java 21 기본 설정으로 컴파일한 파일을 Java 17 JVM은 읽지 못합니다. 환경별 네이티브 라이브러리나 파일 경로에 의존한다면 그것도 확인해야 합니다.</p><section class="try-it"><h3>서버에도 맥에서 쓰던 java 실행 파일을 복사해야 할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>맥용 실행 파일도 옮긴다</summary><p><strong>설명: </strong>맥용 실행 파일은 맥에 맞게 만들어졌습니다. 서버에는 리눅스용 자바를 설치하고 Hello.class를 옮기면 됩니다.</p></details><details name="choice" class="choice"><summary>서버에 맞는 자바를 쓴다</summary><p><strong>정답: </strong>프로그램이 담긴 클래스 파일을 공유하고, 실행은 각 컴퓨터에 설치된 JVM이 맡습니다.</p></details></section><a class="continue" href="jvm-study-02.html">다음 글 · 자바의 실행 순서: 클래스 초기화와 main →</a></section><details class="extension"><summary>실습 및 추가 설명 (01편)</summary><p class="shortcuts"><a href="#section-6">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">같은 클래스 파일을 각 운영체제의 JVM에서 실행하기</h2><pre><code>System.out.println(20 + 22);
 System.out.println(System.getProperty("os.name"));</code></pre>
-<p>맥에서 이 코드를 담은 <code>Lesson01.java</code>를 컴파일하면 <code>Lesson01.class</code>가 생깁니다. 이 파일만 리눅스에 복사했습니다. 두 컴퓨터 모두 JDK 21을 설치했다고 가정하겠습니다.</p>
+<p>맥에서 이 코드를 담은 <code>Lesson01.java</code>를 컴파일하면 <code>Lesson01.class</code>가 생깁니다. 이 파일만 리눅스에 복사했습니다. 컴퓨터 2대 모두 JDK 21을 설치했다고 가정하겠습니다.</p>
 <h3>맥에서 만든 파일에 맥이라는 답이 들어 있을까?</h3>
-<p>첫 줄은 두 곳 모두 42입니다. 둘째 줄은 보통 맥에서 <code>Mac OS X</code>, 리눅스에서 <code>Linux</code>입니다. 파일에는 실행할 때 운영체제 이름을 조회하라는 명령이 들어 있습니다. 맥에서 미리 이름을 조회해 적어 두지 않습니다.</p>
+<p>첫 줄은 2곳 모두 42입니다. 둘째 줄은 보통 맥에서 <code>Mac OS X</code>, 리눅스에서 <code>Linux</code>입니다. 파일에는 실행할 때 운영체제 이름을 조회하라는 명령이 들어 있습니다. 맥에서 미리 이름을 조회해 적어 두지 않습니다.</p>
 <h3>CPU가 달라도 되는 이유</h3>
 <p>클래스 파일에 담긴 명령을 바이트코드라고 부릅니다. 각 컴퓨터에 설치된 자바 가상 머신(JVM)이 이 명령을 실행합니다. ARM 맥에서는 맥용 JVM이, x86 리눅스에서는 리눅스용 JVM이 같은 파일을 읽습니다.</p><details class="check"><summary>서버에서 첫 줄도 출력하지 못하고 버전 오류가 났다면?</summary><p>개발 PC의 <code>javac -version</code>과 서버 프로세스가 실제 쓰는 <code>java -version</code>을 비교하세요. JDK 21 기본 설정으로 만든 클래스 파일은 Java 17에서 읽을 수 없습니다. 서버가 17이라면 <code>javac --release 17 Lesson01.java</code>로 다시 빌드할 수 있는지 확인합니다.</p></details></section><h2 id="practice">실습: 클래스 파일 호환성</h2><details class="topic" id="section-6"><summary>첫 번째 실습: 실행 환경을 눈으로 확인하기</summary><section>
 <p>아래 코드를 <code>Lesson01.java</code>에 저장합니다. 환경 값을 출력한 뒤 같은 컴파일 결과가 JVM에서 실행되는지 확인합니다. 외부 라이브러리는 필요 없습니다.</p>
@@ -38,9 +38,9 @@ javap -verbose Lesson01
 <p><code>java -version</code>과 <code>javac -version</code>도 각각 확인하세요. PATH가 섞이면 컴파일은 21로 하고 실행은 17로 하는 상황이 생길 수 있습니다. 실행 중인 서비스의 JVM은 내 터미널의 JVM과 다를 수 있으므로 컨테이너 이미지와 프로세스 명령행도 확인해야 합니다.</p>
 </section></details><details class="topic" id="section-11"><summary>빌드는 통과했는데 서버에서 실행되지 않는다면</summary><section>
 <h3>서버가 읽을 수 있는 파일과 사용할 수 있는 API</h3>
-<p>Java 17에서 읽을 수 있는 클래스 파일을 만들었어도 21에서 추가된 메서드를 호출하면 실행에 실패할 수 있습니다. 빌드 옵션을 바꿔 두 조건을 따로 확인해 보겠습니다.</p>
-<p><code>--release 17</code>은 “17에서도 읽을 class 파일을 만든다”보다 넓은 기능입니다. Java 17의 언어 규칙과 표준 API 범위를 대상으로 컴파일하도록 돕습니다. 반면 <code>-source 17 -target 17</code>만 설정하면 컴파일러가 현재 JDK의 더 새로운 표준 API를 보고 컴파일할 여지가 있습니다. 그러면 파일 버전은 오래되었는데 실행 중 필요한 메서드는 없는 모순이 생길 수 있습니다. 빌드 성공은 컴파일 당시 참조한 세계에서의 성공입니다.</p>
-<h3>실제 API를 사용해 경계 확인하기</h3>
+<p>Java 17에서 읽을 수 있는 클래스 파일을 만들었어도 21에서 추가된 메서드를 호출하면 실행에 실패할 수 있습니다. 빌드 옵션을 바꿔 조건 2개를 따로 확인해 보겠습니다.</p>
+<p><code>--release 17</code>은 Java 17이 이해할 클래스 파일을 만들고 Java 17에 있는 표준 기능만 쓸 수 있도록 컴파일합니다. 반면 <code>-source 17 -target 17</code>만 지정하면 현재 설치한 JDK 21의 표준 라이브러리를 참고할 수 있습니다. Java 17에 없는 메서드를 호출하는 코드가 컴파일돼도 실제 Java 17 서버에서 실행하면 해당 메서드를 찾지 못할 수 있습니다.</p>
+<h3>Java API로 실행 중인 운영체제 정보 확인하기</h3>
 <pre><code class="language-java">// file: Deep01.java
 import java.util.List;
 public class Deep01 {
@@ -93,7 +93,7 @@ javac --release 17 Deep01.java
 <details class="question"><summary>심화 면접. --release를 쓰면 하위 Java 버전 호환성이 완전히 보장되나요?</summary><div class="answer"><p><strong>답변:</strong> 자신의 소스를 대상 언어와 class 형식, 표준 API 범위에 맞춰 컴파일하는 데는 도움이 됩니다. 하지만 모든 외부 JAR과 네이티브 코드까지 검증하지는 않습니다. 리플렉션으로 접근하는 API와 운영 환경도 별도로 확인해야 합니다.</p><p><strong>이유:</strong> 컴파일러가 직접 타입 검사하는 참조와 실행 중 동적으로 찾아가는 참조의 범위가 다르기 때문입니다. 문자열로 적은 클래스 이름을 컴파일러가 실행 환경에서 실제로 찾아보는 것은 아닙니다.</p><p><strong>실무 답변:</strong> release 설정에 더해 실제 배포 런타임에서 기동과 핵심 요청 경로를 실행하고 의존성 버전 및 이미지 식별자를 고정하겠습니다. 오류를 발견하면 class 버전·API 연결·환경 의존성 중 어디서 실패했는지 나누겠습니다.</p></div></details>
 
 <p>추가 근거: <a href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/javac.html">javac의 --release 및 교차 컴파일</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#getFirst()">List.getFirst API</a>.</p>
-</section></details><h2 id="case-study">Java 21 파일을 Java 17에서 실행할 때</h2><p class="companion"><a href="#section-11">Deep01.java 코드 보기</a></p>
+</section></details><h2 id="case-study">최신 Java로 만든 클래스 파일을 이전 JVM에서 읽을 수 없는 이유</h2><p class="companion"><a href="#section-11">Deep01.java 코드 보기</a></p>
 <p>에러에 65.0과 61.0이 같이 보이면 어느 쪽이 파일 버전인지부터 읽어 보세요. 65는 Java 21 형식이고 61은 Java 17 형식입니다. 서버가 61까지만 읽는다면 main의 첫 줄에 로그를 넣어도 찍히지 않습니다.</p>
 <p>실행 이미지에서 <code>java -version</code>을 확인하고 빌드 쪽에서 <code>javap -verbose Lesson01</code>로 major version을 찾습니다. 실행 환경을 17로 유지해야 한다면 <code>Lesson01</code>과 <code>Deep01</code>을 각각 --release 17로 컴파일해 보세요. 뒤의 예제는 Java 21에서 추가된 API를 호출하므로 컴파일 단계에서 막힙니다.</p>
 <details class="question"><summary>서버 JVM을 올렸는데 이번에는 네이티브 라이브러리를 못 읽는다면?</summary><div class="answer"><p>class 형식 문제를 통과한 겁니다. 오류에 나온 라이브러리가 컨테이너 안에 있는지, 리눅스용인지, 실행 중인 CPU 아키텍처와 맞는지 확인하세요.</p></div></details>
@@ -170,9 +170,9 @@ javac --release 17 Deep01.java
 <p>JVM은 클래스 파일의 형식과 타입 사용을 검사한 뒤 다른 클래스와 연결하고 초기화합니다. 스레드별 실행 상태와 메모리를 관리하며 예외 처리도 수행합니다. 단순히 바이트코드를 기계어로 바꾸는 도구만은 아닙니다.</p>
 <p>HotSpot은 실행 중 자주 쓰이는 코드에 JIT 최적화도 적용합니다. 이때 바이트코드 한 줄이 항상 기계 명령 한 줄에 대응하는 것은 아닙니다. 메서드 호출이 인라이닝으로 사라지거나 여러 계산이 합쳐질 수는 있습니다. 그래도 프로그램에서 확인할 수 있는 결과와 동작은 유지해야 합니다. JVMS는 모든 구현에 특정 JIT나 GC 알고리즘을 강제하지 않습니다.</p>
 <p><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-2.html#jvms-2.13">공식 문서: 공개 설계와 구현 자유</a></p>
-</section></details><details class="topic" id="section-7"><summary>클래스 파일의 이식성을 제한하는 네 가지 조건</summary><section>
+</section></details><details class="topic" id="section-7"><summary>클래스 파일의 이식성을 제한하는 4가지 조건</summary><section>
 <p><strong>버전:</strong> JDK 21로 만든 일반 class 파일은 Java 17 JVM이 읽을 수 없습니다. 반대로 최신 JVM이 오래된 class 파일을 지원하는 경우가 많지만, 제거된 API나 달라진 실행 환경까지 자동 복구하지는 않습니다.</p>
-<p><strong>네이티브 의존성:</strong> JNI로 연결하는 <code>.so</code>나 <code>.dylib</code>는 OS와 CPU에 맞아야 합니다. Java 코드가 이식 가능해도 연결된 네이티브 라이브러리가 x86 전용이면 ARM 실행이 막힐 수 있습니다.</p>
+<p>Java에서 운영체제나 CPU에 맞춰 만든 다른 언어의 프로그램을 호출할 수 있습니다. JNI(Java Native Interface)는 이 연결에 사용하는 기능입니다. 예를 들어 Linux의 <code>.so</code>, macOS의 <code>.dylib</code> 파일을 호출하면 해당 운영체제와 CPU에서 실행 가능한 파일이어야 합니다. Java 소스가 호환돼도 x86 전용 라이브러리는 ARM JVM에서 사용할 수 없습니다.</p>
 <p><strong>환경 의존성:</strong> JVM이 같아도 절대 경로와 기본 시간대는 다를 수 있습니다. 파일 권한이나 외부 시스템이 돌려주는 응답도 환경에 따라 달라집니다. 입고 마감 시각을 서버 기본 시간대에 맡긴 코드는 배포 환경에서 다른 날짜를 만들 수 있습니다.</p>
 <p><strong>메모리·CPU 예산:</strong> 프로그램의 의미가 같다는 것은 같은 지연 시간과 처리량을 보장한다는 뜻이 아닙니다. JVM이 정상 실행되어도 작은 컨테이너 메모리 한도를 초과하면 OS가 종료할 수 있습니다. 이 경계는 16편에서 진단합니다.</p>
 </section></details><details class="topic" id="section-8"><summary>장애 사례: 배포하자마자 UnsupportedClassVersionError</summary><section>
@@ -181,14 +181,14 @@ javac --release 17 Deep01.java
 </section></details><details class="topic" id="section-9"><summary>JVM과 Docker의 차이</summary><section>
 <p>JVM이 제공하는 실행 규칙은 클래스 파일, 객체, 메모리, 예외에 적용됩니다. Docker의 컨테이너는 애플리케이션을 실행하는 프로세스와 그 주변 환경을 격리합니다. 따라서 Docker 이미지 내부에도 실행할 JVM이 필요합니다.</p>
 <p>Linux 컨테이너 안에서도 Java 프로그램에는 JVM과 표준 라이브러리가 필요합니다. 반대로 JVM을 쓴다고 파일·네트워크·프로세스 권한이 컨테이너처럼 자동 격리되는 것은 아닙니다.</p>
-<p>Spring도 별도 층입니다. Spring은 JVM 위에서 실행되는 라이브러리·프레임워크이며 객체를 만들고 연결하고 요청을 처리하는 규칙을 제공합니다. Spring Bean을 GC가 아니라 Spring이 만들었다고 해서 Heap 밖의 특별한 메모리에 존재하는 것은 아닙니다. Bean 객체 역시 Java 객체이고, 컨테이너의 참조가 수명에 영향을 줄 수 있습니다.</p>
+<p>Spring은 웹 요청 처리를 비롯해 Java 애플리케이션에 필요한 객체를 만들고 서로 연결하는 기능을 제공하는 프레임워크입니다. Spring이 생성하고 관리하는 객체를 빈(Bean)이라고 부릅니다. 예를 들어 Spring이 주문 서비스 객체를 생성하면 이 객체도 일반 Java 객체와 같은 JVM 힙에 저장됩니다. Spring이 그 객체를 계속 참조하고 있다면 GC가 메모리에서 정리할 수 없습니다.</p>
 <p>따라서 장애 질문을 계층별로 나누세요. class 버전 오류라면 컴파일 버전과 JVM 버전을 확인합니다. Bean 생성 실패는 애플리케이션 구성과 초기화를 살펴볼 단서입니다. 파일 권한 오류는 OS·컨테이너 환경을, 메모리 한도를 넘겨 종료된 경우는 프로세스 전체의 자원 사용량을 확인해야 합니다. 같은 'Java 서비스 시작 실패'라도 처음 실패한 계층이 다릅니다.</p>
 <details class="question"><summary>심화 Q. JVM이 바이트코드를 검증하면 외부에서 받은 코드를 안전하게 실행할 수 있나요?</summary><div class="answer"><p>형식과 타입이 올바른지 검사하는 것과, 자원 사용량이나 접근 권한을 제한하는 것은 다릅니다. 검증을 통과한 코드도 끝없이 계산하거나 메모리를 소비할 수 있습니다. 허용된 파일과 네트워크에 접근할 수도 있습니다. 따라서 검증 통과만으로 신뢰할 수 없는 프로그램이 완전히 격리됐다고 설명하면 안 됩니다.</p><p>예를 들어 무한 루프는 올바른 바이트코드일 수 있습니다. 실제 실행 권한과 자원 제한은 배포 환경과 별도 격리 설계에서 다루어야 합니다.</p></div></details>
 
 </section></details><details class="topic" id="section-10"><summary>소스 파일, 클래스 파일, 실행 중인 프로세스</summary><section>
 <p>컴파일이 끝나도 프로그램이 실행된 것은 아닙니다. <code>.java</code>는 <strong>소스 파일</strong>이고, <code>.class</code>는 컴파일러가 만든 <strong>클래스 파일</strong>입니다. <code>java</code>라는 <strong>명령</strong>을 실행하면 JVM이 프로그램을 시작합니다.</p>
 <p>클래스 파일은 디스크에 저장된 데이터이므로 그 자체가 CPU나 메모리를 계속 사용하는 것은 아닙니다. 실행 명령을 내려 프로세스가 만들어져야 실행 상태가 생깁니다.</p>
-<p>프로세스는 운영체제가 관리하는 실행 중인 프로그램 단위라고 생각하면 됩니다. 같은 <code>Lesson01.class</code>를 두 터미널에서 실행하면 일반적으로 별개의 Java 프로세스 두 개가 생깁니다. 두 프로세스가 같은 클래스 파일을 읽어도 Java의 static 변수와 Heap이 자동으로 공유되는 것은 아닙니다. 배포 서버를 두 대로 늘렸는데 <code>static int requestCount</code>가 전체 요청 수를 세지 못하는 이유도 여기서 출발합니다.</p>
+<p>프로세스는 운영체제가 관리하는 실행 중인 프로그램 단위라고 생각하면 됩니다. 같은 <code>Lesson01.class</code>를 터미널 2개에서 실행하면 일반적으로 별개의 Java 프로세스 2개가 생깁니다. 프로세스 2개가 같은 클래스 파일을 읽어도 Java의 static 변수와 Heap이 자동으로 공유되는 것은 아닙니다. 배포 서버를 2대로 늘렸는데 <code>static int requestCount</code>가 전체 요청 수를 세지 못하는 이유도 여기서 출발합니다.</p>
 <table>
 <thead>
 <tr>
@@ -225,14 +225,14 @@ javac --release 17 Deep01.java
 </tbody></table>
 <h3>같은 덧셈이 여러 환경에서 실행되는 과정을 따라가자</h3>
 <p><code>20 + 22</code>를 계산하는 메서드를 만들었다고 합시다. javac는 결과를 JVM이 이해하는 형식으로 표현합니다. 특히 20 + 22처럼 상수만의 식은 컴파일 시 42로 접힐 수 있어 실행 시 덧셈 명령이 남는다고 단정하지 않습니다. Linux x86용 HotSpot은 x86에서 실행되는 방식으로, Linux ARM용 HotSpot은 ARM에서 실행되는 방식으로 같은 동작을 구현합니다. 프로그램은 42를 얻어야 하지만 내부에서 사용하는 기계 명령이나 컴파일 시점, 실행 시간까지 같아야 하는 것은 아닙니다.</p>
-<p>JVM 사양은 정수 두 개를 더했을 때 어떤 결과가 나와야 하는지 정합니다. 그 계산을 매번 해석할지, 자주 쓰는 코드를 기계어로 바꿔 둘지는 구현에 따라 달라집니다. HotSpot은 이런 결정을 내리는 JVM 구현 중 하나입니다.</p>
-<h3>작은 실습: 도구 버전을 두 번 확인하는 이유</h3>
+<p>JVM 사양은 정수 2개를 더했을 때 어떤 결과가 나와야 하는지 정합니다. 그 계산을 매번 해석할지, 자주 쓰는 코드를 기계어로 바꿔 둘지는 구현에 따라 달라집니다. HotSpot은 이런 결정을 내리는 JVM 구현 중 하나입니다.</p>
+<h3>작은 실습: 도구 버전을 2번 확인하는 이유</h3>
 <pre><code class="language-sh">java -version
 javac -version
 javac --release 21 Lesson01.java
 java -cp . Lesson01
 </code></pre>
-<p>첫 두 명령의 버전을 함께 확인하세요. PATH 설정에 따라 실행기와 컴파일러가 서로 다른 설치 경로를 가리킬 수 있습니다. <code>--release 21</code>은 소스 문법, 생성할 클래스 파일 버전, 사용 가능한 표준 API의 범위를 Java 21 대상으로 맞추는 데 쓰입니다. 그러나 외부 의존 라이브러리까지 자동으로 Java 21 호환으로 다시 만들어 주지는 않습니다.</p>
+<p>첫 명령 2개의 버전을 함께 확인하세요. PATH 설정에 따라 실행기와 컴파일러가 서로 다른 설치 경로를 가리킬 수 있습니다. <code>--release 21</code>은 소스 문법, 생성할 클래스 파일 버전, 사용 가능한 표준 API의 범위를 Java 21 대상으로 맞추는 데 쓰입니다. 그러나 외부 의존 라이브러리까지 자동으로 Java 21 호환으로 다시 만들어 주지는 않습니다.</p>
 <p><code>-cp .</code>의 점은 현재 디렉터리를 클래스 검색 경로에 넣겠다는 뜻입니다. 실행할 때는 <code>Lesson01.class</code>가 아니라 클래스 이름 <code>Lesson01</code>을 전달합니다. 패키지가 있다면 그 이름까지 포함한 클래스 이름과 올바른 검색 루트가 필요합니다. “파일이 있는데 실행이 안 된다”는 상황에서는 파일 존재 여부 다음으로 <strong>클래스 이름과 검색 경로의 관계</strong>를 확인해야 합니다.</p>
 <details class="question"><summary>확인 문제. 개발 PC에서 실행된 class 파일이면 서버에서도 실행된다고 확정할 수 있나요?</summary><div class="answer"><p><strong>판단:</strong> 아직 확정할 수 없습니다. 서버 JVM이 클래스 파일 버전을 지원해야 하고 필요한 표준 API와 외부 의존성, 네이티브 라이브러리 및 운영 환경도 맞아야 합니다.</p><p><strong>추적 예:</strong> 개발 PC에서는 JDK 21로 실행하고 서버에서는 JDK 17로 실행하면 Java 21 클래스 파일을 읽는 단계에서 실패할 수 있습니다. 양쪽 모두 21이어도 특정 OS용 네이티브 라이브러리만 포함했다면 다른 OS에서 실패할 수 있습니다.</p><p><strong>꼬리질문:</strong> Docker를 쓰면 전부 해결될까요? 이미지로 사용자 공간과 실행 환경을 고정하는 데 도움이 되지만 CPU 아키텍처, 호스트 자원 제한, 외부 설정과 서비스 의존성까지 사라지는 것은 아닙니다. 배포 산출물과 실제 실행 조건을 함께 검증해야 합니다.</p></div></details>
 

@@ -6,16 +6,16 @@
 <a class="series-home" href="/?category=suite#archive">INBOUND-AI-SUITE 개발기 · 전체 목록 →</a>
 <header><p class="meta">INBOUND-AI-SUITE 개발기 01 / 03</p><h1>Claude Code로 여러 저장소를 함께 보기</h1></header>
 <article>
-<p>기능 하나를 바꿀 때 저장소 하나만 보면 안 되는 일이 많다. 백엔드 API의 응답을 바꾸면 그 응답을 쓰는 프론트엔드 코드도 확인해야 한다. 같은 API를 부르는 다른 서비스가 있다면 그 코드도 함께 봐야 한다.</p>
-<p>그런데 Claude Code는 실행한 폴더를 중심으로 일한다. 백엔드 저장소에서 실행하면 프론트엔드나 다른 서비스 코드까지 함께 확인하도록 설정하기가 번거로웠다. 저장소 여러 개를 하나의 작업 폴더에서 함께 읽을 수 있게 하면 편할 거라 생각했다.</p>
-<p>그렇게 만든 게 <a href="https://github.com/thisisnew/ai-suite">INBOUND-AI-SUITE</a>다. 첫 커밋은 2026년 1월 9일로 DOUGLAS보다 앞선다. 사내 도구로 쓰고 있지만 설치형 앱은 아니다. 실행할 명령을 모아둔 셸 스크립트와 Claude Code가 참고할 Markdown 파일이 들어 있는 폴더다.</p>
-<h2>코드를 복사하지 않고 링크로 연결했다</h2>
-<p>각 저장소를 <code>projects</code> 폴더에 심볼릭 링크로 연결했다. 심볼릭 링크는 다른 위치의 파일이나 폴더를 가리키는 이름이다. 예를 들어 <code>projects/backend</code>가 실제 백엔드 저장소 경로를 가리킨다면, 원본을 복사할 필요 없이 그 경로에서 코드를 읽을 수 있다.</p>
-<p>다만 심볼릭 링크에 연결된 코드를 수정하면 원래 저장소의 파일이 바뀐다. 복사본을 만드는 방식이 아니다. 이 점을 <code>CLAUDE.md</code>와 <code>README</code>에 모두 적어뒀다.</p>
-<p>링크를 매번 수동으로 추가하기 번거로워 <code>setup.sh</code>라는 스크립트를 만들었다. 실행 후 추가를 선택하고 저장소 경로를 넣으면 링크를 만든다. 삭제를 선택할 때는 링크만 없애고 원본은 지우지 않는다. 사람마다 저장소를 받아둔 경로가 다르므로 <code>projects</code> 폴더는 Git에 올리지 않았다.</p>
-<p>폴더를 한곳에 모아둔다고 Claude Code가 관계된 저장소를 저절로 모두 확인해주는 것은 아니다. 그래서 <code>CLAUDE.md</code>에 작업을 시작하기 전 <code>projects</code>에서 저장소 목록을 보고 프로젝트 사이의 관계를 확인하라고 적었다. 브랜치 정책과 코딩 규칙은 저장소마다 다르므로 각 프로젝트의 기존 규칙을 따르게 했다.</p>
+<p>웹사이트의 기능 1개를 수정할 때 여러 프로젝트의 코드를 봐야 할 때가 있다. 데이터를 저장하고 처리하는 서버 프로그램을 백엔드, 사용자 화면을 담당하는 프로그램을 프론트엔드라고 한다. 프론트엔드가 백엔드에 데이터를 요청하는 방법을 API라고 부른다. 백엔드 API가 돌려주는 데이터를 바꾸면 프론트엔드가 그 데이터를 사용하는 부분도 함께 확인해야 한다.</p>
+<p>코드와 변경 이력을 보관하는 Git 저장소는 프로젝트마다 따로 관리되는 경우가 많다. 그런데 AI 개발 도구인 Claude Code는 실행한 폴더를 중심으로 작업한다. 백엔드 저장소에서 실행했을 때 프론트엔드나 다른 서비스의 코드도 확인하도록 매번 설정하기 번거로웠다. 여러 저장소를 1개의 작업 폴더에서 찾아 읽을 수 있으면 편할 거라 생각했다.</p>
+<p>그렇게 만든 게 <a href="https://github.com/thisisnew/ai-suite">INBOUND-AI-SUITE</a>다. Git에 처음 변경 사항을 남긴 날짜는 2026년 1월 9일로 DOUGLAS보다 앞선다. 사내 도구로 쓰고 있지만 Mac 앱처럼 별도로 설치해야 하는 프로그램은 아니다. 컴퓨터가 실행할 명령을 기록한 셸 스크립트와 AI가 참고할 지시문을 담은 Markdown 파일을 모아 둔 폴더다.</p>
+<h2>원본 코드를 복사하지 않고 링크로 연결했다</h2>
+<p>각 저장소를 <code>projects</code> 폴더 안에 심볼릭 링크로 연결했다. 심볼릭 링크는 다른 위치에 있는 파일이나 폴더를 가리키도록 만들어 둔 링크다. 예를 들어 <code>projects/backend</code>라는 이름으로 내 PC의 실제 백엔드 코드 폴더를 연결해 두면, 코드 자체를 복사하지 않아도 Claude Code가 그 경로로 접근할 수 있다.</p>
+<p>연결된 경로에서 코드를 수정하면 원래 저장소의 파일이 바뀐다. 링크는 복사본이 아니라 원본을 가리키기 때문이다. 이 점을 Claude Code용 지시문 파일인 <code>CLAUDE.md</code>와 사람이 읽는 사용 안내서인 <code>README</code>에 모두 적어 뒀다.</p>
+<p>매번 손으로 링크를 만드는 것이 번거로워 <code>setup.sh</code>라는 명령 실행 파일을 만들었다. 실행 후 추가를 선택하고 저장소 폴더가 있는 실제 경로를 입력하면 링크를 만든다. 삭제를 선택하면 링크만 없애고 원본 코드는 건드리지 않는다. 사람마다 자기 PC에 저장소를 저장해 둔 경로가 달라서 <code>projects</code> 폴더는 Git에 올리지 않았다.</p>
+<p>폴더를 한곳에 모아 뒀다고 AI가 관련된 저장소를 저절로 모두 확인하지는 않는다. 그래서 <code>CLAUDE.md</code>에 작업을 시작할 때 <code>projects</code>에서 저장소 목록을 확인하고 프로젝트 사이에서 데이터를 주고받는 방식도 살펴보라고 적었다. Git에서 작업 이력을 나누는 브랜치를 관리하는 방법과 코드를 작성하는 규칙은 프로젝트마다 다르다. 각 프로젝트의 기존 규칙을 따르게 했다.</p>
 </article>
-<nav class="dougle-nav" aria-label="INBOUND-AI-SUITE 개발기 연재 이동"><a href="/?category=suite#archive">연재 목록</a><a rel="next" href="/posts/suite-dev-02.html">02. 티켓부터 PR까지 이어지는 네 단계 →</a></nav>
+<nav class="dougle-nav" aria-label="INBOUND-AI-SUITE 개발기 연재 이동"><a href="/?category=suite#archive">연재 목록</a><a rel="next" href="/posts/suite-dev-02.html">02. 티켓부터 PR까지 이어지는 4단계 →</a></nav>
 </main>
 </body>
 </html>

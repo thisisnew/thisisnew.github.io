@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="BGSAVE가 시작될 때의 상태가 파일에 남는 과정을 살펴보고 저장 성공 시각과 복원 시각을 구분한다."><title>Redis 04 · Redis RDB: 스냅샷의 시점과 복원 범위 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-04.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 04 / 30 · 기초부터 읽기</p><h1>Redis RDB: 스냅샷의 시점과 복원 범위</h1><p class="lead">BGSAVE가 시작될 때의 상태가 파일에 남는 과정을 살펴보고 저장 성공 시각과 복원 시각을 구분한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">오전 10시 재고 10개로 RDB 저장을 시작했다. 10시 3분에 주문 한 개가 들어왔고 파일 저장은 10시 5분에 끝났다. 이 파일로 복원하면 재고는 9개가 아닐 수 있다. 저장이 끝난 시간과 파일에 기록된 데이터 시점이 다르기 때문이다.</p>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">메모리와 영속성</h2>
-<p><code>SET stock:7 10</code>은 메모리의 키와 값을 변경한다. 곧바로 GET으로 읽을 수 있다. 프로세스 종료 뒤에도 데이터를 복원하도록 파일에 남기는 일을 영속성(persistence)이라고 한다.</p>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="BGSAVE가 시작될 때의 상태가 파일에 남는 과정을 살펴보고 저장 성공 시각과 복원 시각을 구분한다."><title>Redis 04 · Redis RDB: 스냅샷의 시점과 복원 범위 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-04.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 04 / 30 · 기초부터 읽기</p><h1>Redis RDB: 스냅샷의 시점과 복원 범위</h1><p class="lead">BGSAVE가 시작될 때의 상태가 파일에 남는 과정을 살펴보고 저장 성공 시각과 복원 시각을 구분한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">오전 10시 재고 10개로 RDB 저장을 시작했다. 10시 3분에 주문 1개가 들어왔고 파일 저장은 10시 5분에 끝났다. 이 파일로 복원하면 재고는 9개가 아닐 수 있다. 저장이 끝난 시간과 파일에 기록된 데이터 시점이 다르기 때문이다.</p>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">Redis가 꺼졌다 켜져도 데이터를 남기려면</h2>
+<p>Redis에 SET stock:7 10을 보내면 7번 상품의 재고 키에 10이 저장된다. GET stock:7을 보내면 이 값을 읽을 수 있다. 그러나 RAM은 프로그램이 종료되거나 전원이 꺼지면 내용이 사라질 수 있다.</p><p>종료되기 전에 데이터를 파일로 저장하고 다음 실행 때 그 파일로부터 데이터를 되살리는 기능을 영속성(persistence)이라고 한다. RDB는 Redis 메모리의 특정 시점 상태를 디스크 파일에 저장하는 방법이다.</p>
 <p>가령 Java 애플리케이션에서 <code>Map</code>의 내용을 가끔 파일로 저장하고 실행 때 파일을 다시 읽는 프로그램을 만들 수 있다. 파일 저장 이후 Map에서 바뀐 내용은 다음 저장까지 파일에 들어가지 않는다. Redis의 RDB(Redis Database)도 메모리의 상태를 특정 시점 기준으로 파일에 남기는 방식이다. 이렇게 순간의 상태를 기록한 것을 스냅샷이라고 부른다.</p>
 <h2 id="lesson-2">SAVE와 BGSAVE의 차이</h2>
 <p>수 GiB의 데이터를 파일에 쓰면서 고객 요청을 계속 받아야 한다. <code>SAVE</code>는 동기 저장 명령이라 완료될 때까지 일반 명령 처리가 막힌다. <code>BGSAVE</code>는 자식 프로세스에서 파일을 작성하기 때문에 부모가 요청을 처리할 수 있다.</p>
@@ -12,7 +12,7 @@
 <h2 id="lesson-3">새 파일 작성 중 장애가 발생하면</h2>
 <p>BGSAVE의 자식은 기존 RDB를 즉시 덮어쓰지 않는다. 임시 파일을 작성해 완료되면 기존 파일을 교체한다. 위 예에서 10시 4분에 서버가 종료되면 이번 저장은 완료되지 않았다. 이전에 성공한 파일이 9시 50분의 것이라면 그 파일을 복구 후보로 본다.</p>
 <p>저장 시작 시각, 완성 시각, 파일이 복원 가능한지 확인한 시각은 모두 다르다. <code>LASTSAVE</code>는 마지막으로 성공한 저장의 시각을 확인하는 데 쓸 수 있지만, 그 스냅샷에 마지막 주문이 담긴 시각을 직접 알려주는 값은 아니다. <code>INFO persistence</code>로 작업 진행 여부나 마지막 백그라운드 저장 성공 상태도 확인할 수 있다. 해당 파일이 실제로 안전하게 복원되는지는 별도 검사해야 한다.</p>
-<h2 id="lesson-4">자동 저장 조건의 의미</h2>
+<h2 id="lesson-4">Redis는 언제 RDB 파일을 만들까?</h2>
 <p><code>save 60 1000</code>은 저장 조건에 경과 시간과 변경량을 함께 쓰는 예다. 60초마다 정각에 무조건 저장하는 의미가 아니다. 조건을 충족하면 저장을 시도하며 디스크 공간 부족 등의 이유로 실패할 수도 있다.</p>
 <p>따라서 최신 성공한 RDB가 얼마나 오래됐는지와 실제 데이터가 어느 시점인지 확인해야 한다. 10시 6분 장애 후 10시 5분 완성된 파일을 사용했더라도 스냅샷이 10시 시점이었다면 마지막 6분 동안의 변경을 잃을 수 있다. 1분이라고 계산하면 안 된다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">RDB가 마지막 상태를 어떻게 남기는지 살펴보기</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편의 별도 실습 Redis에서만 실행한다. 테스트 Redis 내 파일을 작성할 수 있어야 한다. 이 작은 예제는 저장이 완료된 뒤 값을 변경하고 비교하는 것이지 전원 장애를 재현하는 시험은 아니다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>SET study:rdb:stock 10</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>저장하려는 값이다.</p></li><li><div class="redis-lab-command"><code>BGSAVE</code></div><p class="redis-lab-expected"><strong>예상: </strong>Background saving started (가능한 경우)</p><p>별도 저장 작업을 시작한다.</p></li><li><div class="redis-lab-command"><code>INFO persistence</code></div><p class="redis-lab-expected"><strong>예상: </strong>rdb_bgsave_in_progress:0, rdb_last_bgsave_status:ok 확인</p><p>작업 완료를 확인한 후 다음 단계로 간다.</p></li><li><div class="redis-lab-command"><code>SET study:rdb:stock 9 / GET study:rdb:stock (각각 실행)</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK / "9"</p><p>메모리 값은 바뀌었지만 앞서 완료된 RDB는 그 뒤의 변경을 자동으로 담지 않는다.</p></li></ol><div class="redis-lab-conclusion"><p>이 예제에서는 RDB 파일을 실제로 다른 인스턴스에 복원해야 10으로 돌아오는 사실을 검증할 수 있다. 아래 심화 실습의 복원 절차가 그 단계다. 단순히 현재 GET이 9라는 것만으로 파일의 상태까지 알 수는 없다.</p></div><p class="redis-lab-proof"><strong>실제 확인: 10을 기록한 RDB가 생성된 뒤 원본 값을 9로 바꾸었다. 해당 RDB를 별도 테스트 Redis에서 시작하니 10이 복원됐다. 전원 장애 시험은 아니다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
@@ -24,7 +24,7 @@
 10시 05분  파일 저장 완료</code></pre><section class="try-it" id="lesson-check"><h3>10시 4분에 서버가 멈췄다면 이번 파일을 믿어도 될까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>직전에 완성된 파일부터 확인한다</summary><p><strong>맞습니다.</strong> 이번 저장은 아직 끝나지 않았습니다. 복원에 실제 쓸 수 있는 완성본을 찾아야 합니다.</p></details><details name="choice" class="choice"><summary>이번 저장의 시작 시점까지 무조건 복원된다</summary><p><strong>다시 생각해 보세요.</strong> 시작했다고 파일이 완성된 것은 아닙니다. 이전 성공 시점까지 거슬러 갈 수 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-05.html">다음 글 · Redis AOF: 쓰기 기록, fsync, rewrite →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>10시 5분에 완성된 RDB에 왜 10시 3분 주문이 없을까?</strong></p>
 <p><code>BGSAVE</code>로 만든 파일은 자식 프로세스가 갈라져 나온 시점의 데이터를 담는다. 파일이 완성된 시각을 기준으로 복구 범위를 계산하면 그사이 들어온 쓰기를 놓친다.</p>
 <p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-9">격리 실습: 사진 이후의 변경은 복원되지 않는다</a> · <a href="#worked-example">10시 06분에 장애가 나면 손실 구간은 1분일까?</a> · <a href="#section-23">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">스냅샷을 만드는 동안 들어온 주문</a></li>
-<li><a href="#section-2">성공 응답과 복구 가능한 기록을 분리해서 보기</a></li>
+<li><a href="#section-2">쓰기 성공 응답을 받은 뒤 재시작하면 데이터는 어떻게 될까?</a></li>
 <li><a href="#section-3">무엇을 잃어도 되는지 먼저 정하기</a></li>
 <li><a href="#section-4">RDB의 핵심은 특정 시점의 상태</a></li>
 <li><a href="#section-5">SAVE와 BGSAVE의 차이</a></li>
@@ -40,14 +40,14 @@
 <li><a href="#section-15">시간 순서: 스냅샷 시작, 완료, 복사, 검증 시점</a></li>
 <li><a href="#section-16">내부 원리: 자식이 파일을 쓰는 동안 부모는 무엇을 하는가</a></li>
 <li><a href="#section-17">파일: 원자적 교체와 완전한 안전은 같은 말이 아니다</a></li>
-<li><a href="#section-18">실습 해설. 원본 서버와 복원 서버를 분리하는 이유</a></li>
+<li><a href="#section-18">실습에서 원본 Redis와 복원할 Redis를 따로 실행하는 이유</a></li>
 <li><a href="#section-19">Java 예제: 복구 지점과 현재 상태를 별도 객체로 다루기</a></li>
 <li><a href="#section-20">복구 검증: TTL은 백업 중에도 시간이 흐른다</a></li>
 <li><a href="#section-21">장애 대응: 저장 실패 때 무작정 재시작하면 왜 위험한가</a></li>
 <li><a href="#section-22">설계 연습. 복구된 Redis와 살아 있는 MySQL의 시간이 다를 때</a></li>
 <li><a href="#worked-example">10시 06분에 장애가 나면 손실 구간은 1분일까?</a></li>
 <li><a href="#section-23">면접 질문과 답변</a></li>
-<li><a href="#section-24">복구를 시간과 증거로 설명하기</a></li>
+<li><a href="#section-24">RDB를 만든 시각과 실제 복원한 값으로 복구 확인하기</a></li>
 <li><a href="#section-25">공식 자료</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">스냅샷을 만드는 동안 들어온 주문</h2>
 </summary><div class="redis-topic-body"><p>저장을 시작할 때 주문 730번까지 있었다. 부모는 새 주문을 받고 자식은 처음에 보던 내용을 파일에 적는다. 이 파일 하나만 복원하면 어떤 주문이 남을까?</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>10시 00분</td><td>fork 시점에 주문 730번이 있다.</td></tr>
@@ -55,7 +55,7 @@
 <tr><td>10시 05분</td><td>완성된 RDB에는 730번까지만 있다.</td></tr></tbody></table>
 <p><strong>영속성, persistence</strong>는 프로세스가 사라진 후에도 상태를 복원할 수 있도록 내구성 있는 저장 장치에 기록하는 성질이다. <strong>복제, replication</strong>는 다른 Redis 인스턴스에 상태를 전달하는 것이고, <strong>백업</strong>은 실수나 장애로부터 돌아갈 별도 복구 지점을 보관하는 것이다. 셋은 서로 보완하지만 대체 관계가 아니다. 잘못된 쓰기는 복제본에도 전달되고, 같은 디스크가 망가지면 로컬 영속성 파일도 함께 사라질 수 있다.</p>
 <p>RDB로 복원할 수 있는 시점과 다른 노드에 복제된 시점은 다를 수 있다. 설치한 버전과 저장 장치 조건에 따라 세부 동작을 확인해야 한다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">Redis persistence</a></p>
-</div></details><details class="redis-topic"><summary><h2 id="section-2">성공 응답과 복구 가능한 기록을 분리해서 보기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-2">쓰기 성공 응답을 받은 뒤 재시작하면 데이터는 어떻게 될까?</h2>
 </summary><div class="redis-topic-body"><p>사용자가 입고 확정 버튼을 눌렀고 화면에 성공이 표시되었다. 이때 무엇이 성공했는지 구체적으로 물어야 한다. HTTP 요청을 처리한 것인지, Redis 메모리의 값을 바꾼 것인지, MySQL 트랜잭션을 커밋한 것인지, 디스크에 복구 가능한 기록을 남긴 것인지가 다를 수 있다. 화면의 한 단어로 여러 시스템의 보장을 모두 표현할 수는 없다.</p>
 <p>Redis의 SET 성공은 해당 명령의 의미에 따른 저장이 수행되었다는 응답이다. 하지만 어떤 영속성 정책과 복제 구성이 있는지 모른 채 “그러므로 전원이 끊겨도 반드시 남는다”라고 이어 말할 수는 없다.</p>
 <p>내구성은 실패 종류에 대한 계약이다. 프로세스만 종료되는 경우, OS가 재시작되는 경우, 디스크가 사라지는 경우, 호스트가 모두 소실되는 경우의 복구 경로가 다르다.</p>
@@ -219,7 +219,7 @@ redis-cli -h 127.0.0.1 -p 16383 GET lab:snapshot-marker
 redis-cli -h 127.0.0.1 -p 16383 GET lab:after-snapshot
 </code></pre>
 <p>예상 결과는 잔액 100, marker <code>before</code>, 스냅샷 이후 키의 부재다. 원본 서버의 잔액은 90이므로 <strong>원본의 현재 상태와 복구 지점의 상태가 다르다</strong>는 사실을 직접 비교할 수 있다. 이는 RDB 버그가 아니라 의도한 시점 복원이다. 실습을 반복하면서 덮어쓰거나 다른 저장이 수행되었다면 결과가 달라질 수 있으므로 단계와 파일 생성 시각을 기록한다.</p>
-<p>종료할 때는 두 실습 포트에만 <code>SHUTDOWN NOSAVE</code>를 보낸다. 업무 프로세스를 강제 종료하거나 파일을 삭제하는 명령은 필요하지 않다. 위 결과는 예상 관찰이며 이 문서의 작성 환경에서 실행해 얻은 측정값이라고 주장하지 않는다.</p>
+<p>종료할 때는 실습 2개 포트에만 <code>SHUTDOWN NOSAVE</code>를 보낸다. 업무 프로세스를 강제 종료하거나 파일을 삭제하는 명령은 필요하지 않다. 위 결과는 예상 관찰이며 이 문서의 작성 환경에서 실행해 얻은 측정값이라고 주장하지 않는다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-10">복원 검증에서 키 개수만 세면 놓치는 것</h2>
 </summary><div class="redis-topic-body"><p>원본과 복원본이 모두 1,000개 키라고 하자. 키 수가 같아도 값이 다를 수 있고 자료형이 바뀌었을 수 있으며 TTL이 잘못되었을 수 있다. 따라서 <code>DBSIZE</code>는 출발점일 뿐 데이터 정합성의 완전한 증명이 아니다.</p>
 <p>검증 대상을 업무 의미로 나눈다. 카운터라면 음수가 돼도 되는지, Hash라면 필수 필드가 있는지 확인한다. 목록의 처리 순서가 업무에 맞는지도 살펴본다. 캐시라면 원본에서 다시 만들 수 있는지 확인해야 한다.</p>
@@ -255,7 +255,7 @@ return order;
 </summary><div class="redis-topic-body"><p>RPO를 처음 들으면 복구 시스템의 전문용어처럼 느껴진다. 쉽게는 “얼마나 최근까지의 일을 잃어도 되는가?”라는 질문이다. RTO는 “얼마나 오래 서비스를 못 써도 되는가?”라는 질문이다.</p>
 <p>둘은 독립적이다. 오래된 백업을 아주 빨리 띄우면 복구 시간은 짧아도 데이터 손실이 클 수 있다. 최신 데이터를 모두 복원하더라도 몇 시간이 걸리면 업무가 오래 멈출 수 있다.</p>
 <p>입고 현장에서 상품명 조회 캐시를 잃는 상황을 생각하자. 이름은 DB에 있으므로 Redis 데이터 손실이 직접 수량 오류를 만들지는 않을 수 있다. 그러나 모든 PDA가 동시에 DB를 조회하면서 화면이 느려지면 업무가 멈춘다.</p>
-<p>이 경우 영속성 파일을 활용한 재가열, 요청 제한, 필요한 상품부터 채우는 순서가 RTO에 영향을 준다. “캐시니까 손실 허용”이라는 한 문장으로 끝낼 수 없는 이유다.</p>
+<p>이 경우 저장해 둔 파일을 읽어 캐시를 미리 채우는 작업, 요청 제한, 필요한 상품부터 채우는 순서가 RTO에 영향을 준다. “캐시니까 손실 허용”이라는 한 문장으로 끝낼 수 없는 이유다.</p>
 <p>반대로 입고 확정 수량을 Redis에만 저장하는 가정을 해 보자. 5분 전으로 돌아가면 그 5분 동안 확정된 수량을 잃을 수 있다. 작업자는 이미 물건을 다음 구역으로 옮겼는데 시스템은 처리하지 않은 것으로 보게 된다.</p>
 <p>이런 업무에서는 누락을 찾아 다시 구성할 수 있는 독립적인 이력과 중복 처리 방지가 필요하다. RDB 주기를 줄이는 것만으로 전체 업무 복구가 해결되지는 않는다.</p>
 <p>복구 목표는 장애 종류별로 적는 편이 좋다. 프로세스 장애라면 로컬 파일이 남아 있을 수 있다. 호스트 장애라면 다른 노드나 원격 백업이 필요할 수 있다. 리전 장애라면 같은 리전의 복제본과 파일이 모두 영향을 받을 수 있다. <strong>어느 장애에서 어느 사본을 사용할지</strong>를 먼저 정한 뒤 그 사본의 최신성과 복원 시간을 측정한다.</p>
@@ -339,7 +339,7 @@ return order;
 <p>원격 백업을 기준으로 하는 장애에서는 원격 전송과 보존 상태까지 봐야 한다. 같은 파일을 다루어도 어떤 시계를 보고 있는지 명확해야 한다.</p>
 <p>그렇다고 모든 운영 시스템에서 스냅샷의 정확한 내부 기준 시각을 하나의 지표로 쉽게 얻을 수 있다는 뜻은 아니다. 작업 시작·종료 로그, 애플리케이션 marker, 백업 메타데이터를 함께 설계해야 할 수 있다.</p>
 <p>근사치로 판단한다면 그 오차를 여유에 포함한다. 관측할 수 없는 것을 정확히 안다고 가정하기보다 불확실성을 문서에 남기는 편이 안전하다.</p>
-<p>백업 파일 이름에 시각을 넣는 것만으로도 충분하지 않다. 이름을 붙인 시각과 데이터 기준 시각이 다를 수 있기 때문이다. 파일 이름은 식별자이고 파일 안의 데이터 경계와 메타데이터는 별도 증거다. 날짜가 최신이라는 이유로 복구 대상 파일을 고르는 실수를 피해야 한다.</p>
+<p>백업 파일 이름에 시각을 넣는 것만으로도 충분하지 않다. 이름을 붙인 시각과 데이터 기준 시각이 다를 수 있기 때문이다. 파일 이름은 구별하기 위한 이름이다. 복구 전에 파일의 작성 기록과 실제 데이터가 언제의 상태인지 따로 확인해야 한다. 날짜가 최신이라는 이유로 복구 대상 파일을 고르는 실수를 피해야 한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-16">내부 원리: 자식이 파일을 쓰는 동안 부모는 무엇을 하는가</h2>
 </summary><div class="redis-topic-body"><p>부모 Redis는 클라이언트 명령을 처리하는 프로세스다. 백그라운드 저장 경로에서는 자식 프로세스가 기준 상태를 읽어 파일을 만든다. 이 분리는 파일 전체를 쓰는 동안 부모가 모든 요청을 완전히 멈추는 방식을 피하는 데 도움이 된다. 하지만 자식이 있다는 이유로 부모의 비용이 0이 되는 것은 아니다.</p>
 <p>우선 fork를 만드는 순간의 작업이 있다. 메모리 본문을 모두 즉시 복사하지 않아도 프로세스와 주소 공간 관리에 비용이 든다. 그 다음 부모가 공유 페이지를 변경하면서 COW가 발생할 수 있다.</p>
@@ -351,8 +351,8 @@ return order;
 <p>작업이 실패하면 부모는 실패 상태를 관측하고 관련 지표를 갱신한다. 예전의 정상 RDB가 남아 있을 수도 있다. 따라서 “dump.rdb가 있으니 이번 저장이 성공했다”는 판단은 틀릴 수 있다. 파일 존재, 이번 작업의 완료, 선택한 파일의 세대는 서로 다른 확인 항목이다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-17">파일: 원자적 교체와 완전한 안전은 같은 말이 아니다</h2>
 </summary><div class="redis-topic-body"><p>새 RDB를 쓰는 동안 기존 정상 파일을 계속 제자리에서 조금씩 덮어쓴다면, 중간 실패 때 기존 파일과 새 파일 모두 불완전해질 위험이 있다. 임시 파일에 새 결과를 만들고 성공 후 최종 이름으로 교체하는 방식은 이런 종류의 중간 상태 노출을 줄인다.</p>
-<p>책의 새 판을 완성한 뒤 표지를 바꾸는 것과, 독자가 읽고 있는 책의 페이지를 한 장씩 갈아 끼우는 것의 차이로 생각할 수 있다.</p>
-<p>여기서 원자적 교체는 파일 이름을 통해 관찰하는 교체 경계에 대한 설명이다. 어떤 파일 시스템과 저장 장치에서도 전원 손실에 대한 모든 보장이 자동으로 같아진다는 뜻은 아니다.</p>
+<p>책의 새 판을 완성한 뒤 표지를 바꾸는 것과, 독자가 읽고 있는 책의 페이지를 1장씩 갈아 끼우는 것의 차이로 생각할 수 있다.</p>
+<p>여기서 파일을 원자적으로 교체한다는 것은 기존 파일 대신 새 파일이 같은 이름으로 나타나는 교체 과정에서 다른 프로그램이 작성 중인 일부만 읽지 않도록 한다는 뜻이다. 하지만 파일 이름을 바꾸는 데 성공했다는 것과 전원이 꺼져도 저장된 데이터가 디스크에 온전히 남는 것은 다른 문제다. 전원 장애 후 파일이 남는지는 파일 시스템과 저장 장치, 동기화 방식 등을 함께 확인해야 한다.</p>
 <p>원자성과 내구성을 나누어 읽어야 한다. 교체 중간의 섞인 파일을 보지 않는 것과 교체 후 파일이 하드웨어 장애를 견디는 것은 다른 질문이다.</p>
 <p>백업 도구는 완성된 파일을 복사해야 한다. 임시 파일을 발견했다고 최신 결과로 선택하면 아직 작성 중일 수 있다. 최종 파일도 이전 작업의 정상 결과일 수 있으므로 원하는 작업과 연결해야 한다. 백업의 최신성은 파일이 정상적으로 열리는지만으로 판정되지 않는다.</p>
 <p>복사한 파일의 해시를 비교하면 전송 전후 바이트가 같은지 확인하는 데 도움이 된다. 하지만 같은 바이트가 업무상 올바른 시점이라는 뜻은 아니다. 이미 잘못된 데이터가 들어 있는 파일을 정확히 복사할 수도 있다. <strong>전송 무결성, 파일 형식 유효성, 업무 데이터 정합성</strong>은 각각 다른 검사다.</p>
@@ -391,10 +391,10 @@ return order;
 </tr>
 </tbody></table>
 <p>검사를 여러 개 하는 이유는 같은 확인을 반복하기 위해서가 아니다. 서로 다른 실패를 구별하기 위해서다. 이 표를 이해하면 “체크섬 맞으니까 복구 완료” 같은 성급한 결론을 피할 수 있다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-18">실습 해설. 원본 서버와 복원 서버를 분리하는 이유</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-18">실습에서 원본 Redis와 복원할 Redis를 따로 실행하는 이유</h2>
 </summary><div class="redis-topic-body"><p>앞의 실습은 원본 Redis와 복원 Redis를 서로 다른 포트와 디렉터리로 실행한다. 이는 단순한 편의가 아니다. 복원 실험 중 원본 파일을 덮어쓰거나 원본 데이터를 바꿔 버리면, 무엇이 원래 상태였는지 비교할 기준을 잃는다. 원본과 실험 대상을 분리하면 실패해도 관찰할 기준이 남는다.</p>
 <p>원본에 balance=100을 저장한 뒤 BGSAVE 완료를 확인한다. 그 다음 원본을 90으로 바꾼다. 파일을 복원한 서버에서는 100이 보이고 원본에서는 90이 보일 것으로 예상한다.</p>
-<p>두 서버가 다른 값을 보이는 것은 실습의 성공 조건이다. 둘이 항상 같아야 한다고 생각하면 스냅샷의 목적을 잘못 이해한 것이다.</p>
+<p>서버 2대가 다른 값을 보이는 것은 실습의 성공 조건이다. 둘이 항상 같아야 한다고 생각하면 스냅샷의 목적을 잘못 이해한 것이다.</p>
 <p><code>lab:snapshot-marker=before</code>는 복구 지점을 식별하기 위한 작은 표식이다. 표식도 일반 키이므로 언제 썼는지 중요하다. 스냅샷 이후에 쓴 표식은 그 스냅샷에 포함될 것이라고 기대할 수 없다. 실제 백업 배치에서는 표식과 작업 메타데이터를 어떤 순서로 기록하는지 정의해야 한다. 표식만 있으면 모든 시점 문제가 해결된다고 생각하지 않는다.</p>
 <p>복원 서버에서 <code>lab:after-snapshot</code>을 조회했을 때 없어야 한다. 저장 시작 후 바꾼 값과 저장 시작 후 만든 키를 각각 확인하면 해당 RDB에 포함되는 시점을 알 수 있다. 이 검증은 강제 종료하지 않고 별도 Redis에 스냅샷을 로딩하기만 해도 가능하다.</p>
 <p><code>SHUTDOWN NOSAVE</code>를 사용하는 것은 실습 종료 시 새 저장으로 관찰한 파일을 다시 바꾸지 않으려는 의도다. 이 명령을 운영 종료의 일반 권장 방식으로 복사하면 안 된다. 실습에서는 영속성을 꺼 둔 작은 별도 인스턴스와 복사한 파일만 다룬다. 명령의 안전성은 문자열 자체가 아니라 대상과 목적, 현재 상태에 달려 있다.</p>
@@ -477,7 +477,7 @@ public final class RedisSnapshotLesson {
 </summary><div class="redis-topic-body"><p>가상의 주문 500번이 MySQL에서는 확정 상태이고 Redis의 오래된 스냅샷에서는 대기 상태라고 하자. 복구된 Redis가 먼저 응답한다고 그 값을 최종 진실로 취급하면 이미 확정한 주문을 다시 처리할 수 있다.</p>
 <p>데이터의 권위가 MySQL에 있다면 Redis는 그 기준에 맞춰 재생성하거나 무효화해야 한다. 응답 속도가 데이터의 권위를 결정하지 않는다.</p>
 <p>중복 방지 키도 같은 문제를 가진다. Redis 스냅샷 이후에 처리한 요청의 ID가 복구본에는 없을 수 있다. 클라이언트가 재시도하면 새 요청처럼 보일 수 있다.</p>
-<p>업무상 두 번 실행하면 안 되는 변경을 Redis의 짧은 기억에만 의존했는지 검토해야 한다. DB 고유 제약이나 영속적인 업무 이력과 연결하는 이유가 여기서 나온다.</p>
+<p>업무상 2번 실행하면 안 되는 변경을 Redis의 짧은 기억에만 의존했는지 검토해야 한다. DB 고유 제약이나 영속적인 업무 이력과 연결하는 이유가 여기서 나온다.</p>
 <p>반대로 오래된 락이나 진행 상태가 남아 있으면 이미 끝난 작업을 아직 실행 중이라고 볼 수 있다. TTL과 소유권, 최종 업무 상태 대조가 필요하다. 단순히 “키가 있으면 처리 중”이라는 조건이 복구 뒤에도 유효한지 질문해야 한다.</p>
 <p>복구는 저장된 바이트를 읽는 기술 작업인 동시에 애플리케이션 상태 머신을 현재 현실과 맞추는 작업이다.</p>
 <p>설계 검토에서는 데이터별로 복구 후 행동을 한 줄씩 적어 보자. 상품 이름 캐시는 원본 조회로 갱신한다. 작업 확정은 DB 이력으로 판정한다. 임시 대기열은 약속한 재입장 정책을 따른다.</p>
@@ -506,7 +506,7 @@ public final class RedisSnapshotLesson {
 <details class="question"><summary>save 300 100이면 RPO가 300초인가요?</summary><div class="answer">
 
 <p>그렇게 단정할 수 없다. 시간과 변경 조건, 작업 시작 지연, 저장 소요 시간, 실패, 외부 백업 전송 시점이 모두 영향을 준다. 최근 성공 스냅샷이 실제로 언제의 상태인지와 그 파일이 어디에 보관되어 있는지를 기준으로 RPO를 평가한다.</p>
-<p>설정값은 계획이고, 검증된 복구 지점의 나이는 증거다. 특히 리전 장애와 단일 프로세스 장애의 복구 경로를 분리해야 한다.</p>
+<p>설정상 5분마다 파일을 저장하더라도 실제 복구 시험에서 얼마나 최근 데이터가 복원되는지를 확인해야 한다. 특히 리전 장애와 단일 프로세스 장애의 복구 경로를 분리해야 한다.</p>
 </div></details>
 
 <details class="question"><summary>실행 중인 Redis의 dump.rdb를 복사해도 되나요?</summary><div class="answer">
@@ -533,7 +533,7 @@ public final class RedisSnapshotLesson {
 <p>대표 샘플과 업무별 불변식, 복구 지점 marker를 확인하고 앱에서 실제로 읽어 본다. 프로세스가 시작된 것만으로 복원이 성공했다고 판단할 수는 없다.</p>
 </div></details>
 
-<h2 id="section-24">복구를 시간과 증거로 설명하기</h2>
+<h2 id="section-24">RDB를 만든 시각과 실제 복원한 값으로 복구 확인하기</h2>
 <details class="question"><summary>스냅샷 파일이 방금 완성됐는데 왜 몇 분 전 값으로 복원되나요?</summary><div class="answer">
 
 <p>파일 완성 시각과 데이터 기준 시점이 다르기 때문이다. 백그라운드 저장 동안 부모는 새 요청을 처리할 수 있고 자식은 기준 시점의 상태를 파일로 만든다. 저장이 오래 걸렸다면 완료 직전의 쓰기가 그 스냅샷에 들어 있다고 기대할 수 없다.</p>

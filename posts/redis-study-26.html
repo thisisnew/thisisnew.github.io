@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버 인증서, CA, Java truststore를 이해하고 인증서 교체 뒤 기존 연결과 새 연결을 따로 검증한다."><title>Redis 26 · Redis TLS와 인증서: 새 연결이 실패할 때 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-26.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 26 / 30 · 기초부터 읽기</p><h1>Redis TLS와 인증서: 새 연결이 실패할 때</h1><p class="lead">서버 인증서, CA, Java truststore를 이해하고 인증서 교체 뒤 기존 연결과 새 연결을 따로 검증한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">오전 9시에 앱 A가 TLS 연결을 만들었다. 10시에 Redis의 인증서를 교체한 뒤 11시에 새로 배포한 앱 B만 연결에 실패했다. 기존 연결은 인증서가 바뀌었다고 바로 새 핸드셰이크를 하지 않을 수 있다. 새 연결에서 어떤 검증이 실패했는지 확인해야 한다.</p>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="서버 인증서, CA, Java truststore를 이해하고 인증서 교체 뒤 기존 연결과 새 연결을 따로 검증한다."><title>Redis 26 · Redis TLS와 인증서: 새 연결이 실패할 때 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-26.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 26 / 30 · 기초부터 읽기</p><h1>Redis TLS와 인증서: 새 연결이 실패할 때</h1><p class="lead">서버 인증서, CA, Java truststore를 이해하고 인증서 교체 뒤 기존 연결과 새 연결을 따로 검증한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">오전 9시에 앱 A가 TLS 연결을 만들었다. 10시에 Redis의 인증서를 교체한 뒤 11시에 새로 배포한 앱 B만 연결에 실패했다. 기존에 인증을 마치고 연결된 앱 A는 인증서가 바뀌어도 연결 절차(핸드셰이크)를 새로 진행하지 않을 수 있다. 새 연결에서 어떤 검증이 실패했는지 확인해야 한다.</p>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">TLS가 필요한 이유</h2>
-<p>Redis의 평문 연결에서 AUTH를 실행하는 것만으로는 전송 데이터가 보호되지 않는다. 네트워크 트래픽에 접근할 수 있다면 비밀번호와 명령 내용을 읽거나 변조할 위험이 있다.</p>
-<p>이 문제를 해결하기 위해 TLS(Transport Layer Security)를 사용한다. TLS는 네트워크 통신을 암호화할 뿐 아니라 연결하려는 서버의 신원을 확인하는 절차도 제공한다. 앱이 Redis 비밀번호를 내밀기 전에, 지금 자신과 연결하고 있는 상대가 믿을 수 있는 서버인지 확인하는 것이다.</p>
-<p>두 서버가 TLS를 처음 시작할 때 암호화에 필요한 조건을 협의하고 인증서를 검증한다. 이 초기 연결 절차를 <strong>핸드셰이크</strong>라고 부른다. 정상 연결이 완성된 뒤에 Redis의 실제 명령을 암호화된 연결에서 주고받는다.</p>
+<p>Redis와 Java 앱이 통신할 때 명령과 값은 네트워크를 통해 전달된다. 평문 통신은 보낸 데이터를 암호화하지 않은 상태로 전송하는 것을 말한다. AUTH 명령에 비밀번호를 넣어 로그인했어도 평문 연결이라면 통신 자체의 내용이 보호되는 것은 아니다.</p><p>TLS(Transport Layer Security)는 네트워크로 보내는 데이터를 암호화하고 연결 상대가 믿을 수 있는 서버인지 확인할 수 있도록 하는 통신 프로토콜이다. 데이터를 볼 수 있는 위치에 공격자가 있을 때 비밀번호나 주문 데이터가 그대로 읽히는 위험을 줄인다.</p>
+<p>TLS를 사용하는 경우 Java 앱은 Redis 비밀번호를 보내기 전에 먼저 연결 상대가 믿을 수 있는 서버인지 확인한다.</p>
+<p>서버 2대가 TLS를 처음 시작할 때 암호화에 필요한 조건을 협의하고 인증서를 검증한다. 이 초기 연결 절차를 <strong>핸드셰이크</strong>라고 부른다. 정상 연결이 완성된 뒤에 Redis의 실제 명령을 암호화된 연결에서 주고받는다.</p>
 
-<h2 id="lesson-2">서버 인증서와 CA</h2>
+<h2 id="lesson-2">연결하려는 Redis 서버가 맞는지 인증서로 확인하는 과정</h2>
 <p>앱이 redis.internal.example에 연결할 때 서버는 이름, 공개키, 유효 기간 등의 정보가 포함된 인증서를 보낸다. 이름을 누구나 적을 수 있기 때문에 인증기관(CA)의 서명 등을 검증해 인증서의 신뢰성을 확인한다.</p>
 <p><strong>CA</strong>는 인증서를 발급하거나 그 신원을 확인해 주는 기관이다. 기업 내부 CA를 쓰는 경우도 있다. 앱은 이미 신뢰하는 CA 정보를 가지고 있다. Redis의 인증서가 신뢰하는 CA에 연결되는 서명 경로를 갖고 있는지 검사한다. 서버는 인증서의 공개키에 대응하는 개인키를 실제로 보유하고 있다는 사실도 TLS 절차에서 증명한다. 개인키는 서버만 보관하고 공유하지 않는다.</p>
 <p>인증기관이 맞는지만 확인해서는 충분하지 않다. 예를 들어 Redis 대신 다른 서버가 같은 CA에서 발급받은 인증서를 보내도 앱이 속지 않도록, 실제 접속한 이름과 인증서에 허용된 이름도 비교한다. 일반적으로 SAN(Subject Alternative Name) 항목에 해당 호스트명이 들어 있는지 확인한다. 인증서의 유효기간 또한 검사한다.</p>
@@ -18,43 +18,43 @@
 <p>A는 왜 멀쩡한가? Spring Redis 클라이언트는 보통 연결을 재사용한다. A가 계속 9시에 만든 연결로 통신한다면 명령을 보낼 때마다 서버의 새 인증서를 처음부터 검증할 필요가 없다. 하지만 네트워크 문제 등으로 A도 연결이 끊겨 다시 시작하면 B와 같은 오류가 날 수 있다. 물론 인증서 교체가 Redis 재시작이나 기존 연결 종료를 수반했다면 A도 새로 연결해야 한다. 이 예시는 인증서가 바뀐 뒤에도 기존 연결이 유지된 상황이다.</p>
 
 <h2 id="lesson-4">Java truststore와 TLS 오류</h2>
-<p>Java 클라이언트는 서버 인증서 검증에 사용하는 신뢰 저장소(truststore)를 둔다. JVM 기본 설정을 사용하는지 Redis 라이브러리에서 별도로 지정한 저장소를 사용하는지도 확인해야 한다.</p>
+<p>Java 클라이언트는 서버 인증서 검증에 신뢰 저장소(truststore)를 사용할 수 있다. 신뢰 저장소는 믿을 수 있는 인증기관의 인증서 등을 보관해 둔 곳이다. 서버가 보내는 인증서를 검증할 때 이 저장소를 참고한다. JVM 기본 설정을 사용하는지 Redis 라이브러리에서 별도로 지정한 저장소를 사용하는지도 확인해야 한다.</p>
 <table>
 <thead><tr><th>확인할 위치</th><th>실패하는 가상의 예</th></tr></thead>
 <tbody>
 <tr><td>TCP 연결</td><td>Redis가 해당 포트에서 연결을 받지 않거나 네트워크에서 막힌다.</td></tr>
-<tr><td>TLS 서명 검증</td><td>새 CA를 앱이 신뢰하지 않거나 인증서 체인이 빠졌다.</td></tr>
+<tr><td>TLS 서명 검증</td><td>새 CA를 앱이 신뢰하지 않거나 인증서가 믿을 수 있는 인증기관까지 어떤 서명으로 이어지는지이 빠졌다.</td></tr>
 <tr><td>TLS 이름 검증</td><td>인증서에 <code>redis.internal.example</code>만 있는데 앱은 다른 이름 또는 IP로 접속했다.</td></tr>
 <tr><td>Redis 사용자 인증</td><td>TLS 연결이 성공한 뒤 AUTH에 사용한 사용자 이름이나 비밀번호가 잘못됐다.</td></tr>
 <tr><td>Redis 명령 권한</td><td>로그인까지 성공했지만 GET 또는 특정 키의 권한이 없다.</td></tr>
 </tbody>
 </table>
 <p>mTLS(상호 TLS)를 사용하는 환경이라면 서버뿐 아니라 앱도 인증서를 제시한다. Redis 서버에서 앱의 인증서를 믿지 못할 때도 TLS 연결이 실패한다. TLS 연결과 Redis의 AUTH·ACL은 각각 확인할 대상이 다르다.</p>
-<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">인증서 문제를 나눠 진단하는 연습</h2><p class="redis-lab-link"><a href="#section-6">로컬 TLS 실습 환경 준비 →</a></p><p>26편의 심화 TLS 실습을 직접 구성한 로컬 서버가 있을 때만 적용한다. 인증서를 검증하지 않는 옵션으로 우회하지 않는다. 아래는 상황별 예상 관찰이다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>올바른 CA와 서버 이름으로 새 TLS 연결</code></div><p class="redis-lab-expected"><strong>예상: </strong>정상 연결과 PONG (필요 인증 별도)</p><p>서버 인증서와 클라이언트 신뢰가 맞을 때 연결 가능하다.</p></li><li><div class="redis-lab-command"><code>예시: 다른 CA를 신뢰하도록 한 테스트 클라이언트</code></div><p class="redis-lab-expected"><strong>예상: </strong>인증서 검증 오류</p><p>서버가 살아 있어도 신뢰하지 못하면 연결을 거절해야 한다.</p></li><li><div class="redis-lab-command"><code>예시: 인증서의 허용 이름 목록(SAN)에 없는 이름으로 테스트 접속</code></div><p class="redis-lab-expected"><strong>예상: </strong>호스트 이름 검증 오류 가능</p><p>인증서의 식별 이름과 앱 설정의 호스트가 맞아야 한다.</p></li><li><div class="redis-lab-command"><code>TLS 성공 이후 잘못된 Redis 계정으로 로그인하는 시험</code></div><p class="redis-lab-expected"><strong>예상: </strong>Redis 인증 오류</p><p>TLS 단계의 성공은 Redis 계정 권한의 성공과 다르다.</p></li></ol><div class="redis-lab-conclusion"><p>Spring에서 서버 이름·truststore/CA·인증서 체인·유효기간을 점검한다. 기존 연결만 보고 교체 성공을 판단하지 말고, 새 연결로 명령까지 보내 올바른 결과를 확인한다. 실제 CA와 개인키는 운영 저장소 밖으로 가져오지 않는다.</p></div></section>
+<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">인증서 문제를 나눠 진단하는 연습</h2><p class="redis-lab-link"><a href="#section-6">로컬 TLS 실습 환경 준비 →</a></p><p>26편의 심화 TLS 실습을 직접 구성한 로컬 서버가 있을 때만 적용한다. 인증서를 검증하지 않는 옵션으로 우회하지 않는다. 아래는 상황별 예상 관찰이다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>올바른 CA와 서버 이름으로 새 TLS 연결</code></div><p class="redis-lab-expected"><strong>예상: </strong>정상 연결과 PONG (필요 인증 별도)</p><p>서버 인증서와 클라이언트 신뢰가 맞을 때 연결 가능하다.</p></li><li><div class="redis-lab-command"><code>예시: 다른 CA를 신뢰하도록 한 테스트 클라이언트</code></div><p class="redis-lab-expected"><strong>예상: </strong>인증서 검증 오류</p><p>서버가 살아 있어도 신뢰하지 못하면 연결을 거절해야 한다.</p></li><li><div class="redis-lab-command"><code>예시: 인증서의 허용 이름 목록(SAN)에 없는 이름으로 테스트 접속</code></div><p class="redis-lab-expected"><strong>예상: </strong>호스트 이름 검증 오류 가능</p><p>인증서의 식별 이름과 앱 설정의 호스트가 맞아야 한다.</p></li><li><div class="redis-lab-command"><code>TLS 성공 이후 잘못된 Redis 계정으로 로그인하는 시험</code></div><p class="redis-lab-expected"><strong>예상: </strong>Redis 인증 오류</p><p>TLS 단계의 성공은 Redis 계정 권한의 성공과 다르다.</p></li></ol><div class="redis-lab-conclusion"><p>Spring에서 서버 이름·truststore/CA·인증서가 믿을 수 있는 인증기관까지 어떤 서명으로 이어지는지·유효기간을 점검한다. 기존 연결만 보고 교체 성공을 판단하지 말고, 새 연결로 명령까지 보내 올바른 결과를 확인한다. 실제 CA와 개인키는 운영 저장소 밖으로 가져오지 않는다.</p></div></section>
 <p>위 항목들을 실제로 구분해 보려면 운영 서비스가 아니라 테스트 환경에서 한 가지 조건만 바꾼다. 예를 들어 신뢰 저장소만 바꿔 검증 오류가 나는지 확인한 뒤 원래대로 되돌린다. 인증서 검사를 끄는 방식으로는 어떤 조건이 맞지 않았는지 알 수 없다.</p>
 
 <h2 id="lesson-5">교체 후 새 연결 검증</h2>
 <p>기존 연결에서 GET이 성공했다는 사실만으로 새 인증서 검증에 성공했다고 말할 수 없다. 새 연결을 만들어 TLS, AUTH, 실제 명령을 차례로 확인한다. CA를 바꾸는 경우 앱이 새 CA를 신뢰할 수 있도록 배포 순서를 계획한다.</p>
 <p>Redis의 TLS 옵션은 연결 경로마다 검토해야 한다. TLS 포트를 열었다고 평문 포트가 자동으로 닫히는 것은 아니다. 앱에서 Redis로 가는 연결 외에도 복제 서버, Sentinel이나 Cluster 노드끼리 통신하는 경로가 있다. 실제 사용하는 Redis 버전의 설정과 연결 구성을 각각 확인해야 한다.</p>
-<p>처음의 상황으로 돌아오면 A는 계속 동작하고 B만 실패했다는 현상에서 알 수 있는 것은 두 앱의 접속 시점이 다르다는 사실이다. 실제로 어느 단계에서 실패했는지는 접속 오류와 서버가 새 연결에 제시하는 인증서를 확인해서 판단한다. 연결을 재사용하는 서비스에서는 새 연결 검증까지 마친 뒤 교체를 완료하는 것이 안전하다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>09시  기존 앱이 연결을 맺음
+<p>처음의 상황으로 돌아오면 A는 계속 동작하고 B만 실패했다는 현상에서 알 수 있는 것은 앱 2개의 접속 시점이 다르다는 사실이다. 실제로 어느 단계에서 실패했는지는 접속 오류와 서버가 새 연결에 제시하는 인증서를 확인해서 판단한다. 연결을 재사용하는 서비스에서는 새 연결 검증까지 마친 뒤 교체를 완료하는 것이 안전하다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>09시  기존 앱이 연결을 맺음
 10시  서버 인증서 교체
-11시  새 앱이 처음 연결을 시도</code></pre><section class="try-it" id="lesson-check"><h3>기존 연결에서 조회가 되면 교체가 성공했다고 볼까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>새 연결도 정상인지 확인한다</summary><p><strong>맞습니다.</strong> 기존 연결은 교체 전의 인증서로 만들어졌을 수 있습니다.</p></details><details name="choice" class="choice"><summary>기존 연결 한 개로 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 교체된 인증서를 새 앱이 검증할 수 있는지는 아직 모릅니다.</p></details></section><a class="continue" href="/posts/redis-study-27.html">다음 글 · Redis CPU 프로파일링: Flame Graph 읽는 방법 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>인증서를 교체한 뒤 왜 새 연결만 실패할까?</strong></p>
+11시  새 앱이 처음 연결을 시도</code></pre><section class="try-it" id="lesson-check"><h3>기존 연결에서 조회가 되면 교체가 성공했다고 볼까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>새 연결도 정상인지 확인한다</summary><p><strong>맞습니다.</strong> 기존 연결은 교체 전의 인증서로 만들어졌을 수 있습니다.</p></details><details name="choice" class="choice"><summary>기존 연결 1개로 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 교체된 인증서를 새 앱이 검증할 수 있는지는 아직 모릅니다.</p></details></section><a class="continue" href="/posts/redis-study-27.html">다음 글 · Redis CPU 프로파일링: Flame Graph 읽는 방법 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>인증서를 교체한 뒤 왜 새 연결만 실패할까?</strong></p>
 <p>새로 연결할 때 제시된 인증서를 클라이언트가 검증한다. 기존 연결이 계속 동작해도 새 인증서와 신뢰 설정은 새 연결로 확인해야 한다.</p>
 <p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-6">안전한 로컬 실습: 정상 검증과 실패 검증을 함께 하기</a> · <a href="#worked-example">기존 연결에서 PING이 성공하면 교체를 마쳐도 될까?</a> · <a href="#section-9">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">오후에 추가한 앱만 접속하지 못했다</a></li>
 <li><a href="#section-2">인증서, 공개키, 개인키, CA를 한 번에 이해하기</a></li>
 <li><a href="#section-3">Redis의 TLS 포트와 평문 포트</a></li>
-<li><a href="#section-4">서버 인증, mTLS, Redis ACL은 세 개의 문이다</a></li>
+<li><a href="#section-4">서버 인증, mTLS, Redis ACL은 3개의 문이다</a></li>
 <li><a href="#section-5">애플리케이션 연결만 암호화하면 충분할까?</a></li>
 <li><a href="#section-6">안전한 로컬 실습: 정상 검증과 실패 검증을 함께 하기</a></li>
 <li><a href="#section-7">Java/Spring에서 신뢰 저장소를 이해하기</a></li>
 <li><a href="#section-8">인증서 교체와 성능을 운영 절차로 만들기</a></li>
 <li><a href="#worked-example">기존 연결에서 PING이 성공하면 교체를 마쳐도 될까?</a></li>
 <li><a href="#section-9">면접 질문과 답변</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">오후에 추가한 앱만 접속하지 못했다</h2>
-</summary><div class="redis-topic-body"><p>오전에 인증서를 교체했다. 기존 인스턴스는 정상인데 증설한 인스턴스에서 TLS 연결이 실패한다. 두 환경의 주소와 인증서 설정부터 비교하자.</p>
+</summary><div class="redis-topic-body"><p>오전에 인증서를 교체했다. 기존 인스턴스는 정상인데 증설한 인스턴스에서 TLS 연결이 실패한다. 환경 2개의 주소와 인증서 설정부터 비교하자.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>접속 이름</td><td>앱이 쓰는 DNS 이름이 인증서의 허용 이름에 포함되는지 본다.</td></tr>
 <tr><td>신뢰 관계</td><td>서버가 보낸 체인을 새 환경의 신뢰 저장소에서 검증할 수 있는지 본다.</td></tr>
 <tr><td>유효 기간</td><td>인증서 시작과 만료 시각을 클라이언트 시계와 대조한다.</td></tr></tbody></table>
-<p>Redis 통신을 보호하려면 다음 세 가지를 구분해야 한다.</p>
+<p>Redis 통신을 보호하려면 다음 3가지를 구분해야 한다.</p>
 <ul>
 <li><strong>기밀성:</strong> 제삼자가 명령과 응답을 읽기 어렵게 한다.</li>
 <li><strong>무결성:</strong> 전달 중 데이터가 변조되었는지 탐지한다.</li>
@@ -71,7 +71,7 @@
 <p>예를 들어 인증서가 <code>redis.internal.example</code>에 유효하다면 <code>10.0.1.15</code>라는 IP로 연결할 때는 IP SAN이 별도로 없어서 검증에 실패할 수 있다. 이때 올바른 DNS 이름으로 접속하거나 실제 접속 방식에 맞는 인증서를 발급해야지 호스트 이름 검증을 끄면 안 된다. SAN과 서버 이름 검증은 TLS 클라이언트의 동작이므로 사용 라이브러리의 옵션을 확인한다.</p>
 <h3>2.3 SNI는 검증과 다르다</h3>
 <p>SNI는 클라이언트가 TLS 연결 초기에 접속하려는 서버 이름을 알려 주는 기능이다. 여러 서비스를 한 주소에서 제공하는 서버가 알맞은 인증서를 선택하는 데 사용할 수 있다. <strong>SNI를 보냈다고 호스트 이름 검증한 것은 아니다.</strong> 어떤 CLI의 <code>--sni</code> 옵션을 보았다고 이름 검증까지 보장한다고 추정하지 않는다.</p>
-<p>이 구분은 진단 도구에서도 중요하다. 테스트가 “암호화 연결 성공”, “인증서 체인 성공”, “이름 검증 성공” 중 무엇을 확인했는지 명시해야 한다. TLS 소켓이 열렸다는 메시지 하나로 세 가지를 모두 입증할 수 없다.</p>
+<p>이 구분은 진단 도구에서도 중요하다. 테스트가 “암호화 연결 성공”, “인증서가 믿을 수 있는 인증기관까지 어떤 서명으로 이어지는지 성공”, “이름 검증 성공” 중 무엇을 확인했는지 명시해야 한다. TLS 소켓이 열렸다는 메시지 하나로 3가지를 모두 입증할 수 없다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-3">Redis의 TLS 포트와 평문 포트</h2>
 </summary><div class="redis-topic-body"><p>Redis Open Source는 6부터 선택적으로 빌드되는 TLS 지원을 제공한다. 패키지와 컨테이너 이미지가 TLS 지원으로 빌드되었는지 확인해야 한다. 서버 설정에서 <code>tls-port</code>를 지정했다고 평문 <code>port</code>가 자동으로 꺼지는 것은 아니다. 평문 수신을 없애려면 <code>port 0</code>처럼 명시한다.</p>
 <p><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/encryption/">Redis TLS 공식 문서</a></p>
@@ -82,10 +82,10 @@ tls-cert-file /절대경로/lab/server.crt
 tls-key-file /절대경로/lab/server.key
 tls-ca-cert-file /절대경로/lab/ca.crt
 </code></pre>
-<p>이 설정만으로 운영 배포가 완성되지는 않는다. 인증서 체인, 개인키 권한, 클라이언트 인증 정책, ACL, 네트워크 접근 제한, 재발급 및 교체 절차가 필요하다. 위 경로는 예시이며 실제 파일을 준비한 후 사용해야 한다.</p>
-<p>서버가 TLS를 지원하지 않는 빌드라면 설정 파싱 또는 시작 단계에서 실패할 수 있다. 서버 버전 숫자만 보고 지원된다고 추정하지 않는다. 배포 이미지의 빌드 옵션과 실제 시작 로그가 증거다.</p>
+<p>이 설정만으로 운영 배포가 완성되지는 않는다. 인증서가 믿을 수 있는 인증기관까지 어떤 서명으로 이어지는지, 개인키 권한, 클라이언트 인증 정책, ACL, 네트워크 접근 제한, 재발급 및 교체 절차가 필요하다. 위 경로는 예시이며 실제 파일을 준비한 후 사용해야 한다.</p>
+<p>서버가 TLS를 지원하지 않는 빌드라면 설정 파싱 또는 시작 단계에서 실패할 수 있다. 서버 버전 숫자만 보고 지원된다고 추정하지 않는다. 배포 이미지의 빌드 옵션과 시작할 때 출력되는 로그를 확인해 TLS를 지원하는지 판단한다.</p>
 <p>TLS 기능 추가를 위해 운영 서버에서 즉흥적으로 재컴파일하는 대신 검증된 배포 아티팩트를 준비한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-4">서버 인증, mTLS, Redis ACL은 세 개의 문이다</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-4">서버 인증, mTLS, Redis ACL은 3개의 문이다</h2>
 </summary><div class="redis-topic-body"><p>일반적인 서버 인증 TLS에서 클라이언트는 서버 인증서를 검증한다. mTLS, mutual TLS는 서버도 클라이언트 인증서를 검증하는 상호 인증이다. Redis의 기본 TLS 구성에서는 클라이언트 인증서가 요구되므로, 인증서 없이 연결하려 하면 Redis AUTH에 도달하기 전에 실패할 수 있다. 구성에 따라 <code>tls-auth-clients no</code>로 클라이언트 인증서 요구를 해제할 수 있지만 서버 인증 검증을 해제하라는 의미가 아니다.</p>
 <p>mTLS 인증서는 네트워크 연결 주체를 확인하는 데 쓰이고, Redis ACL은 연결이 사용할 명령과 키를 제한한다. 일반적인 Redis Open Source 구성에서 <strong>클라이언트 인증서의 이름이 자동으로 특정 ACL 사용자로 매핑된다고 가정하지 않는다.</strong> ACL 인증이 필요한 구성이라면 TLS 연결 후 사용자 이름과 비밀번호 인증도 실행한다.</p>
 <pre><code class="language-text">TCP 연결
@@ -190,7 +190,7 @@ CONF
 redis-server "$LAB/redis.conf"
 </code></pre>
 <p>이 실습은 서버 인증의 원리를 분리해 보기 위해 클라이언트 인증서를 요구하지 않는다. ACL 사용자도 <code>nopass</code>로 두었으므로 운영 보안 구성 예제가 아니다. 오직 루프백에서만 접근할 수 있게 유지한다. 인증서와 ACL 비밀번호를 동시에 추가하면 처음 학습하는 사람이 실패 단계를 구분하기 어려워 여기서는 범위를 나눈 것이다.</p>
-<p>다른 터미널에서 실습 경로를 정확히 지정하고 인증서 체인과 이름을 검사한다.</p>
+<p>다른 터미널에서 실습 경로를 정확히 지정하고 인증서가 믿을 수 있는 인증기관까지 어떤 서명으로 이어지는지과 이름을 검사한다.</p>
 <pre><code class="language-bash">openssl s_client -connect 127.0.0.1:16379 \
   -servername localhost \
   -CAfile /실습/절대경로/ca.crt \
@@ -210,7 +210,7 @@ GET lesson:tls
 <p>예상값은 인증 성공, PONG, SET 성공, <code>enabled</code> 조회다. 단, 이 CLI 호출의 CA 검증만으로 모든 버전의 CLI가 호스트 이름 검증까지 실행한다고 주장하지 않는다. 위 OpenSSL 검증과 운영 Java 클라이언트의 이름 검증 테스트를 따로 둔 이유다.</p>
 <p>평문 <code>redis-cli -p 16379 PING</code>은 정상적인 PONG을 얻지 못해야 한다. 정확한 오류 메시지는 버전에 따라 다르다. 이때 보호 기능을 끄지 말고 TLS와 평문 프로토콜이 다른 것을 확인한다. 서버 터미널에서 Ctrl-C로 종료한 뒤, 종료를 확인하고 실습 디렉터리의 인증서와 개인키를 삭제한다. 삭제 전에 경로가 실습 임시 디렉터리인지 반드시 확인한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-7">Java/Spring에서 신뢰 저장소를 이해하기</h2>
-</summary><div class="redis-topic-body"><p>Java TLS 설정에는 보통 두 종류의 저장소가 등장한다.</p>
+</summary><div class="redis-topic-body"><p>Java TLS 설정에는 보통 2종류의 저장소가 등장한다.</p>
 <ul>
 <li><strong>trust store:</strong> 상대의 인증서를 검증하기 위해 신뢰할 CA를 저장한다.</li>
 <li><strong>key store:</strong> 자기 인증서와 개인키를 저장한다. mTLS에서 클라이언트 신원을 제시할 때 필요하다.</li>
@@ -242,7 +242,7 @@ spring:
 <p>Redis 공식 문서는 8.0부터 TLS에서 I/O threading을 지원한다고 설명한다. 이전 버전 문서에 있는 제한을 최신 버전에도 그대로 적용하지 말고 배포한 Redis의 버전에 맞춰 확인한다.</p>
 <p>또한 I/O 스레드 지원은 모든 명령이 병렬 실행된다는 뜻이 아니다. 성능 비교는 같은 서버·클라이언트 버전, CPU, 연결 수, 값 크기, TLS 설정으로 수행해야 한다.</p>
 <h3>오류를 계층으로 분류하는 간단한 연습</h3>
-<p>연결 거부는 주소·포트·방화벽·프로세스 상태부터 확인한다. 신뢰할 수 없는 발급자 오류는 CA 배포와 중간 인증서 체인을 확인한다. 이름 불일치는 실제 접속 주소와 SAN을 비교한다.</p>
+<p>연결 거부는 주소·포트·방화벽·프로세스 상태부터 확인한다. 신뢰할 수 없는 발급자 오류는 CA 배포와 중간 인증서가 믿을 수 있는 인증기관까지 어떤 서명으로 이어지는지을 확인한다. 이름 불일치는 실제 접속 주소와 SAN을 비교한다.</p>
 <p>클라이언트 인증서 요청 실패는 mTLS 정책과 인증서 용도를 확인한다. TLS 이후 NOAUTH나 WRONGPASS가 나타나면 Redis 사용자 인증을 조사한다.</p>
 <p>오류 이름을 정확히 기록하면 무작정 인증서를 재발급하거나 비밀번호를 바꾸는 일을 줄일 수 있다. 반면 오류 로그에 개인키 내용이나 비밀번호를 추가하는 디버깅은 하지 않는다. 공개 가능한 인증서 메타데이터와 비밀 자료를 구분하고 필요한 범위의 로그만 제한적으로 공유한다.</p>
 </div></details><h2 id="worked-example">기존 연결에서 PING이 성공하면 교체를 마쳐도 될까?</h2>
@@ -269,7 +269,7 @@ spring:
 <details class="question"><summary>tls-port를 설정하면 평문 접속이 자동으로 차단되나요?</summary><div class="answer">
 
 <p>아니다. 평문 포트와 TLS 포트는 함께 열릴 수 있다. 평문 수신을 사용하지 않으려면 port를 0으로 두는 등 명시적으로 비활성화하고 실제 수신 소켓과 접속 시험으로 확인해야 한다. 방화벽에서만 막았다고 서버 설정까지 닫힌 것은 아니다.</p>
-<p>전환 기간에 두 포트를 잠시 사용하는 경우에도 종료 조건과 책임자를 정한다. 임시 평문 포트가 남는 것이 흔한 구성 드리프트다. 모든 클라이언트 전환 확인 후 제거한다.</p>
+<p>전환 기간에 포트 2개를 잠시 사용하는 경우에도 종료 조건과 책임자를 정한다. 임시 평문 포트가 남는 것이 흔한 구성 드리프트다. 모든 클라이언트 전환 확인 후 제거한다.</p>
 </div></details>
 
 <details class="question"><summary>SNI를 지정하면 호스트 이름도 검증되나요?</summary><div class="answer">
@@ -286,7 +286,7 @@ spring:
 
 <details class="question"><summary>평상시 정상인데 failover 후 TLS 오류가 발생하는 이유는 무엇일까요?</summary><div class="answer">
 
-<p>새 primary의 주소가 인증서 SAN과 맞지 않을 수 있다. 인증서 체인이 클라이언트 신뢰 저장소에 없을 수도 있다. 해당 노드의 mTLS 정책이 다른 경우도 확인해야 한다. Sentinel이나 클러스터가 알려 주는 주소와 인증서 이름이 일치하는지도 확인한다.</p>
+<p>새 primary의 주소가 인증서 SAN과 맞지 않을 수 있다. 인증서가 믿을 수 있는 인증기관까지 어떤 서명으로 이어지는지이 클라이언트 신뢰 저장소에 없을 수도 있다. 해당 노드의 mTLS 정책이 다른 경우도 확인해야 한다. Sentinel이나 클러스터가 알려 주는 주소와 인증서 이름이 일치하는지도 확인한다.</p>
 <p>초기 seed 연결만 시험하면 이런 문제를 놓친다. 모든 장애 조치 후보와 토폴로지에서 전달되는 주소로 새 연결을 시험해야 한다. 인증서·비밀·ACL의 배포 일관성을 함께 검증하는 것이 중요하다.</p>
 </div></details>
 

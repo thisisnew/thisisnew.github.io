@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="참조 변수를 복사할 때 객체까지 복사되는 것은 아닙니다. 힙과 스택, 프로세스 메모리의 관계를 구분합니다."><title>JVM 03 · JVM 메모리: 참조 변수와 객체가 저장되는 곳 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 03 / 16 · 객체와 참조 · Java 21</p><h1>JVM 메모리: 참조 변수와 객체가 저장되는 곳</h1><p class="lead">참조 변수를 복사할 때 객체까지 복사되는 것은 아닙니다. 힙과 스택, 프로세스 메모리의 관계를 구분합니다.</p></header><article><section class="walk beginner"><pre><code>Cart a = new Cart();
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="참조 변수를 복사할 때 객체까지 복사되는 것은 아닙니다. 힙과 스택, 프로세스 메모리의 관계를 구분합니다."><title>JVM 03 · JVM 메모리: 참조 변수와 객체가 저장되는 곳 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 03 / 16 · 객체와 참조 · Java 21</p><h1>JVM 메모리: 참조 변수와 객체가 저장되는 곳</h1><p class="lead">Java에서 new Cart()라는 코드를 실행하면 장바구니 같은 데이터를 담을 객체가 메모리에 만들어집니다. 객체는 실제 값을 가진 데이터 묶음이고, 참조(reference)는 그 객체를 가리키는 값입니다. 변수에 참조를 넣으면 다시 해당 객체를 찾아 사용할 수 있습니다.</p><p>참조를 다른 변수에 복사하는 것은 객체의 내용을 통째로 복사하는 작업이 아닙니다. 예를 들어 변수 a와 b가 같은 장바구니를 가리키면 b에서 수량을 변경해도 a에서 변경된 값을 읽을 수 있습니다. 실제 객체를 저장하는 JVM 힙과 실행 중인 메서드의 정보에 사용되는 스택을 구분해야 합니다.</p></header><article><section class="walk beginner"><pre><code>Cart a = new Cart();
 a.quantity = 1;</code></pre><p><code>Cart</code>는 장바구니 객체를 만들기 위한 클래스입니다. <code>new Cart()</code>를 실행하면 객체가 하나 생깁니다. 그 객체에는 수량을 저장할 <code>quantity</code> 필드가 있습니다.</p><h3><span class="seq">1</span> 참조를 b에 복사한다</h3>
 <pre><code>Cart b = a;</code></pre>
 <p><code>Cart b = a</code>에서 객체가 새로 만들어지지 않습니다. a가 가리키는 객체를 찾아가는 값, 즉 참조만 b에 복사합니다.</p>
@@ -8,7 +8,7 @@ a.quantity = 1;</code></pre><p><code>Cart</code>는 장바구니 객체를 만�
 <p><code>b.quantity = 3</code>이면 공유하는 객체의 필드가 1에서 3으로 바뀝니다. a와 b의 참조는 그대로입니다.</p>
 <h3><span class="seq">3</span> a로 읽어 본다</h3>
 <pre><code>System.out.println(a.quantity); // 3</code></pre>
-<p>a를 통해 같은 필드를 읽으면 3이 나옵니다. 참조가 둘이어도 객체는 하나였기 때문입니다.</p><p class="lesson-end">JVM 사양에서 객체를 할당하는 공간을 힙(Heap)이라고 합니다. 이 경우 두 참조 변수는 같은 힙 객체에 접근합니다. 실제 구현은 최적화로 저장 방식이 달라질 수 있지만 코드에서 관찰하는 동작은 같습니다.</p><section class="try-it"><h3>처음부터 Cart b = new Cart(); 로 만들고 b의 수량을 3으로 바꾸면 a의 수량은?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>3개</summary><p><strong>설명: </strong>이번에는 new를 두 번 실행했습니다. b로 바꾼 수량은 두 번째 장바구니에만 있습니다.</p></details><details name="choice" class="choice"><summary>1개</summary><p><strong>정답: </strong>두 장바구니가 따로 생겼습니다. 첫 번째 장바구니에는 여전히 1이 남아 있습니다.</p></details></section><a class="continue" href="jvm-study-04.html">다음 글 · JVM 스택과 프레임: 메서드 호출부터 반환까지 →</a></section><details class="extension"><summary>실습 및 추가 설명 (03편)</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">객체 할당과 참조의 차이</h2><pre><code>Box shared = new Box();
+<p>a를 통해 같은 필드를 읽으면 3이 나옵니다. 참조가 둘이어도 객체는 하나였기 때문입니다.</p><p class="lesson-end">JVM 사양에서 객체를 할당하는 공간을 힙(Heap)이라고 합니다. 이 경우 참조 2개 변수는 같은 힙 객체에 접근합니다. 실제 구현은 최적화로 저장 방식이 달라질 수 있지만 코드에서 관찰하는 동작은 같습니다.</p><section class="try-it"><h3>처음부터 Cart b = new Cart(); 로 만들고 b의 수량을 3으로 바꾸면 a의 수량은?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>3개</summary><p><strong>설명: </strong>이번에는 new를 2번 실행했습니다. b로 바꾼 수량은 두 번째 장바구니에만 있습니다.</p></details><details name="choice" class="choice"><summary>1개</summary><p><strong>정답: </strong>두 장바구니가 따로 생겼습니다. 첫 번째 장바구니에는 여전히 1이 남아 있습니다.</p></details></section><a class="continue" href="jvm-study-04.html">다음 글 · JVM 스택과 프레임: 메서드 호출부터 반환까지 →</a></section><details class="extension"><summary>실습 및 추가 설명 (03편)</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">객체 할당과 참조의 차이</h2><pre><code>Box shared = new Box();
 Box localRef = shared;
 localRef.quantity = 40;
 int result = inspect(localRef);</code></pre>
@@ -41,12 +41,12 @@ public class Lesson03 {
 }
 </code></pre>
 <details class="sample-output"><summary>Lesson03 실행 결과 보기 · Java 21</summary><pre><code>42
-true</code></pre><p>두 번째 줄이 true인 이유는 두 참조가 같은 Box를 가리키기 때문입니다.</p></details>
+true</code></pre><p>두 번째 줄이 true인 이유는 참조 2개가 같은 Box를 가리키기 때문입니다.</p></details>
 
-<p><code>java Lesson03</code>의 출력은 <code>42</code>, <code>true</code>입니다. <code>localRef</code>는 main 프레임의 지역 참조이고 <code>shared</code>는 클래스의 static 필드입니다. 두 참조가 같은 Box를 가리킵니다. inspect를 호출하면 별도 프레임의 인자 슬롯에 참조 값이 복사됩니다. <code>adjustment</code>는 그 프레임의 지역 숫자입니다.</p>
-<p>지역 참조가 있는 스택은 스레드별이어도, 그 참조가 가리키는 객체는 다른 스레드와 공유될 수 있습니다. “스택은 안전하므로 지역변수가 가리키는 객체도 항상 스레드 안전하다”는 추론은 성립하지 않습니다. 동시 접근이 일어나면 공유 객체의 변경 규칙을 별도로 정해야 합니다.</p>
+<p><code>java Lesson03</code>의 출력은 <code>42</code>, <code>true</code>입니다. <code>localRef</code>는 main 프레임의 지역 참조이고 <code>shared</code>는 클래스의 static 필드입니다. 참조 2개가 같은 Box를 가리킵니다. inspect를 호출하면 별도 프레임의 인자 슬롯에 참조 값이 복사됩니다. <code>adjustment</code>는 그 프레임의 지역 숫자입니다.</p>
+<p>스레드는 Java 프로그램에서 각자 코드를 실행하는 단위이며 각각 자기 스택을 사용합니다. 하지만 스택 안의 지역 변수에 들어 있는 값이 같은 힙 객체를 가리킨다면 서로 다른 스레드가 그 객체를 읽거나 변경할 수 있습니다. 예를 들어 스레드 A, B가 동일한 장바구니를 가리키고 수량을 동시에 변경하면 순서에 따라 잘못된 값이 저장될 수 있으므로 공유 데이터를 안전하게 수정하는 방법이 필요합니다.</p>
 </section></details><details class="topic" id="section-11"><summary>Heap 사용량과 프로세스 메모리가 다른 이유를 직접 보기</summary><section>
-<h3>메모리 수치 네 가지를 그대로 더하면 안 되는 이유</h3>
+<h3>메모리 수치 4가지를 그대로 더하면 안 되는 이유</h3>
 <p>JVM이 예약한 주소 공간을 reserved, 사용할 수 있게 확보한 범위를 committed, 그 안에서 실제 사용 중인 양을 used라고 부릅니다. 운영체제가 집계한 RSS는 지금 물리 메모리에 올라와 있는 페이지의 크기입니다. 같은 페이지가 여러 항목에 잡힐 수 있습니다.</p>
 <p>특히 컨테이너의 메모리 집계는 Java Heap 그래프와 다릅니다. Heap이 한도 아래여도 네이티브 메모리, 스레드 스택, 매핑된 파일 등으로 압박이 생길 수 있습니다. <code>-Xmx</code>를 컨테이너 한도와 같게 잡으면 다른 영역의 공간이 남지 않는 상황이 가능합니다. 다만 “언제나 70%”처럼 고정 비율만 외우기보다는 최대 부하에서 실제 영역별 사용과 여유를 관측해야 합니다.</p>
 <h3>Heap 객체와 그 객체가 관리하는 바깥 공간</h3>
@@ -114,13 +114,13 @@ java -Xmx32m -XX:MaxDirectMemorySize=16m Deep03
 <p>이 표에서 남은 메모리를 단순 뺄셈으로 정확히 구할 수는 없습니다. 설정한 상한과 실제 용량, committed를 섞어 더했기 때문입니다. 이 계산에는 코드 캐시와 GC 내부 구조, 그 밖의 네이티브 할당도 빠져 있습니다.</p>
 <p>표의 목적은 빠진 영역을 찾는 것입니다. 실제로 판단할 때는 같은 시점에 수집한 값을 비교해야 합니다. 컨테이너 지표와 RSS를 보고, Heap·NMT·buffer pool 통계가 각각 무엇을 나타내는지 대조하세요.</p>
 <h3>잘못된 처방을 피하는 순서</h3>
-<p>Heap이 안정적이면 먼저 “관측한 Heap 그래프가 무엇인가?”를 확인합니다. GC 직후 used인지, committed인지부터 구분하세요. 다음으로 direct buffer 용량, 플랫폼 스레드 수, 로드된 클래스 수의 증가 추세를 봅니다.</p>
+<p>힙 메모리 그래프를 볼 때 실제 객체가 차지한 크기(used)인지, JVM이 사용할 수 있도록 확보한 크기(committed)인지 먼저 확인합니다. 힙 사용량은 그대로인데 프로세스 전체 메모리만 늘었다면 힙 밖의 직접 버퍼(direct buffer), 운영체제와 연결되는 플랫폼 스레드 수, JVM이 읽어 들인 클래스 수가 늘었는지 확인합니다.</p>
 <p>JVM에 NMT를 켜 두었다면 baseline과 diff를 비교하지만 NMT가 모든 외부 네이티브 라이브러리 할당을 완전히 추적하는 것은 아닙니다. Heap dump에 큰 배열이 없다는 사실만으로 프로세스 전체 누수를 배제하지 않습니다.</p>
 <details class="question"><summary>심화 면접. Heap이 500 MiB인데 RSS가 1.5 GiB라면 1 GiB가 누수인가요?</summary><div class="answer"><p><strong>답변:</strong> 그 차이만으로 누수라고 판단하지 않습니다. 두 지표의 정의가 다르고, JVM에는 Heap 밖의 정상적인 메모리 사용도 존재합니다.</p><p><strong>조사:</strong> 동일한 부하를 반복하면서 Heap의 수집 후 생존량, native memory 범주, direct buffer, 스레드 및 클래스 수를 비교하겠습니다. 증가가 작업 종료 후에도 계속되는지, 그 영역이 정상적인 캐시 또는 예약 공간인지 확인해야 합니다.</p><p><strong>한계:</strong> Xss 곱셈이나 NMT total을 RSS와 정확히 일치시키려 하지 않겠습니다. 가상 주소 공간, committed와 상주 페이지의 차이를 먼저 설명하겠습니다.</p></div></details>
 
 <p>추가 근거: <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.management/java/lang/management/BufferPoolMXBean.html">BufferPoolMXBean 통계의 의미</a>, <a href="https://docs.oracle.com/en/java/javase/21/vm/native-memory-tracking.html">Native Memory Tracking</a>.</p>
-</section></details><h2 id="case-study">힙 사용량과 프로세스 메모리의 차이</h2><p class="companion"><a href="#section-11">Deep03.java 코드 보기</a></p>
-<p><code>Deep03</code>에서 capacity=4194304는 버퍼에 담을 수 있는 바이트 수입니다. 1,024로 두 번 나누면 4MiB입니다. 직접 버퍼를 가리키는 Java 객체는 힙에 있어도 데이터 공간은 힙 바깥에 잡힙니다.</p>
+</section></details><h2 id="case-study">객체가 사용하는 메모리와 Java 프로그램 전체 메모리는 다르다</h2><p class="companion"><a href="#section-11">Deep03.java 코드 보기</a></p>
+<p><code>Deep03</code>에서 capacity=4194304는 버퍼에 담을 수 있는 바이트 수입니다. 1,024로 2번 나누면 4MiB입니다. 직접 버퍼를 가리키는 Java 객체는 힙에 있어도 데이터 공간은 힙 바깥에 잡힙니다.</p>
 <p>같은 크기로 allocateDirect와 allocate를 바꿔 실행해 보세요. 직접 버퍼 풀의 통계와 힙 사용량을 따로 기록하면 두 경우의 차이를 볼 수 있습니다. 이미 확보한 페이지나 다른 할당도 섞이므로 프로세스의 실제 상주 메모리(RSS)가 매번 정확히 4MiB씩 움직이진 않습니다.</p>
 <details class="question"><summary>힙 최대치를 컨테이너 한도와 똑같이 잡으면 어떤 문제가 생길까요?</summary><div class="answer"><p>힙이 한도까지 차기 전에 스레드 스택, 클래스 메타데이터, 직접 버퍼가 쓸 공간이 부족해질 수 있습니다. 같은 시각의 컨테이너 사용량과 JVM 메모리 항목을 함께 확인하세요.</p></div></details>
 <h2 id="more">JVM 메모리 영역 추가 설명</h2><details id="section-1"><summary>용어 풀이</summary>
@@ -195,11 +195,11 @@ java -Xmx32m -XX:MaxDirectMemorySize=16m Deep03
 <p>JVM Stack에는 프레임이 쌓입니다. 프레임에는 지역변수 배열과 피연산자 스택 등이 있습니다. <code>int n</code>과 <code>Order order</code>가 모두 지역변수여도 n에는 숫자 값이, order에는 객체를 가리키는 참조 값이 들어갑니다. 객체 자체가 order라는 지역변수 안에 들어 있는 것은 아닙니다.</p>
 </section></details><details class="topic" id="section-5"><summary>Method Area는 사양, Metaspace는 구현</summary><section>
 <p>Method Area는 JVM 사양에서 정의하는 논리적 영역입니다. HotSpot JDK 21은 클래스 메타데이터를 네이티브 메모리의 Metaspace에서 관리합니다. 그러나 모든 클래스 관련 데이터가 Metaspace에 놓이는 것은 아닙니다. <code>Class</code> 객체, static 필드, 문자열 객체의 저장 위치와 기계 코드를 담는 Code Cache를 각각 구분해야 합니다.</p>
-<p>특히 런타임 상수 풀과 String intern pool을 같은 것으로 외우지 마세요. 전자는 클래스별 심벌과 상수의 런타임 표현이고, 후자는 문자열 정규화에 관한 구조입니다. Method Area의 사양상 책임을 HotSpot의 특정 영역 명칭 하나로 완전히 치환하면 Heap·Native 진단에서 혼란이 생깁니다.</p>
+<p>실행 중인 클래스의 이름, 메서드 참조, 상수 정보를 관리하는 런타임 상수 풀과 같은 내용의 문자열을 하나의 대표 문자열로 공유할 수 있게 하는 String intern pool은 서로 다른 구조입니다. JVM 사양에서 Method Area는 클래스 관련 정보를 관리하는 공간을 뜻하지만 HotSpot의 Metaspace와 완전히 같은 말은 아닙니다. 힙과 JVM이 힙 밖에서 사용하는 네이티브 메모리를 나눠서 확인해야 합니다.</p>
 <p>Metaspace가 무한하다는 표현도 부정확합니다. 명시적 상한을 두지 않아도 실제 프로세스와 운영체제·컨테이너의 메모리 예산은 유한합니다. 클래스 로더가 계속 남고 동적 클래스가 증가하면 메타데이터 사용이 커질 수 있습니다. <a href="https://docs.oracle.com/en/java/javase/21/vm/native-memory-tracking.html">구현 근거: NMT</a></p>
 </section></details><details class="topic" id="section-6"><summary>Xmx만 보고 프로세스 메모리를 계산할 수 없는 이유</summary><section>
 <p><code>-Xmx</code>는 Java Heap의 최대 크기입니다. JVM 프로세스는 스레드 스택, Metaspace, Code Cache, GC 자료구조, 직접 버퍼, 네이티브 라이브러리에도 메모리를 사용합니다. 컨테이너의 전체 메모리 한도가 2GiB라면 <code>-Xmx2g</code>는 Heap 외의 예산을 남기지 않는 설정입니다.</p>
-<p>스레드 수와 <code>-Xss</code>를 곱한 값은 스택의 예약 규모를 이해하는 거친 출발점입니다. 예를 들어 플랫폼 스레드 500개에 스택 1MiB라면 약 500MiB의 주소 공간 예약을 생각할 수 있습니다. 실제 RSS가 반드시 그만큼 즉시 늘어나는 것은 아닙니다. reserved, committed, resident는 서로 다른 관측값입니다.</p>
+<p><code>-Xss</code>는 HotSpot의 스레드 스택 크기를 정하는 옵션입니다. 플랫폼 스레드 500개에 스택 크기가 1MiB라면 주소 공간 약 500MiB를 예약할 수 있습니다. 예약(reserved)은 앞으로 사용할 수 있게 주소 범위를 정해 두었다는 뜻이고, committed는 JVM 또는 운영체제가 실제로 사용 가능하게 마련한 공간을 뜻합니다. RSS(resident set size)는 현재 프로세스가 사용하는 실제 물리 메모리 페이지의 크기입니다. 예약한 주소 공간만큼 RAM을 즉시 사용한다는 뜻은 아닙니다.</p>
 <p>가상 스레드는 플랫폼 스레드마다 동일한 OS 스택을 하나씩 추가하는 모델과 다릅니다. Java 21 가상 스레드의 스택은 Heap의 스택 청크로 관리될 수 있으므로, 플랫폼 스레드 산식을 가상 스레드 개수에 그대로 곱하지 마세요. 구체적 동작은 15편에서 다룹니다.</p>
 </section></details><details class="topic" id="section-7"><summary>실습: 메모리 관측값의 의미</summary><section>
 <pre><code class="language-sh">javac --release 21 -g Lesson03.java
@@ -219,7 +219,7 @@ javap -c -v Lesson03
 
 </section></details><details class="topic" id="section-10"><summary>값의 타입과 메모리 위치를 구분하는 법</summary><section>
 <p><strong>값의 타입과 그 값을 담는 변수의 역할</strong>을 각각 확인합니다. <code>int</code>는 정수 값이고, 참조형 변수는 객체를 가리키는 참조 값을 담습니다. 지역 변수의 <code>int</code>와 객체의 int 필드는 같은 타입이지만 위치까지 같지는 않습니다. 아래 표에서 각 경우를 비교합니다.</p>
-<p>예를 들어 <code>Box box = new Box();</code>에서 <code>box</code>와 <code>new Box()</code>는 같은 것이 아닙니다. 전자는 참조 값을 담는 지역변수이고 후자는 객체를 만드는 표현식입니다. 객체 안에 <code>int quantity</code>가 있다면 정수 값은 그 객체 상태의 일부입니다. 두 스레드가 서로 다른 지역변수에 같은 Box의 참조를 갖고 있으면, 각자의 호출 상태는 분리되어도 Box의 상태는 공유될 수 있습니다.</p>
+<p>예를 들어 <code>Box box = new Box();</code>에서 <code>box</code>와 <code>new Box()</code>는 같은 것이 아닙니다. 전자는 참조 값을 담는 지역변수이고 후자는 객체를 만드는 표현식입니다. 객체 안에 <code>int quantity</code>가 있다면 정수 값은 그 객체 상태의 일부입니다. 스레드 2개가 서로 다른 지역변수에 같은 Box의 참조를 갖고 있으면, 각자의 호출 상태는 분리되어도 Box의 상태는 공유될 수 있습니다.</p>
 <table>
 <thead>
 <tr>
@@ -267,13 +267,13 @@ javap -c -v Lesson03
 <li>이후 GC와 메모리 관리 정책에 따라 공간이 재사용됩니다. OS의 RSS가 바로 줄어든다는 보장은 없습니다.</li>
 </ol>
 <p>이 순서에서 “메서드가 끝나면 메모리가 해제된다”는 설명은 3번과 4번을 생략합니다. 또 “GC가 돌면 OS 메모리가 즉시 줄어든다”는 설명은 JVM 내부 공간 재사용과 OS 반환을 섞습니다. 객체 수명, Heap 점유, 프로세스 메모리를 각각 관찰해야 합니다.</p>
-<details class="question"><summary>확인 문제. 지역변수 두 개가 같은 객체를 가리키면 객체 메모리도 두 배인가요?</summary><div class="answer"><p><strong>판단:</strong> 객체가 두 개로 복제되는 것은 아닙니다. 참조 값을 담는 위치가 두 개이고 가리키는 객체는 하나일 수 있습니다.</p><p><strong>추적 예:</strong> a와 b가 같은 Box를 가리킬 때 a.quantity를 바꾸면 b를 통해서도 같은 필드를 읽습니다. 이후 a에 null을 넣어도 b의 참조는 그대로 남습니다. 모든 유효한 강한 경로가 끊어졌는지를 확인해야 수명을 판단할 수 있습니다.</p><p><strong>꼬리질문:</strong> Heap 사용량이 줄었는데 RSS가 그대로라면 누수인가요? 그 사실 하나로는 아닙니다. JVM이 확보한 공간을 다음 할당에 재사용할 수 있으므로 시간에 따른 Heap·Native·RSS 변화를 함께 비교해야 합니다.</p></div></details>
+<details class="question"><summary>확인 문제. 지역변수 2개가 같은 객체를 가리키면 객체 메모리도 2배인가요?</summary><div class="answer"><p><strong>판단:</strong> 객체가 2개로 복제되는 것은 아닙니다. 참조 값을 담는 위치가 2개이고 가리키는 객체는 하나일 수 있습니다.</p><p><strong>추적 예:</strong> a와 b가 같은 Box를 가리킬 때 a.quantity를 바꾸면 b를 통해서도 같은 필드를 읽습니다. 이후 a에 null을 넣어도 b의 참조는 그대로 남습니다. 모든 유효한 강한 경로가 끊어졌는지를 확인해야 수명을 판단할 수 있습니다.</p><p><strong>꼬리질문:</strong> Heap 사용량이 줄었는데 RSS가 그대로라면 누수인가요? 그 사실 하나로는 아닙니다. JVM이 확보한 공간을 다음 할당에 재사용할 수 있으므로 시간에 따른 Heap·Native·RSS 변화를 함께 비교해야 합니다.</p></div></details>
 
 </section></details><h2 id="section-12">확인 문제</h2>
-<details class="question"><summary>Q1. 지역변수는 스택, 객체는 Heap이라고 말하면 항상 정확한가요?</summary><div class="answer"><p>학습용 논리 모델로는 유용합니다. 다만 참조 변수와 객체를 구분해야 하며, HotSpot 최적화로 지역값이 레지스터에 놓이거나 객체 할당이 제거될 수 있습니다. JVMS에서 정한 동작과, 최적화된 구현이 실제로 메모리를 배치하는 방식을 구분해 설명합니다.</p><p>객체의 int 필드는 기본형이지만 Heap 객체의 상태에 속합니다. 지역변수인 참조 값과 그 값이 가리키는 객체도 서로 다른 대상입니다.</p><p>JIT가 값을 레지스터에 두거나 객체 할당을 없애는 경우를 설명하려면 논리 모델과 실제 배치를 나누어 답하세요.</p></div></details>
+<details class="question"><summary>Q1. 지역변수는 스택, 객체는 Heap이라고 말하면 항상 정확한가요?</summary><div class="answer"><p>메서드의 지역 변수는 스택에, 객체는 힙에 있다고 생각하면 Java 프로그램의 동작을 배우는 데 도움이 됩니다. 하지만 실제 JVM인 HotSpot은 실행 과정에서 최적화를 합니다. 예를 들어 지역값이 CPU가 직접 사용하는 작은 저장 공간(레지스터)에 놓이거나, 외부에서 쓸 필요가 없는 객체를 실제로 만들지 않아도 같은 계산 결과를 얻을 수 있습니다. Java가 보장하는 프로그램의 결과와 최적화된 JVM 내부의 데이터 배치 방법을 구분해야 합니다.</p><p>객체의 int 필드는 기본형이지만 Heap 객체의 상태에 속합니다. 지역변수인 참조 값과 그 값이 가리키는 객체도 서로 다른 대상입니다.</p><p>JIT가 값을 레지스터에 두거나 객체 할당을 없애는 경우를 설명하려면 논리 모델과 실제 배치를 나누어 답하세요.</p></div></details>
 <details class="question"><summary>Q2. Method Area는 곧 Metaspace인가요?</summary><div class="answer"><p>둘은 서로 다른 수준의 개념입니다. Method Area는 JVM 사양에서 역할을 정의한 영역이고, Metaspace는 HotSpot이 클래스 메타데이터를 관리하는 영역입니다. Class 객체와 static 필드, 문자열과 JIT 코드를 모두 Metaspace 안에 그려 넣으면 잘못 이해하게 됩니다.</p><p>메서드 정보와 클래스 메타데이터를 설명하는 사양의 영역이 있고 HotSpot이 이를 구현하는 여러 메모리 구조가 있습니다. static 참조가 가리키는 객체나 JIT 코드까지 모두 Metaspace라고 부르면 틀립니다.</p><p>메모리 장애에서 영역 이름을 정할 때는 사양 용어인지 해당 구현의 측정 범주인지 먼저 확인하세요.</p></div></details>
 <details class="question"><summary>Q3. Xmx를 늘리면 모든 OutOfMemoryError가 해결되나요?</summary><div class="answer"><p>아닙니다. Heap 부족에는 도움이 될 수 있어도 Metaspace 부족, 스레드 생성 실패, Native 자원 부족은 원인이 다릅니다. 전체 메모리 한도 안에서 Heap을 늘리면 다른 영역의 여유가 줄어 오히려 프로세스 종료가 쉬워질 수도 있습니다.</p><p>스레드를 만들 Native 여유가 부족하거나 메타데이터가 계속 늘어나는 문제라면 Heap 한도 확대가 원인을 해결하지 못할 수 있습니다. 컨테이너 한도 안에서는 다른 영역의 여유가 더 줄 수도 있습니다.</p><p>오류 메시지·Heap 추세·스레드 수·Native 지표를 확인한 뒤 어떤 예산을 바꿀지 결정합니다.</p></div></details>
-<details class="question"><summary>Q4. 스택의 참조를 다른 스레드가 직접 읽을 수 없는데 왜 공유 문제가 생기나요?</summary><div class="answer"><p>각 스레드는 자기 지역변수에 별도의 참조 값을 가질 수 있고 그 두 값이 같은 Heap 객체를 가리킬 수 있습니다. 프레임의 소유권과 객체의 공유 여부는 다릅니다. 예제의 Box를 두 스레드에 전달하면 이 차이를 확인할 수 있습니다.</p><p>A 스레드의 지역변수 a와 B 스레드의 지역변수 b가 같은 Box를 가리키면 각자 자신의 프레임으로 접근하면서도 같은 quantity 필드를 수정할 수 있습니다.</p><p>공유 여부는 변수 이름이 아니라 최종적으로 같은 가변 객체에 도달하는지로 판단합니다.</p></div></details>
+<details class="question"><summary>Q4. 스택의 참조를 다른 스레드가 직접 읽을 수 없는데 왜 공유 문제가 생기나요?</summary><div class="answer"><p>각 스레드는 자기 지역변수에 별도의 참조 값을 가질 수 있고 그 값 2개가 같은 Heap 객체를 가리킬 수 있습니다. 프레임의 소유권과 객체의 공유 여부는 다릅니다. 예제의 Box를 스레드 2개에 전달하면 이 차이를 확인할 수 있습니다.</p><p>A 스레드의 지역변수 a와 B 스레드의 지역변수 b가 같은 Box를 가리키면 각자 자신의 프레임으로 접근하면서도 같은 quantity 필드를 수정할 수 있습니다.</p><p>공유 여부는 변수 이름이 아니라 최종적으로 같은 가변 객체에 도달하는지로 판단합니다.</p></div></details>
 <details class="question"><summary>Q5. reserved와 committed는 무엇이 다른가요?</summary><div class="answer"><p>예약은 주소 공간을 확보하는 범위이고 committed는 JVM이 사용할 수 있도록 확보한 메모리의 범위입니다. OS가 실제로 상주시킨 물리 페이지를 나타내는 RSS와도 같지 않습니다. 도구 간 숫자를 비교할 때 먼저 측정 범위를 맞춥니다.</p><p>큰 주소 구간을 미리 예약해 두어도 실제로 사용하는 페이지는 일부일 수 있습니다. committed도 OS에서 관찰하는 현재 RSS와 언제나 같은 값은 아닙니다.</p><p>NMT 숫자와 OS 숫자가 다르면 먼저 지표 정의와 집계 범위를 비교하고 차이 자체를 누수라고 결론 내리지 않습니다.</p></div></details>
 <details class="question"><summary>Q6. 스레드 수가 급증하면 어떤 메모리를 봐야 하나요?</summary><div class="answer"><p>플랫폼 스레드라면 네이티브 스택과 OS 스레드 자원을 확인합니다. 각 스레드가 보관하는 객체와 ThreadLocal도 살펴봐야 합니다. 대기 중인 요청이 늘면 Heap에 남는 객체도 많아질 수 있습니다. 스택만 보지 말고 스레드 수와 대기 원인, 전체 메모리 사용량을 함께 확인하세요.</p><p>플랫폼 스레드별 스택과 VM 관리 구조, 각 스레드가 붙잡는 요청 데이터도 함께 늘 수 있습니다. 스레드 수 증가는 Native와 Heap 양쪽에 영향을 줄 수 있습니다.</p><p>스레드 수를 줄였을 때 큐가 다른 곳으로 이동하는지도 확인해야 합니다. 작업량과 대기 데이터를 함께 통제해야 합니다.</p></div></details>
 

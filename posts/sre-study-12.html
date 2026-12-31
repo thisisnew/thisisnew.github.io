@@ -11,8 +11,8 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 12</p><h1>장애 원인을 찾는 방법: 가설을 세우고 확인하기</h1></header><article><aside class="callout">장애 원인 조사와 가설 검증</aside><nav class="toc"><a href="#s0">1. 간헐적으로 실패하는 검색 요청</a><a href="#s1">2. 문제 신고를 구체화하기</a><a href="#s2">3. 원인 조사와 고객 피해 완화의 우선순위</a><a href="#s3">4. 정상 요청이 지나가는 경로</a><a href="#s4">5. 메트릭, 로그, 추적 기록의 역할</a><a href="#s5">6. 구글 사례: 외부 호출 전에 사용된 250ms</a><a href="#s6">7. 조사 과정과 발견한 증거 기록하기</a><a href="#s7">8. 실제 장애 때의 조사 순서</a></nav><h2 id="s0">1. 간헐적으로 실패하는 검색 요청</h2>
-<p>2장의 셰익스피어 검색 서비스에서 장애 호출이 왔다. 외부 점검 프로그램이 매분 같은 문구를 검색하는데 최근 10분 동안 절반 정도만 성공했다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 12</p><h1>장애 원인을 찾는 방법: 가설을 세우고 확인하기</h1></header><article><aside class="callout">장애 원인 조사와 가설 검증</aside><nav class="toc"><a href="#s0">1. 간헐적으로 실패하는 검색 요청</a><a href="#s1">2. 문제 신고를 구체화하기</a><a href="#s2">3. 원인 조사와 고객 피해 완화의 우선순위</a><a href="#s3">4. 정상 요청이 지나가는 경로</a><a href="#s4">5. 메트릭, 로그, 추적 기록의 역할</a><a href="#s5">6. 구글 사례: 외부 호출 전에 사용된 250ms</a><a href="#s6">7. 확인한 로그, 지표와 실제 조사 결과 기록하기</a><a href="#s7">8. 실제 장애 때의 조사 순서</a></nav><h2 id="s0">1. 간헐적으로 실패하는 검색 요청</h2>
+<p>장애의 원인을 조사하는 일은 서비스에서 어떤 증상이 발생했는지 확인하고, 가능한 원인을 하나씩 검사하는 과정이다. 특정 시점에 한 번 성공했다는 사실만으로 모든 고객이 정상적으로 이용하고 있다고 판단할 수는 없다.</p><p>2장에 나온 가상의 셰익스피어 검색 서비스를 생각해 보자. 매분 검색 요청을 보내 정상인지 확인하는 외부 점검 프로그램에서 최근 10분 동안 요청 절반이 실패했다. 내가 같은 검색을 해 봤을 때 한 번 성공했다면 무엇을 더 확인해야 할까?</p>
 <p>내가 브라우저로 검색해 보니 잘된다. 이때 ‘재현 안 됨’이라고 적고 다시 자도 될까?</p>
 <p>한 번 성공했다는 사실은 ‘항상 실패한다’는 설명을 지워 준다. 하지만 처음부터 절반만 실패한다는 신고였다. 한 번의 성공은 오히려 신고와 잘 맞는다.</p>
 <aside class="callout">장애를 조사할 때 좋은 다음 질문은 “원인이 뭐지?”에서 한 걸음 더 나아간다. “내 설명이 맞다면 다음에 무엇이 보여야 하지?”</aside>
@@ -33,7 +33,7 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <p>조사 중에도 고객이 계속 실패할 수 있다. 피해가 진행 중인지, 데이터가 잘못 저장되는지, 범위가 커지는지를 먼저 확인하고 급하다면 원인 조사보다 피해 완화를 우선한다.</p>
 <p>예를 들어 잘못된 재고 차감이 이어지고 있다면 추가 쓰기를 안전하게 제한하는 일이 우선일 수 있다. 검색이라면 여유가 있는 정상 서버로 일부 요청을 보낼 수 있다. 이때 남은 서버가 부하를 받아 낼 수 있는지 확인하지 않으면 부분 장애를 전체 장애로 키울 수 있다.</p>
 <p>조치를 서두르더라도 가능한 범위에서 실패 요청의 시각, 담당 인스턴스, 최근 변경, 조치 전 지표를 남긴다. 재시작으로 문제가 사라질 때 메모리 상태와 조사 단서도 함께 사라질 수 있다.</p>
-<details><summary>재시작했더니 해결됐다. 그럼 원인은 메모리 누수일까?</summary><div class="answer"><p>재시작은 메모리뿐 아니라 연결 풀, 캐시, 스레드, 프로세스가 읽는 설정까지 동시에 바꾼다. 재시작이 효과가 있었다는 건 사실이다. 그중 무엇이 원인이었는지는 추가 증거가 필요하다.</p></div></details>
+<details><summary>재시작했더니 해결됐다. 그럼 원인은 메모리 누수일까?</summary><div class="answer"><p>프로그램을 재시작하면 전에 쓰던 메모리, DB와 맺어 둔 연결, 조회 결과를 임시 보관한 캐시, 코드 실행에 사용하는 스레드 등이 새로 만들어지고 설정도 다시 읽는다. 재시작한 뒤 정상 동작했다고 해서 메모리 부족이 원인이었다고 바로 결론을 내릴 수는 없다. 재시작 전후에 어떤 수치나 로그가 바뀌었는지 다시 확인해야 한다.</p></div></details>
 <h2 id="s3">4. 정상 요청이 지나가는 경로</h2>
 <p>정상적인 검색은 사용자에서 GFE라는 공통 입구로 들어간다. 검색 프런트엔드가 요청을 해석하고 백엔드가 Bigtable에서 색인 데이터를 읽어 결과를 돌려준다. 각 구간을 하나씩 확인하면 어디에서 실패하는지 좁힐 수 있다.</p>
 <p>경로가 머릿속에 있으면 절반만 실패한다는 현상을 여러 방식으로 설명할 수 있다. 아래부터는 연습을 위해 만든 추가 기록이다.</p>
@@ -42,16 +42,16 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <tr><td>2</td><td>F2</td><td>B2</td><td>502</td></tr>
 <tr><td>3</td><td>F1</td><td>B2</td><td>502</td></tr>
 <tr><td>4</td><td>F2</td><td>B1</td><td>200</td></tr></table></div>
-<p>먼저 F1만 고장이라는 설명을 시험해 보자. F1은 한 번 성공했고 F2도 실패했다. F1 하나로는 표를 설명하지 못한다. 반면 실패한 두 요청은 모두 B2를 거쳤다. 그러면 B2 프로그램이 범인일까?</p>
+<p>먼저 F1만 고장이라는 설명을 시험해 보자. F1은 한 번 성공했고 F2도 실패했다. F1 하나로는 표를 설명하지 못한다. 반면 실패한 요청 2건은 모두 B2를 거쳤다. 그러면 B2 프로그램이 범인일까?</p>
 <p>아직 모른다. B2가 있는 랙의 네트워크, B2만 읽은 설정, B2에서 접속하는 저장소가 다를 수 있다. B2는 다음 실험을 어디에서 할지 알려 주는 단서다.</p>
 <h3>가설과 예상 관측을 한 줄에 적는다</h3>
-<ul><li>가설 A. B2가 새 버전을 실행한다. 맞다면 같은 버전의 다른 인스턴스에서도 비슷한 실패가 나타날 수 있다. 버전별 결과와 설정을 비교한다.</li><li>가설 B. B2에서 저장소로 가는 길이 문제다. 맞다면 B2의 요청 시작 기록은 있지만 저장소 요청이 실패하거나 늦게 끝날 수 있다. 구간별 기록을 본다.</li><li>가설 C. 특정 검색어의 색인 데이터가 문제다. 맞다면 같은 색인을 읽는 B1에서도 같은 입력이 실패할 가능성이 있다. 같은 단어와 다른 단어를 두 서버에 나눠 확인한다.</li></ul>
+<ul><li>가설 A. B2가 새 버전을 실행한다. 맞다면 같은 버전의 다른 인스턴스에서도 비슷한 실패가 나타날 수 있다. 버전별 결과와 설정을 비교한다.</li><li>가설 B. B2에서 저장소로 가는 길이 문제다. 맞다면 B2의 요청 시작 기록은 있지만 저장소 요청이 실패하거나 늦게 끝날 수 있다. 구간별 기록을 본다.</li><li>가설 C. 특정 검색어의 색인 데이터가 문제다. 맞다면 같은 색인을 읽는 B1에서도 같은 입력이 실패할 가능성이 있다. 같은 단어와 다른 단어를 서버 2대에 나눠 확인한다.</li></ul>
 <p>가설을 지지하는 증거만 모으다 보면 B2를 통과한 실패 사례만 계속 검색하게 된다. 반대로 B2에서 성공한 요청과 B1에서 실패한 요청이 있는지 찾아보자. 하나라도 나오면 ‘B2는 항상 실패한다’는 설명을 고쳐야 한다.</p>
-<details><summary>같은 요청을 몇 번 보내면 재현할 수 있을까?</summary><div class="answer"><p>독립적인 요청마다 50%씩 실패한다면 다섯 번 모두 성공할 확률은 0.5를 다섯 번 곱한 약 3.125%다. 다만 같은 연결을 계속 재사용하면 같은 서버만 볼 수 있다. 반복 횟수와 함께 실제 처리 대상을 확인한다. 결제처럼 상태가 바뀌는 요청은 운영에서 무작정 재전송하지 않는다.</p></div></details>
+<details><summary>같은 요청을 몇 번 보내면 재현할 수 있을까?</summary><div class="answer"><p>독립적인 요청마다 50%씩 실패한다면 5번 모두 성공할 확률은 0.5를 5번 곱한 약 3.125%다. 다만 같은 연결을 계속 재사용하면 같은 서버만 볼 수 있다. 반복 횟수와 함께 실제 처리 대상을 확인한다. 결제처럼 상태가 바뀌는 요청은 운영에서 무작정 재전송하지 않는다.</p></div></details>
 <section class="callout"><b>직접 계산해 보기</b><label>한 번의 실패 확률(%) <input type="number" value="50" min="0" max="100"></label><label>독립적으로 시도한 횟수 <input type="number" value="5" min="1" max="100000000"></label><output aria-live="polite"></output><p>실패 확률을 1%로 바꿔 보자. 확률은 소수점 넷째 자리까지 반올림한다. 실제 서비스에 요청을 보내지 않는 계산이다.</p></section><script>const fields=[...document.querySelectorAll('input')],out=document.querySelector('output'),fmt=x=>Number(x.toFixed(4)).toLocaleString('ko-KR');function calc(a,b,c){return '모두 성공할 확률 '+fmt(100*(1-a/100)**b)+'% · 한 번 이상 실패할 확률 '+fmt(100*(1-(1-a/100)**b))+'%'}function render(){out.textContent=fields.every(f=>f.value!==''&&f.validity.valid)?calc(...fields.map(f=>f.valueAsNumber)):'입력 범위 안의 정수를 넣어 주세요.'}fields.forEach(f=>f.oninput=render);render()</script>
 <h2 id="s4">5. 메트릭, 로그, 추적 기록의 역할</h2>
 <p>메트릭은 문제가 언제 어디서 발생했는지 찾는 데 유용하다. 예컨대 14시 02분부터 B2가 있는 지역의 502 응답만 늘었다면 그 지역의 해당 시각부터 조사한다.</p>
-<p>로그는 그중 요청 한 건에 무슨 일이 있었는지 설명한다. 요청 식별자로 검색해 입력을 받았는지, 저장소에 연결했는지, 어떤 예외가 발생했는지 본다. 식별자가 다른 재시도까지 연결해야 한다면 같은 원래 작업을 구분할 번호가 필요하다.</p>
+<p>로그는 그중 요청 1건에 무슨 일이 있었는지 설명한다. 요청 식별자로 검색해 입력을 받았는지, 저장소에 연결했는지, 어떤 예외가 발생했는지 본다. 식별자가 다른 재시도까지 연결해야 한다면 같은 원래 작업을 구분할 번호가 필요하다.</p>
 <p>분산 추적은 여러 서비스가 한 요청을 처리하며 어느 구간에서 얼마나 기다렸는지 보여 준다. 한 호출 안에 다른 호출이 포함되거나 둘이 동시에 실행될 수 있다. 화면의 모든 구간 시간을 더하면 실제 응답 시간보다 길어질 수 있다.</p>
 <h3>기록을 늘리는 일도 실험이다</h3>
 <p>운영 전체에서 상세 로그를 켜면 문자열 처리와 디스크 쓰기가 늘어 느린 서비스를 더 느리게 만들 수 있다. 문제 인스턴스 하나, 특정 요청 유형, 짧은 관측 기간으로 범위를 줄인다. 필요한 상태와 경과 시간만 남기고 민감한 요청 본문까지 기록하지 않는다.</p>
@@ -69,8 +69,8 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <p>출시 전 점검 과정에서 특정 경로에 접근할 때마다 불필요한 허용 목록 객체가 생성되는 오래된 버그가 드러났다. 약 30분 동안 수천 개가 쌓였다. 이후 모든 요청이 불어난 목록을 검사했다. 외부 RPC는 계속 빨랐지만 첫 호출에 도달하기까지 시간이 길어졌다.</p>
 <p>버그를 고치고 불필요한 객체를 제거하자 성능이 정상으로 돌아왔다. 정적 콘텐츠까지 느렸던 이유도 설명된다. 콘텐츠 종류와 무관하게 요청마다 공통 접근 검사를 거쳤기 때문이다.</p>
 <aside class="callout">외부 호출을 줄이려고 둔 캐시가 커지면서 프로그램 내부의 계산량이 늘었다. ‘캐시를 쓰니까 빠를 것’이라는 예상보다 실제로 몇 개를 읽고 검사하는지가 중요했다.</aside>
-<details><summary>최근에 코드를 배포하지 않았는데 왜 갑자기 느려졌나?</summary><div class="answer"><p>코드는 그대로여도 입력 크기, 데이터 분포, 설정, 호출 빈도가 바뀌면 비용이 달라진다. 매 요청마다 목록 전체를 읽는 코드가 10개를 읽다가 10,000개를 읽게 되면 반복 횟수만 천 배다. 전체 응답 시간이 정확히 천 배라는 뜻은 아니다.</p></div></details>
-<h2 id="s6">7. 조사 과정과 발견한 증거 기록하기</h2>
+<details><summary>최근에 코드를 배포하지 않았는데 왜 갑자기 느려졌나?</summary><div class="answer"><p>코드는 그대로여도 입력 크기, 데이터 분포, 설정, 호출 빈도가 바뀌면 비용이 달라진다. 매 요청마다 목록 전체를 읽는 코드가 10개를 읽다가 10,000개를 읽게 되면 반복 횟수만 1,000배다. 전체 응답 시간이 정확히 1,000배라는 뜻은 아니다.</p></div></details>
+<h2 id="s6">7. 확인한 로그, 지표와 실제 조사 결과 기록하기</h2>
 <p>“DB 문제 아님”만 기록하면 다른 개발자가 다시 같은 검사를 해야 할 수 있다. 어느 시각에 어떤 지표와 요청을 확인했고 그 결과가 무엇이었는지 적는다.</p>
 <div class="grid"><table><tr><th>기록할 것</th><th>가상의 조사 메모</th></tr>
 <tr><td>가설</td><td>느린 요청은 외부 캐시 응답을 기다린다</td></tr>
@@ -80,6 +80,6 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <tr><td>다음 행동</td><td>요청 시작부터 첫 호출까지 내부 단계별 시간을 잰다</td></tr></table></div>
 <p>예상과 다른 결과는 다음 실험의 범위를 줄여 준다. 다만 특정 시간의 표본에서 원인을 찾지 못한 것과 영원히 그 원인이 될 수 없다는 말은 구별해야 한다.</p>
 <h2 id="s7">8. 실제 장애 때의 조사 순서</h2>
-<ul><li>신고를 구체화한다. 기대 결과와 실제 결과, 발생 시간, 빈도, 재현 조건을 적는다.</li><li>진행 중인 피해부터 판단한다. 데이터 손상이 커지고 있다면 안전한 완화 방법부터 찾는다.</li><li>성공 한 건과 실패 한 건을 나란히 놓는다. 입력, 지역, 버전, 처리 대상 중 첫 차이가 어디서 생기는지 확인한다.</li><li>가설마다 맞다면 보여야 할 증거를 적는다. 안전한 범위에서 한 번에 한 조건을 바꿔 예상과 대조한다.</li><li>복구를 확인하고 설명하지 못한 사실을 남긴다. 다음에는 바로 확인할 수 있도록 계측과 테스트를 보강한다.</li></ul>
+<ul><li>신고를 구체화한다. 기대 결과와 실제 결과, 발생 시간, 빈도, 재현 조건을 적는다.</li><li>진행 중인 피해부터 판단한다. 데이터 손상이 커지고 있다면 안전한 완화 방법부터 찾는다.</li><li>성공 1건과 실패 1건을 나란히 놓는다. 입력, 지역, 버전, 처리 대상 중 첫 차이가 어디서 생기는지 확인한다.</li><li>가설마다 맞다면 보여야 할 증거를 적는다. 안전한 범위에서 한 번에 한 조건을 바꿔 예상과 대조한다.</li><li>복구를 확인하고 설명하지 못한 사실을 남긴다. 다음에는 바로 확인할 수 있도록 계측과 테스트를 보강한다.</li></ul>
 <details><summary>복습 · 직전 배포를 되돌렸더니 정상화됐다. 어떤 결론까지 가능한가?</summary><div class="answer"><p>그 배포나 되돌리는 과정에서 바뀐 상태가 관련됐다는 단서다. 새 프로세스가 뜨며 캐시가 초기화됐을 수도 있다. 같은 입력과 설정에서 버전만 달리 비교할 수 있는지 확인한다.</p></div></details>
 <details><summary>복습 · 원인이 둘일 수도 있을까?</summary><div class="answer"><p>예를 들어 새 버전이 DB 연결을 오래 붙잡고, 기존 재시도 정책이 실패한 요청을 여러 번 되보내면 둘이 함께 장애를 키울 수 있다. 한 가설로 설명되지 않는 증상이 남으면 그 부분을 별도로 조사한다.</p></div></details></article><footer>읽은 글 · Chris Jones, <a href="https://sre.google/sre-book/effective-troubleshooting/">Site Reliability Engineering, Chapter 12. Effective Troubleshooting</a>. 구글 사례는 책에 소개된 당시를 기준으로 하며 실습과 서비스 상황은 설명을 위해 구성했다.<p><a href="/posts/sre-study-11.html">← 온콜 운영: 장애 대응 담당자와 교대 방식</a></p><a href="#top">맨 위로 ↑</a><p><a href="/posts/sre-study-13.html">13장 · 긴급 장애 대응: 복구 방법까지 실패할 때 →</a></p></footer></main></body></html>

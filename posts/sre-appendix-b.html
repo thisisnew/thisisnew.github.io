@@ -11,18 +11,18 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 부록 B</p><h1>안전한 설정 변경: 유효성 검사와 마지막 정상 설정</h1></header><article><aside class="callout">설정 파일을 파싱할 수 있다는 것과 운영에 안전하게 적용할 수 있다는 것은 서로 다른 조건이다.</aside><nav class="toc"><a href="#s0">1. 빈 설정 목록이 발생하는 과정</a><a href="#s1">2. 설정의 구조·의미·최신성 검사</a><a href="#s2">3. 실제 영향을 받는 대상을 나눠 적용</a><a href="#s3">4. 설정 상태에 따른 경보와 티켓</a><a href="#s4">5. 실패 조건을 포함한 회귀 테스트</a></nav><p>설정만 갱신한 뒤 모든 주문 서버가 접속할 재고 서버를 찾지 못하는 사례를 가정하자. 설정 파일에는 문법적으로 올바른 빈 배열인 <code>[]</code>가 들어 있다. 필요한 대상이 모두 삭제될 수 있으므로 구조 검사 외에 별도의 검사가 필요하다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 부록 B</p><h1>안전한 설정 변경: 유효성 검사와 마지막 정상 설정</h1></header><article><aside class="callout">설정 파일을 파싱할 수 있다는 것과 운영에 안전하게 적용할 수 있다는 것은 서로 다른 조건이다.</aside><nav class="toc"><a href="#s0">1. 빈 설정 목록이 발생하는 과정</a><a href="#s1">2. 설정의 구조·의미·최신성 검사</a><a href="#s2">3. 실제 영향을 받는 대상을 나눠 적용</a><a href="#s3">4. 설정 상태에 따른 경보와 티켓</a><a href="#s4">5. 실패 조건을 포함한 회귀 테스트</a></nav><p>설정 파일은 서버 프로그램이 실행할 때 필요한 값이나 연결할 서버 주소를 기록해 놓은 파일이다. 형식이 올바른 파일이라도 업무상 필요한 목록이 비어 있거나 잘못된 주소가 들어 있으면 장애를 일으킬 수 있다.</p><p>주문 서버가 사용할 재고 서버 목록을 갱신했는데 JSON 파일에 빈 배열 []이 들어갔다고 하자. []는 문법상 올바른 목록 표현이지만 내용을 보면 사용할 재고 서버가 하나도 없다는 뜻이다. 파일을 읽을 수 있는지뿐 아니라 실제로 허용할 변경인지도 검사해야 한다.</p>
 <h2 id="s0">1. 빈 설정 목록이 발생하는 과정</h2>
 <p>설정 생성기가 원본 목록을 읽다 실패했고, 예외 처리에서 빈 목록을 반환했다고 하자. 배포기는 배열 형식만 확인한 뒤 새 버전으로 배포했다. 주문 서버는 이 목록에 따라 연결을 모두 제거했다.</p>
-<p>형식 검사는 파일을 읽을 수 있는지만 확인한다. 운영 중 240대였던 대상이 한 번에 모두 사라져도 되는지 판단하려면 서비스에서 허용하는 변경 규칙을 확인해야 한다.</p>
+<p>형식 검사는 설정 파일의 문법이 맞는지만 확인한다. 어제는 재고 서버 주소 240개가 있었는데 오늘 주소가 0개라면 실제 업무에 문제가 없는 변경인지 따로 확인해야 한다. 예를 들어 서버 목록은 비어 있으면 배포를 거부하고, 목록을 읽는 데 실패하면 마지막으로 정상 확인한 설정을 그대로 사용하는 검사를 추가할 수 있다.</p>
 <h2 id="s1">2. 설정의 구조·의미·최신성 검사</h2>
-<p>구조 검사에서는 필수 주소와 포트가 있는지 확인한다. 의미 검사에서는 유효한 지역의 대상이 모두 없어지거나 특정 구역의 목록만 누락됐는지 본다. 새로 받은 파일이라도 오래전에 생성됐을 수 있으므로 작성 시각과 최신 버전도 확인한다.</p>
+<p>구조 검사에서는 설정 파일에 서버 주소와 포트(어느 프로그램으로 연결할지 정하는 번호) 등 필요한 값이 있는지 확인한다. 그다음 실제로 쓸 수 있는 설정인지 검사한다. 예를 들어 서울 서버 주소가 전부 빠졌거나 특정 데이터센터의 주소만 사라진 경우가 있다. 파일을 방금 받았더라도 예전에 만든 설정일 수 있으니 작성 시각과 버전도 확인한다.</p>
 <p>의심스러운 설정을 거부한 뒤, 사용할 수 있는 마지막 정상 설정을 유지하고 거부한 버전과 이유를 기록한다. 이전 설정에 유효기간이 있다면 끝나기 전에 새 설정을 준비할 시간도 확보해야 한다.</p>
 <details><summary>이전 설정을 언제까지나 유지하면 될까?</summary><div class="answer"><p>폐기한 주소가 다른 서비스에 배정됐거나 권한이 철회됐을 가능성도 있다. 만료된 값을 사용하면 안 되는 경우와 오래된 값을 잠시 사용해도 되는 경우를 구분한다. 계획에 따른 전체 중단은 별도의 승인 조건으로 처리할 수 있다.</p></div></details>
 <h2 id="s2">3. 실제 영향을 받는 대상을 나눠 적용</h2>
 <p>일부 배포기에만 먼저 적용했더라도 배포기가 공용 설정 저장소를 변경하고 모든 서비스가 새 값을 읽으면 고객 전체에 영향이 간다. 배포한 프로세스 수가 아닌 실제 설정을 받은 소비자 수를 줄여서 단계적으로 변경한다.</p>
 <p>한 지역의 낮은 부하 시간대에서 검증했다고 다른 지역의 높은 부하도 견딘다고 단정할 수 없다. 단계별 검증에서 트래픽을 실제로 받았는지와 지역·시간대 조건도 확인한다.</p>
-<details><summary>무엇을 보고 다음 단계로 갈까?</summary><div class="answer"><p>새 버전을 받은 대상 수, 실제 주문 완료율, 지연과 이전 설정으로 돌아가는 데 걸리는 시간을 본다. 배포기 성공 메시지만으로는 주문이 한 건이라도 성공했는지 모른다.</p></div></details>
+<details><summary>무엇을 보고 다음 단계로 갈까?</summary><div class="answer"><p>새 버전을 받은 대상 수, 실제 주문 완료율, 지연과 이전 설정으로 돌아가는 데 걸리는 시간을 본다. 배포기 성공 메시지만으로는 주문이 1건이라도 성공했는지 모른다.</p></div></details>
 <h2 id="s3">4. 설정 상태에 따른 경보와 티켓</h2>
 <p>전체 대상이 사라져 실제 주문이 실패하면 당직자에게 긴급 알림을 보낸다. 새 설정은 거부됐지만 사용 가능한 이전 설정이 충분히 남아 있고 자동 갱신도 가능하다면 기한 있는 티켓으로 처리할 수 있다. 각 버전이 적용된 서버 수는 조사 자료로 저장한다.</p>
 <p>만료까지 10분 남은 상태에서 설정 재발급에 20분이 필요하다면 이미 제시간에 복구할 수 없을 가능성이 높다. 알림 기한은 만료 시각보다 필요한 대응 시간과 여유를 충분히 앞서도록 정한다.</p>
