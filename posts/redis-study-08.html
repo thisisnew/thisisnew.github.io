@@ -1,82 +1,82 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="WAIT의 반환값과 이미 적용된 쓰기를 구분하고 복제본 읽기 지연과 min-replicas 설정을 살펴본다."><title>Redis 08 · Redis 복제 설정: WAIT와 쓰기 제한, replica 읽기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-08.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 08 / 30 · 기초부터 읽기</p><h1>Redis 복제 설정: WAIT와 쓰기 제한, replica 읽기</h1><p class="lead">WAIT의 반환값과 이미 적용된 쓰기를 구분하고 복제본 읽기 지연과 min-replicas 설정을 살펴본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">결제 상태 paid를 primary에 저장했고 WAIT로 replica 2대의 확인을 기다렸다. 그런데 Redis가 1을 반환했다. 이때 SET을 취소한 것은 아니다. 이 글에서 결제 원장은 DB에 있고 Redis에는 조회용 결제 상태가 있다고 가정한다.</p><nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">replica에서 이전 값이 나오는 이유</h2>
-<p>primary는 데이터를 직접 변경하는 원본 Redis이고 replica는 변경 내용을 전달받는 복제 서버다. 원본이 바뀐 뒤 복제 서버까지 변경이 전해지는 데에는 아주 짧더라도 시간이 걸린다.</p><p>조회용 서버를 replica로 분리하면 원본에 모든 조회가 몰리지 않게 할 수 있다. 하지만 원본에서 저장이 끝났어도 replica가 아직 이전 상태를 가지고 있으면 조회 결과가 다를 수 있다. 결제 상태가 바뀌는 시간을 예로 들자.</p>
-<p>12시 00분 00초 000ms에 서버 3대의 주문 상태는 <code>unpaid</code>다. 010ms에 primary는 결제 처리 요청을 받아 <code>paid</code>로 바꾸고 Spring에 성공을 반환했다. 015ms에 앱이 첫 번째 replica에 주문 상세를 물어본다. 그런데 첫 번째 replica는 변경을 030ms에 받아 처리했다고 하자. 두 번째는 아직 연결이 느려서 기한 내 확인하지 못한다고 가정한다. 그렇다면 015ms의 조회는 그 서버가 아직 갱신되지 않아 이전 주문 상태를 읽게 된다. 앱에서는 결제 직후 이전 상태가 나오는 문제가 생긴다.</p>
-<p>쓰기 뒤 자신이 기록한 상태를 읽을 수 있어야 한다는 요구를 read-after-write라고 부른다. 결제 완료처럼 방금 전의 작업이 화면과 연결되는 조회는 primary를 사용하거나 업무 버전을 확인하는 편이 좋다. 오래된 값이 잠시 보이는 것이 허용되는 상품 통계 같은 조회라면 replica의 읽기 부하 분산이 도움이 될 수 있다. 읽기 요청이라고 모두 같은 서버에 보내는 것이 정답은 아니다.</p>
-<h2 id="lesson-2">WAIT로 복제 서버가 어디까지 확인했는지 기다리기</h2>
-<p><code>WAIT 2 100</code>을 SET과 같은 Redis 연결에서 보낸다. 2는 확인받으려는 replica 수, 100은 최대 대기 시간(ms)이다. 앞선 쓰기 위치까지 반영했다고 확인한 replica 수가 반환된다.</p>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="원본 Redis와 복제 서버의 값이 왜 다를 수 있는지, WAIT가 반환하는 숫자와 쓰기 제한 설정이 무엇을 뜻하는지 결제 상태 예제로 알아본다."><title>Redis 08 · Redis 복제 설정: 저장 직후 조회가 다를 수 있는 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-08.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 08 / 30 · 기초부터 읽기</p><h1>Redis 복제 설정: 저장 직후 조회가 다를 수 있는 이유</h1><p class="lead">원본 Redis와 복제 서버의 값이 왜 다를 수 있는지, WAIT가 반환하는 숫자와 쓰기 제한 설정이 무엇을 뜻하는지 결제 상태 예제로 알아본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">결제 버튼을 누른 사용자의 주문 상태를 '결제 완료'로 바꿨다. 바로 주문 상세 화면을 열었는데 여전히 '결제 대기'라고 나온다. 왜 그럴까? Redis 서버가 여러 대이면 쓰기 요청을 받은 서버와 조회 요청을 받은 서버의 값이 잠시 다를 수 있다. 이 글에서는 실제 결제 기록은 데이터베이스(DB)에 저장하고 Redis에는 빠르게 조회할 결제 상태를 저장한다고 가정한다.</p><nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">1. 결제했는데 조회 화면이 대기라고 나오는 이유</h2>
+<p>Redis 서버 A에 데이터를 쓰고 B에 같은 데이터를 복사한다고 하자. A를 primary(원본 서버), B를 replica(복제 서버)라고 부른다. 원본이 바뀌면 복제 서버에 변경을 보내지만, 복사에는 시간이 걸린다. 원본은 일반적으로 그 복사가 끝날 때까지 기다리지 않고 쓰기 성공 응답을 보낸다. 이것이 비동기 복제다.</p><p>복제 서버가 읽기 요청을 대신 처리하면 원본 서버에 모든 조회가 몰리지 않는다. 대신 원본과 복제본이 항상 같은 값을 제공하는 것은 아니다. 다음 예에서 주문번호는 731번이고 서버는 원본 1대와 복제본 2대다.</p>
+<p>12시 00분 00초를 시작으로 0ms(1ms는 1초의 1,000분의 1)에 세 서버의 주문 상태는 <code>unpaid</code>(결제 대기)다. 10ms에 원본 서버는 <code>paid</code>(결제 완료)로 변경하고 앱에 성공을 알린다. 앱은 15ms에 첫 번째 복제 서버를 조회한다. 그런데 첫 번째 복제 서버는 30ms에야 변경을 처리한다. 따라서 15ms에 읽으면 아직 결제 대기다. 두 번째 복제 서버는 더 늦는다고 가정한다.</p>
+<p>사용자가 방금 바꾼 값을 바로 읽을 수 있어야 한다는 요구를 read-after-write라고 한다. 결제 직후 상세처럼 최신 상태가 중요한 조회라면 원본 서버에서 읽거나 앱이 관리하는 버전 번호를 비교하는 방법을 고려한다. 상품 통계처럼 조금 늦어도 괜찮은 조회는 복제 서버에서 읽어 원본의 부담을 줄일 수 있다.</p>
+<h2 id="lesson-2">2. WAIT로 복제 확인을 기다리기</h2>
+<p>원본에 값을 넣는 SET 명령 뒤에 <code>WAIT 2 100</code>을 같은 연결에서 실행한다. 여기서 2는 확인을 받고 싶은 복제 서버 수, 100은 최대 100ms(0.1초)를 뜻한다. 결과로 돌아오는 숫자는 이 연결에서 앞서 보낸 쓰기까지 처리했다고 알린 복제 서버의 수다.</p>
 <pre><code>SET order:731 paid
 OK
 
 WAIT 2 100
 (integer) 1</code></pre>
-<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">WAIT가 1을 반환해도 이미 저장된 값은 유지된다</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">먼저 SET</span><span class="redis-diagram-value">primary: order:731 = paid / OK</span></li><li><span class="redis-diagram-label">같은 연결</span><span class="redis-diagram-value">WAIT 2 100 (최대 100ms)</span></li><li><span class="redis-diagram-label">복제 상태</span><span class="redis-diagram-value">복제본 1대만 앞선 쓰기를 확인</span></li><li><span class="redis-diagram-label">결과</span><span class="redis-diagram-value">WAIT 결과 1 / primary 값은 여전히 paid</span></li></ol><p class="redis-diagram-note">시각과 값은 이해를 위한 예시다.</p></figure>
-<p>이 결과는 원하는 2대 중 1대의 확인만 받았다는 뜻이다. 나머지 서버가 늦게 따라올 수도 있다. Redis에서 처음의 <code>SET</code>은 이미 실행됐다. WAIT가 1을 반환했다고 해서 Redis가 <code>paid</code>를 다시 <code>unpaid</code>로 바꾸지 않는다. MySQL의 트랜잭션에서 롤백하는 것과는 동작이 다르다.</p>
-<p>단순히 상태를 같은 값으로 덮어쓰는 것은 중복 결과가 보이지 않을 수 있다. 하지만 결제 적립 포인트를 <code>INCRBY</code>로 100점 올리는 명령이라면 처음 쓰기가 실행된 상태에서 같은 명령을 반복하면 200점이 될 수 있다. 지급 ID와 실제 처리 상태를 대조해 재시도 여부를 정해야 한다.</p>
-<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">WAIT 결과가 부족해도 SET은 남는지 보기</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편의 replica 없는 일회용 Redis에서 같은 redis-cli 세션으로 명령을 순서대로 입력한다. 100ms는 기다릴 최대 시간이다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>SET study:order:731 paid</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>원본의 값이 paid로 바뀐다.</p></li><li><div class="redis-lab-command"><code>WAIT 1 100</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 0 (replica가 없다면)</p><p>첫 번째 인자는 원하는 replica 확인 수다. replica가 없으므로 제한 시간 후 0이다.</p></li><li><div class="redis-lab-command"><code>GET study:order:731</code></div><p class="redis-lab-expected"><strong>예상: </strong>"paid"</p><p>WAIT가 확인을 받지 못했어도 앞서 완료된 쓰기는 취소되지 않았다.</p></li></ol><div class="redis-lab-conclusion"><p>WAIT 1 100에서 0이 돌아왔을 때 값을 그대로 다시 쓰는 것이 항상 안전하다고 볼 수는 없다. INCR처럼 중복 실행 시 결과가 달라지는 명령도 있기 때문이다. 확인 수, 업무 상태, 재시도 결과를 따로 판단한다. min-replicas-to-write는 새 쓰기를 받아들일지 정하는 보호 정책이지 특정 쓰기의 완료 확인과 같지 않다.</p></div><p class="redis-lab-proof"><strong>실제 확인: replica가 없는 Redis에 같은 CLI 연결로 SET, WAIT 1 100, GET을 실행했다. 결과는 OK, 0, paid였다. 별도로 격리된 primary와 replica 1대를 준비해 WAIT 2 100을 호출했을 때도 OK, 1, paid를 확인했다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
-<h2 id="lesson-3">정상 복제 서버가 부족할 때 쓰기 요청을 제한하기</h2>
-<p>replica와의 연결이 오래 끊겼다면 primary가 혼자 쓰기를 받아 나중에 잃게 될 데이터가 늘 수 있다. <code>min-replicas-to-write 1</code>, <code>min-replicas-max-lag 10</code>은 최근 10초 안에 확인 응답을 받은 replica가 1대 이상일 때만 쓰기를 받도록 하는 예다.</p>
-<p>해당 조건을 만족하지 못하면 쓰기 명령을 <code>NOREPLICAS</code> 오류로 거절한다. 이 명령의 실행을 기다려 확인받는 WAIT와 달리, min-replicas 설정은 최근 통신 상태를 보고 쓰기를 받기 전에 판단한다. 9초 전에 복제본이 응답했다고 해서 지금 결제 명령까지 복제됐다는 뜻은 아니다. 복제본을 내리는 작업 중에 이 보호 설정 때문에 결제 API의 쓰기가 거절될 수도 있다.</p>
-<p>두 방식 모두 손실 가능성을 줄이는 도구다. 하지만 WAIT가 원하는 숫자를 반환해도 디스크까지 기록됐거나 장애 후 반드시 그 replica가 승격된다는 것은 보장되지 않는다. 정합성이 중요한 결제 원장은 데이터베이스의 트랜잭션과 업무 식별자를 기준으로 삼아야 한다.</p>
-<h2 id="lesson-4">연결이 끊긴 replica의 읽기</h2>
-<p>replica의 <code>replica-serve-stale-data yes</code> 설정은 primary와 연결이 끊겼거나 동기화 중에도 이전 데이터를 제공할지 결정한다. 상품 조회 등 데이터 지연이 허용되는지 보고 읽기 정책을 정한다.</p>
-<p>또한 기본적으로 replica에 쓰기를 허용하지 않는 <code>replica-read-only</code> 설정이 있다. 이는 복제본의 키를 실수로 바꾸는 것을 막는 장치다. 접속 인증이나 ACL을 대신하는 보안 정책은 아니다.</p>
-<h2 id="lesson-5">Spring 연결 및 조회 정책 점검</h2>
-<p>값이 예상과 다르면 먼저 앱이 어느 primary에 쓰고 어느 replica에서 읽었는지 확인한다. <code>INFO replication</code>에서 연결과 동일 복제 이력의 offset 차이를 살펴본다.</p>
-<p>WAIT를 쓰기로 했다면 SET과 WAIT를 연결 풀의 서로 다른 물리 연결로 보내지 않도록 주의해야 한다. Spring에서 명령 2개를 같은 Redis 연결에서 실행하도록 확인하고, 응답한 수가 부족한 상황에도 업무 상태를 다시 읽어 판단할 수 있도록 만든다. 복제 계정과 앱 계정 권한, 역할 전환 뒤의 주소 접근성, 메모리와 만료 정책도 운영 전환 시험에서 함께 확인한다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>SET order:731 paid
+<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">WAIT가 1을 반환해도 이미 저장된 값은 유지된다</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">먼저 SET</span><span class="redis-diagram-value">primary: order:731 = paid / OK</span></li><li><span class="redis-diagram-label">같은 연결</span><span class="redis-diagram-value">WAIT 2 100 (최대 100ms)</span></li><li><span class="redis-diagram-label">복제 상태</span><span class="redis-diagram-value">복제본 1대만 앞선 쓰기를 확인</span></li><li><span class="redis-diagram-label">결과</span><span class="redis-diagram-value">WAIT 결과 1 / primary 값은 여전히 paid</span></li></ol><p class="redis-diagram-note">아래 시간과 값은 학습용 예다.</p></figure>
+<p>WAIT가 1을 반환했다면 100ms 안에 복제 서버 2대 중 1대의 확인만 받았다는 뜻이다. 처음 실행한 <code>SET</code>은 이미 원본에서 성공했다. WAIT 때문에 <code>paid</code>가 <code>unpaid</code>로 자동 복구되지 않는다. 데이터베이스에서 작업을 취소하는 롤백과 다르다. 남은 복제 서버는 시간이 더 지나면 같은 값으로 따라올 수도 있다.</p>
+<p>같은 값을 SET으로 덮어쓰면 재시도의 영향이 눈에 띄지 않을 수 있다. 하지만 포인트를 100점 올리는 <code>INCRBY</code> 명령을 똑같이 다시 실행하면 200점이 지급될 수 있다. 따라서 포인트 지급 번호를 DB에서 조회해 첫 지급이 완료됐는지 확인한다. 복제 확인 수가 부족했다는 이유만으로 이미 성공한 작업을 반복하지 않는다.</p>
+<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">3. 직접 명령을 실행해 WAIT의 결과 확인하기</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편의 테스트용 Redis에 접속한다. 복제 서버를 두지 않은 환경이다. redis-cli는 Redis 명령을 입력할 수 있는 프로그램이다. 이 프로그램을 한 번만 실행하고 아래 명령을 차례대로 입력한다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>SET study:order:731 paid</code></div><p class="redis-lab-expected">예상 결과: OK</p><p>원본 Redis에 주문 731번을 결제 완료 상태로 저장한다.</p></li><li><div class="redis-lab-command"><code>WAIT 1 100</code></div><p class="redis-lab-expected">예상 결과: (integer) 0 (복제 서버가 없을 때)</p><p>복제 서버 1대의 확인을 최대 100ms 기다린다. 이 환경에는 복제 서버가 없어서 확인 수는 0이다.</p></li><li><div class="redis-lab-command"><code>GET study:order:731</code></div><p class="redis-lab-expected">예상 결과: "paid"</p><p>위에서 저장한 값을 다시 읽는다. WAIT의 반환값은 0이었지만 결제 완료 상태는 그대로다.</p></li></ol><div class="redis-lab-conclusion"><p>이 실습에서 WAIT의 0은 쓰기 실패를 뜻하지 않는다. 같은 명령을 다시 보내기 전에 첫 쓰기가 적용됐는지 확인해야 한다. 특히 INCR처럼 실행할 때마다 값이 늘어나는 명령은 주의한다. 아래에서 다룰 min-replicas-to-write는 쓰기 전에 검사하는 설정이다. WAIT와 역할이 다르다.</p></div><p class="redis-lab-proof">실제 확인: 복제 서버가 없는 Redis의 같은 CLI 연결에서 SET, WAIT 1 100, GET을 실행해 OK, 0, paid를 확인했다. 별도로 원본과 복제 서버 1대를 구성한 테스트에서도 WAIT 2 100의 결과는 OK, 1, paid였다. <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker가 아니라 같은 버전으로 따로 빌드한 로컬 프로세스를 사용했다.)</p></section>
+<h2 id="lesson-3">4. 복제 서버가 부족하면 새 쓰기를 막는 설정</h2>
+<p>복제 서버와 연결이 끊긴 원본이 계속 쓰기를 받으면, 원본이 고장 났을 때 복제본에 없는 변경을 잃을 수 있다. 예를 들어 <code>min-replicas-to-write 1</code>은 정상으로 판단되는 복제 서버가 최소 1대 필요하다는 뜻이다. <code>min-replicas-max-lag 10</code>은 그 서버가 최근 10초 안에 진행 상황을 알려줬는지 확인하는 기준이다.</p>
+<p>조건에 맞는 복제 서버가 부족하면 원본은 새로운 쓰기를 <code>NOREPLICAS</code> 오류로 거절한다. 쓰기를 실행한 다음 확인 수를 기다리는 WAIT와 다르다. 9초 전에 복제본이 응답했다고 해서 지금 막 들어온 결제 상태도 복제된 것은 아니다. 복제 서버를 점검하려고 끌 때도 설정 때문에 새 쓰기가 막힐 수 있다.</p>
+<p>WAIT와 최소 복제 서버 설정은 데이터 손실의 가능성을 줄인다. 다만 WAIT가 목표 수를 반환해도 디스크에 저장됐다는 보장이나, 장애 뒤 그 복제 서버가 꼭 새 원본이 된다는 보장은 없다. 실제 결제 여부는 DB의 결제 기록과 고유한 지급 번호를 기준으로 확인한다.</p>
+<h2 id="lesson-4">5. 오래된 데이터를 보여 줄 것인가</h2>
+<p>원본과 연결이 끊기거나 처음 데이터를 복사하는 중인 복제 서버는 이전 데이터를 가지고 있을 수 있다. <code>replica-serve-stale-data yes</code>는 이 상황에서 이전 데이터를 제공할 수 있도록 허용하는 설정이다. 끊겼을 때 조금 늦은 상품 정보를 보여 줄지 오류를 반환할지는 업무에 따라 정한다.</p>
+<p>복제 서버에 원본으로 보낼 쓰기를 잘못 보내면 어떻게 될까? 기본 설정인 <code>replica-read-only</code>는 복제 서버에 일반적인 쓰기 명령을 거절하도록 한다. 누구의 접속을 허용하고 어떤 명령을 실행할 수 있는지 제어하는 인증 및 ACL 설정과는 다른 기능이다.</p>
+<h2 id="lesson-5">6. Java와 Spring의 연결 및 조회 방식 확인</h2>
+<p>조회 값이 이상하면 먼저 어느 서버가 쓰기를 받았고 어느 서버가 읽기를 처리했는지 찾는다. <code>INFO replication</code>으로 복제 연결 상태와 진행 위치(offset)를 읽을 수 있다. 진행 위치는 같은 복제 기록 안에서 처리한 바이트의 위치이며, 초 단위 시간이 아니다.</p>
+<p>Spring에서 일정 수의 Redis 연결을 보관했다가 필요할 때 빌려주는 기능을 연결 풀이라고 한다. SET 뒤에 연결을 돌려주고 WAIT할 때 다른 연결을 빌리면 해당 쓰기를 제대로 기다린다는 보장이 없다. 쓰기와 WAIT를 실제로 동일한 연결에서 실행하는지 확인한다. 확인 수가 부족할 경우 결제 DB에서 결과를 읽는 방법도 준비한다. 복제 계정 권한, 장애 뒤 접속 가능한 주소, 여유 메모리와 만료 정책 역시 점검한다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>SET order:731 paid
 WAIT 2 100
-돌아온 답  1</code></pre><section class="try-it" id="lesson-check"><h3>앞선 명령이 포인트 100점 추가였다면 바로 한 번 더 실행할까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>1대가 부족하니 다시 100점을 준다</summary><p><strong>다시 생각해 보세요.</strong> 확인 수가 부족했다고 처음 올린 포인트가 사라지지는 않습니다.</p></details><details name="choice" class="choice"><summary>먼저 해당 지급 건을 확인한다</summary><p><strong>맞습니다.</strong> 첫 지급이 이미 반영됐을 수 있습니다. 지급 번호로 중복을 막아야 합니다.</p></details></section><a class="continue" href="/posts/redis-study-09.html">다음 글 · Redis Sentinel의 구성과 역할 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>WAIT 2 100이 1을 반환했다. 쓰기가 취소됐을까?</strong></p>
-<p>이미 실행된 쓰기는 그대로 남는다. 해당 연결의 앞선 쓰기까지 확인해 준 복제본이 반환 시점에 1대였다는 뜻이다.</p>
-<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-13">실습: 복제 서버의 쓰기 제한과 원본 서버의 쓰기 제한</a> · <a href="#worked-example">연결 풀에 반납한 다음 WAIT를 호출해도 될까?</a> · <a href="#section-28">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">응답 숫자만 보고 재시도하면 생기는 일</a></li>
-<li><a href="#section-2">Redis에 접속할 수 있어도 복제가 정상이라는 뜻은 아니다</a></li>
-<li><a href="#section-3">복제본의 역할부터 명확히 하기</a></li>
-<li><a href="#section-4">복제 서버의 읽기 전용 설정만으로 접근 권한이 보호되지는 않는다</a></li>
-<li><a href="#section-5">replica 읽기에서 발생하는 read-after-write 문제</a></li>
-<li><a href="#section-6">연결이 끊겼을 때 오래된 데이터를 제공할 것인가</a></li>
-<li><a href="#section-7">정상 복제 서버가 부족할 때 쓰기 요청을 제한하기이 실제로 확인하는 것</a></li>
-<li><a href="#section-8">안전성과 쓰기 제한과 가용성의 관계</a></li>
-<li><a href="#section-9">인증: masterauth와 masteruser를 올바른 방향에 두기</a></li>
-<li><a href="#section-10">replica의 maxmemory가 예상과 다른 이유</a></li>
-<li><a href="#section-11">만료는 왜 원본 중심으로 전파되는가</a></li>
-<li><a href="#section-12">NAT와 컨테이너: 연결 주소와 알려 주는 주소가 다르다</a></li>
-<li><a href="#section-13">실습: 복제 서버의 쓰기 제한과 원본 서버의 쓰기 제한</a></li>
-<li><a href="#section-14">복제 지연이 발생했을 때 확인할 순서</a></li>
-<li><a href="#section-15">복제 설정과 관련된 운영 사례 3가지</a></li>
-<li><a href="#section-16">복제본 상태를 확인하는 5가지 기준</a></li>
-<li><a href="#section-17">읽기 정책: 모든 GET이 같은 데이터 최신성를 요구하지 않는다</a></li>
-<li><a href="#section-18">Java 예제: 업무 버전으로 오래된 읽기를 구별하기</a></li>
-<li><a href="#section-19">쓰기 보호: 최근에 대답한 replica와 지금 쓰기를 받은 replica는 다르다</a></li>
-<li><a href="#section-20">Java 예제: 쓰기가 허용된 조건과 실제 복제 완료 확인</a></li>
-<li><a href="#section-21">점검 계획: replica 1대를 내릴 때 쓰기가 막힐지 미리 계산하기</a></li>
-<li><a href="#section-22">오류 처리: 명시적 거절과 시간 초과를 같은 재시도로 묶지 않기</a></li>
-<li><a href="#section-23">인증: 3종류의 연결을 화살표의 출발점으로 구별하기</a></li>
-<li><a href="#section-24">주소: 연결에 쓴 주소와 다른 사람에게 알려 주는 주소</a></li>
-<li><a href="#section-25">승격 준비: 예비 서버는 역할 이름만 바뀌는 것이 아니다</a></li>
-<li><a href="#section-26">메모리·만료: 복제본이 원본과 다르게 보인다고 바로 손상은 아니다</a></li>
-<li><a href="#section-27">READONLY 오류가 반복될 때 확인할 항목</a></li>
-<li><a href="#worked-example">연결 풀에 반납한 다음 WAIT를 호출해도 될까?</a></li>
+돌아온 답  1</code></pre><section class="try-it" id="lesson-check"><h3>앞선 명령이 포인트 100점 추가였다면 바로 한 번 더 실행할까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>1대가 부족하니 다시 100점을 준다</summary><p><strong>다시 생각해 보세요.</strong> 확인 수가 부족했다고 처음 올린 포인트가 사라지지는 않습니다.</p></details><details name="choice" class="choice"><summary>먼저 해당 지급 건을 확인한다</summary><p><strong>맞습니다.</strong> 첫 지급이 이미 반영됐을 수 있습니다. 지급 번호로 중복을 막아야 합니다.</p></details></section><a class="continue" href="/posts/redis-study-09.html">다음 글 · Redis Sentinel: 서버가 고장 나면 어떻게 다른 Redis로 연결할까? →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle">WAIT 2 100에서 1이 나오면 SET은 취소될까?</p>
+<p>취소되지 않는다. 원본에 실행한 쓰기는 그대로 남고, 그 쓰기까지 확인했다고 응답한 복제 서버가 당시 1대였다는 뜻이다.</p>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-13">실습: 복제 서버 1대를 만들고 쓰기 제한 확인하기</a> · <a href="#worked-example">연결을 반환한 다음 WAIT를 호출해도 될까?</a> · <a href="#section-28">면접 질문과 답변</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">복제 확인 수가 부족하면 쓰기를 다시 실행해도 될까?</a></li>
+<li><a href="#section-2">PING이 성공해도 복제가 늦을 수 있다</a></li>
+<li><a href="#section-3">복제 서버에는 어떤 일을 맡길까?</a></li>
+<li><a href="#section-4">읽기 전용 서버의 접속 권한을 따로 설정해야 하는 이유</a></li>
+<li><a href="#section-5">쓰기 직후 복제 서버에서 읽으면 생기는 문제</a></li>
+<li><a href="#section-6">복제 연결이 끊겼을 때 이전 값 읽기</a></li>
+<li><a href="#section-7">최소 복제 서버 수는 실제로 무엇을 검사할까?</a></li>
+<li><a href="#section-8">복제 서버를 끄면 원본 쓰기도 막힐까?</a></li>
+<li><a href="#section-9">복제 계정: masterauth와 masteruser의 의미</a></li>
+<li><a href="#section-10">복제 서버의 메모리 한도가 원본과 다른 이유</a></li>
+<li><a href="#section-11">키가 만료되면 원본과 복제본에서 어떻게 지워질까?</a></li>
+<li><a href="#section-12">컨테이너의 Redis 주소와 외부 연결 주소</a></li>
+<li><a href="#section-13">실습: 복제 서버 1대를 만들고 쓰기 제한 확인하기</a></li>
+<li><a href="#section-14">복제 지연이 생기면 어떤 숫자를 확인할까?</a></li>
+<li><a href="#section-15">복제 설정 때문에 발생할 수 있는 장애 3가지</a></li>
+<li><a href="#section-16">복제 서버 상태를 확인하는 5가지 질문</a></li>
+<li><a href="#section-17">조회마다 허용 가능한 지연이 다르다</a></li>
+<li><a href="#section-18">Java 예제: 데이터 버전 번호로 오래된 값 구별하기</a></li>
+<li><a href="#section-19">쓰기를 받아도 된다는 판단과 이번 쓰기의 확인은 다르다</a></li>
+<li><a href="#section-20">Java 예제: 최소 복제 서버 수와 쓰기 확인의 차이</a></li>
+<li><a href="#section-21">복제 서버 1대를 점검하기 전에 확인할 것</a></li>
+<li><a href="#section-22">서버가 쓰기를 거절한 오류와 응답이 없는 오류</a></li>
+<li><a href="#section-23">앱, 복제, Sentinel의 접속 계정 구별하기</a></li>
+<li><a href="#section-24">복제 서버가 접속할 때 이용하는 주소와 알려 주는 주소</a></li>
+<li><a href="#section-25">새 원본이 된 서버가 쓰기를 받을 수 있는지 확인하기</a></li>
+<li><a href="#section-26">키 만료와 메모리 숫자 비교하기</a></li>
+<li><a href="#section-27">READONLY 오류가 계속 발생한다면?</a></li>
+<li><a href="#worked-example">연결을 반환한 다음 WAIT를 호출해도 될까?</a></li>
 <li><a href="#section-28">면접 질문과 답변</a></li>
-<li><a href="#section-29">읽기·보호·승격의 계약을 나누기</a></li>
-<li><a href="#section-30">정리와 참고 자료</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">응답 숫자만 보고 재시도하면 생기는 일</h2>
-</summary><div class="redis-topic-body"><p>재고를 10에서 9로 차감한 뒤 같은 연결에서 <code>WAIT 2 100</code>을 호출했다. 복제본 2대의 확인을 최대 100ms 기다린다. 확인 수가 모자라다고 차감을 반복하면 수량이 8이 될 수 있다.</p>
+<li><a href="#section-29">실제 운영 상황에서 자주 나오는 질문</a></li>
+<li><a href="#section-30">다음으로 읽을 내용과 공식 문서</a></li></ol></details></aside><h3>1. 복제와 조회를 이해하기</h3><details class="redis-topic"><summary><h2 id="section-1">복제 확인 수가 부족하면 쓰기를 다시 실행해도 될까?</h2>
+</summary><div class="redis-topic-body"><p>재고 10개를 9개로 줄인 뒤 같은 연결에서 <code>WAIT 2 100</code>을 호출했다고 하자. 복제 서버 2대가 최대 100ms 동안 확인해 주기를 기다린다. 1만 반환됐다고 처음 차감을 다시 하면 재고는 8개가 될 수 있다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>반환값 0</td><td>확인된 복제본이 없다. 원래 쓰기의 실패를 뜻하지 않는다.</td></tr>
 <tr><td>반환값 1</td><td>1대가 확인했다. 다른 복제본이 나중에 따라올 수 있다.</td></tr>
 <tr><td>반환값 2 이상</td><td>확인 수를 채웠다. 디스크 동기화 여부는 별도로 본다.</td></tr></tbody></table>
-<p>이 장에서는 원본을 primary, 복제본을 replica라고 부르되 <code>masterauth</code>, <code>master_link_status</code>처럼 실제 설정·출력 이름은 그대로 쓴다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">공식 복제 문서</a></p>
-</div></details><details class="redis-topic"><summary><h2 id="section-2">Redis에 접속할 수 있어도 복제가 정상이라는 뜻은 아니다</h2>
-</summary><div class="redis-topic-body"><p>Redis 프로세스가 실행 중이라도 네트워크 연결이 끊겨 있을 수 있다. PING(접속 확인 명령)에 응답하더라도 가장 최근 데이터를 아직 전달받지 못했을 수 있다. 복제 서버를 읽기용으로 사용할 수 있는지 판단하려면 접속과 복제 상태를 모두 확인한다.</p>
-<p>지금 읽어도 되는지, 새 primary로 쓰기를 받아도 되는지도 각각 판단해야 한다. 처음에는 이 모든 것을 “정상”이라고 묶기 쉽다. 운영에서는 어떤 질문에 정상인지 나누어야 한다.</p>
-<p>PING에 응답하는 replica도 아직 전체 동기화 중일 수 있다. 큰 조회 등의 부하로 복제 적용이 늦어질 수도 있다. 접속 가능 여부, 복제 진행 상태, 실제 읽은 데이터의 최신성을 확인한다.</p>
-<p>현재 읽기에는 쓸 수 있어도 승격 후의 쓰기와 영속성 부하를 감당하지 못할 수 있다. 비유는 준비 수준을 구별하는 데 쓰고 실제 판단은 Redis와 시스템의 상태로 한다.</p>
-<p>복제본에 기대하는 기능도 분리하자. 읽기 분산용 서버는 오래된 값을 어느 정도 허용할 수 있다. 장애 전환 후보는 primary의 쓰기를 이어 받아야 한다. 분석 조회용 서버는 큰 요청을 처리하느라 자원을 많이 사용할 수 있다. 한 서버가 여러 역할을 맡으면 비용과 목적이 충돌할 수 있다. 역할을 나누는 것은 반드시 서버 수를 늘리라는 말이 아니라 <strong>서로 다른 요구를 같은 정상 기준으로 숨기지 말라는 뜻</strong>이다.</p>
-<p>이 장의 설정들은 이런 질문의 일부에 답한다. read-only는 잘못된 데이터 쓰기를 막는 역할이고, stale-data 정책은 특정 연결 상태에서 오래된 데이터 제공을 어떻게 다룰지와 관련되며, 최소 replica 조건은 쓰기 수락의 보호 조건이다.</p>
-<p>인증, 메모리 여유, 클라이언트에게 알려 주는 주소도 따로 확인한다. 설정 하나가 전체 안전성을 대신하지 않는다는 관점으로 읽으면 많은 옵션이 정리된다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-3">복제본의 역할부터 명확히 하기</h2>
-</summary><div class="redis-topic-body"><p>복제본에는 여러 기대가 붙는다. 읽기 요청을 나눠 처리하는 서버, 원본 장애 때 승격할 예비 서버, 백업 파일을 만드는 서버, 무거운 조회를 대신 처리하는 서버가 그것이다.</p>
-<p>하나의 복제본이 여러 역할을 맡을 수 있지만 역할들이 항상 잘 어울리는 것은 아니다. 대량 조회로 CPU가 바쁜 복제본은 복제 스트림 적용이 늦어질 수 있고 그 순간 승격 후보로서의 품질도 떨어질 수 있다.</p>
-<p>복제본은 책을 베껴 적는 보조 서기와 비슷하다. 원본 서기가 새 문장을 쓰면 보조 서기가 뒤따라 쓴다. 보조 서기가 같은 방에 있고 펜을 들고 있다는 사실만으로 마지막 문장까지 다 썼다고 보장할 수 없다.</p>
-<p>replica에서 직접 값을 변경하면 primary에서 전달받는 복제 명령과 충돌할 수 있다. replica가 가진 값은 비동기 복제로 인해 늦을 수도 있다. 복제 이력과 재동기화 상태를 확인하고, 일반적으로 업무 쓰기는 primary에서 수행한다.</p>
-<p>운영 설계서에는 다음을 적는다.</p>
+<p>이 글에서는 쓰기를 직접 받는 원본을 primary, 변경 사항을 전달받는 복제본을 replica라고 부른다. <code>masterauth</code>, <code>master_link_status</code>처럼 실제 설정과 출력에 쓰이는 이름은 바꾸지 않는다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">공식 복제 문서</a></p>
+</div></details><details class="redis-topic"><summary><h2 id="section-2">PING이 성공해도 복제가 늦을 수 있다</h2>
+</summary><div class="redis-topic-body"><p>Redis에서 PING(서버가 응답하는지 확인하는 명령)이 성공해도 원본과의 복제 연결은 끊겨 있을 수 있다. 복제 서버는 자신이 마지막으로 받았던 값을 계속 가지고 있기 때문이다. 접속 가능 여부와 복제 연결 상태를 따로 확인한다.</p>
+<p>복제 서버가 현재 읽기를 처리할 수 있는지, 원본 대신 새 쓰기를 맡을 수 있는지도 서로 다른 조건이다. 읽기에 문제가 없다는 이유만으로 원본 장애 때 바로 사용할 수 있다고 생각하지 않는다.</p>
+<p>PING에 응답하는 복제 서버가 데이터 전체를 처음 복사하는 중일 수도 있다. 대량 조회를 처리하느라 새 변경을 늦게 적용할 수도 있다. 연결이 유지되는지, 복제가 어디까지 진행됐는지, 지금 읽은 데이터가 충분히 최신인지 각각 본다.</p>
+<p>조회용으로 쓸 수는 있어도 새 원본이 되어 쓰기와 디스크 저장까지 맡으면 부하가 커질 수 있다. 역할이 바뀐 상황을 따로 시험한다.</p>
+<p>읽기 분산, 원본 장애 시 대체, 분석용 대량 조회는 필요한 특징이 다르다. 예를 들어 분석 조회가 느려도 주 서비스에서 막대한 손해가 나지 않을 수 있지만, 원본을 대신할 서버가 늦게 따라오면 데이터 손실이 커질 수 있다. 필요에 맞게 역할을 정한다.</p>
+<p>설정의 목적을 나눠 읽자. read-only는 복제 서버에 잘못 쓰는 것을 막는다. stale-data 설정은 연결이 끊겼을 때 예전 값을 줄지 결정한다. 최소 replica 조건은 새 쓰기를 받을지를 결정한다.</p>
+<p>여기에 접속 권한, 여유 메모리, 서비스를 찾는 주소도 확인해야 실제로 장애 뒤 서비스를 이어 갈 수 있다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-3">복제 서버에는 어떤 일을 맡길까?</h2>
+</summary><div class="redis-topic-body"><p>복제 서버는 여러 일을 맡을 수 있다. 읽기를 나눠 받거나, 원본 장애 시 새 원본이 되거나, 백업을 만들거나, 큰 분석 조회를 대신 처리한다.</p>
+<p>복제 서버에서 큰 분석 조회를 많이 실행하면 CPU가 바빠져 원본의 변경 사항을 적용하는 일이 늦어질 수 있다. 원본을 대신할 후보라면 이 지연도 중요하다.</p>
+<p>복제 서버가 살아 있다는 것은 변경 명령을 모두 처리했다는 뜻이 아니다. 주문 731번이 원본에서 결제 완료로 바뀌어도 복제 서버에는 아직 결제 대기로 남을 수 있다.</p>
+<p>복제 서버에서 값을 직접 바꾸면 원본이 나중에 보내는 명령과 충돌할 수 있다. 일반적인 업무 쓰기는 원본에서 실행하고, 복제 서버는 원본을 제대로 따라오고 있는지 확인한다.</p>
+<p>운영 방식을 정할 때 다음 질문에 답해 둔다.</p>
 <ul>
 <li>어떤 요청은 primary에서만 읽어야 하는가.</li>
 <li>얼마만큼 오래된 값을 허용하는가.</li>
@@ -85,94 +85,94 @@ WAIT 2 100
 <li>누구에게 승격 권한이 있고 클라이언트는 새 primary를 어떻게 찾는가.</li>
 <li>복제본 1대를 점검 중 내려도 쓰기 제한 조건을 만족하는가.</li>
 </ul>
-<p>복제 자체는 자동 재연결을 제공하지만 이 질문들의 업무상 정답까지 결정해 주지는 않는다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-4">복제 서버의 읽기 전용 설정만으로 접근 권한이 보호되지는 않는다</h2>
-</summary><div class="redis-topic-body"><p><code>replica-read-only yes</code>는 일반 클라이언트가 복제본에 데이터 쓰기를 보내는 실수를 막는다. primary로 가야 할 <code>SET</code>이 replica로 잘못 라우팅되면 쓰기 거절을 받아 문제를 발견할 수 있다. 이를 꺼서 오류를 없애면 연결 설정 오류를 데이터 불일치 문제로 바꾸는 셈이다.</p>
-<p>읽기 전용 replica에서도 허용된 사용자는 민감한 값을 읽을 수 있다. replica-read-only는 쓰기 제한 설정이며, 인증과 관리 명령의 권한 제한을 대신하지 않는다. 버전마다 관리 명령의 기본 제한도 달라질 수 있으므로 네트워크 접근, ACL, TLS, 비밀 관리를 각각 확인한다.</p>
-<p>ACL은 Access Control List의 약자다. 누가 어떤 명령과 키에 접근할 수 있는지를 정하는 규칙이다. 예를 들어 애플리케이션 읽기 계정은 자신의 키 패턴에 필요한 조회만 허용하고 운영 계정은 별도 경로로 관리한다.</p>
-<p>복제용 계정도 애플리케이션 관리자 계정과 분리할 수 있다. “서버가 replica니까 안전하다”가 아니라 “이 연결의 주체가 어떤 권한을 가졌는가”를 확인한다.</p>
-<p>복제본을 writable로 만드는 것은 보통 읽기 확장의 해법이 아니다. 원본의 <code>INCR counter</code>가 복제될 때 복제본에서 <code>counter</code>를 문자열 이름으로 바꿔 놓았다면 같은 명령이 다른 결과를 만들거나 실패한다. 로컬 쓰기가 자동으로 원본으로 합쳐지는 다중 쓰기 시스템도 아니다. 재동기화 때 사라질 수 있으면서, 그 전까지는 원본과 다른 데이터를 제공할 수 있다. 임시 작업 결과가 필요하면 별도의 인스턴스나 지원되는 읽기 전용 명령·계산 경로를 검토한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-5">replica 읽기에서 발생하는 read-after-write 문제</h2>
-</summary><div class="redis-topic-body"><p>사용자가 닉네임을 변경했다. 애플리케이션은 primary에 새 값을 저장하고 다음 화면의 조회는 replica로 보냈다. 복제 적용이 아직 끝나지 않았다면 사용자는 옛 닉네임을 본다.</p>
-<p>쓰기는 성공했지만 방금 쓴 값을 읽지 못하는 상황이며 이를 read-after-write 일관성 문제로 설명할 수 있다.</p>
-<p>이때 “복제는 보통 아주 빠르다”는 답은 해결책이 아니다. 평소에는 드물어도 네트워크 정체, 전체 동기화, CPU 경합, 큰 명령 처리 중에는 쉽게 드러날 수 있다. 업무 요구에 따라 다음 선택을 비교한다.</p>
+<p>Redis가 원본과 복제 서버의 연결을 다시 만들 수는 있지만 어떤 주문 조회에 오래된 값을 허용할지 같은 업무 기준은 개발자가 정해야 한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-4">읽기 전용 서버의 접속 권한을 따로 설정해야 하는 이유</h2>
+</summary><div class="redis-topic-body"><p><code>replica-read-only yes</code>는 일반 클라이언트가 복제 서버에 <code>SET</code>을 실수로 보내면 거절되도록 한다. 거절은 쓰기가 잘못된 서버에 도착했다는 신호다. 설정을 끄기보다 애플리케이션이 올바른 원본에 쓰도록 고친다.</p>
+<p>읽기 전용 서버라도 로그인한 사람이 민감한 데이터를 조회할 수 있다. 데이터 수정 금지와 접속 권한 제어는 다르다. 방화벽 등 네트워크 접근, 사용자에게 허용된 명령을 정하는 ACL, 통신을 암호화하는 TLS, 비밀번호 보관을 따로 확인한다. 관리 명령의 제한은 버전별로 확인한다.</p>
+<p>ACL(Access Control List)은 로그인한 사용자가 어떤 명령을 실행하고 어떤 키에 접근할 수 있는지 정한 규칙이다. 예를 들어 앱의 읽기 계정은 필요한 키와 조회 명령만 허용하고 서버 관리 계정은 별도로 둔다.</p>
+<p>복제를 담당하는 계정도 앱 계정이나 관리자 계정과 구분한다. 서버가 복제본이라는 사실만으로 어떤 사용자의 접근이 안전해지는 것은 아니다.</p>
+<p>복제 서버에서 쓰기를 허용하면 원본에서 <code>INCR counter</code>(숫자를 1 늘리는 명령)를 보냈을 때 복제 서버의 <code>counter</code>를 이미 다른 문자열로 바꿔 놓아 실행이 실패할 수 있다. 복제 서버의 변경이 원본으로 자동 합쳐지지도 않는다. 데이터를 다시 동기화하면 사라질 수도 있다. 임시 결과는 가능한 한 별도 서버나 읽기 전용 계산 경로에 둔다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-5">쓰기 직후 복제 서버에서 읽으면 생기는 문제</h2>
+</summary><div class="redis-topic-body"><p>사용자가 닉네임을 변경했다고 하자. 앱은 원본 서버에 새 닉네임을 저장한 뒤 다음 화면에서 복제 서버를 조회한다. 변경 내용이 아직 도착하지 않았다면 예전 닉네임이 표시된다.</p>
+<p>쓰기에는 성공했지만 방금 쓴 값을 읽지 못했다. read-after-write 요구를 지키지 못한 사례다.</p>
+<p>보통 복제가 빠르더라도 네트워크가 바쁘거나 전체 데이터를 다시 복사하거나 복제 서버의 CPU가 바쁠 때 지연이 커질 수 있다. 다음 방법을 비교한다.</p>
 <ol>
 <li>변경 직후의 중요한 조회는 primary로 보낸다.</li>
 <li>해당 사용자의 일정한 흐름을 primary 읽기에 묶되, 전환 기준과 기간을 설계한다.</li>
 <li>오래된 값이 허용되는 조회만 replica로 분리한다.</li>
 <li>버전 번호나 갱신 시각으로 낡은 응답을 감지하고 필요한 경우 더 최신 경로로 재조회한다.</li>
 </ol>
-<p>단순히 일정 시간 sleep을 넣는 방법은 지연 상한을 증명하지 못하고 모든 요청을 느리게 만들 수 있다. <code>WAIT</code>로 일부 복제본의 확인을 받아도 그 뒤 조회가 임의의 다른 replica로 간다면 동일한 보장이 아니다. 어떤 복제본이 확인했는지, 읽기 라우팅이 어디로 가는지, failover가 사이에 일어나는지까지 생각해야 한다.</p>
-<p>Spring이나 Java에서 “read from replica” 옵션을 켜는 것은 성능 최적화가 아니라 일관성 정책 변경이다. 연결 팩토리나 드라이버의 읽기 라우팅 설정을 바꿀 때 서비스 메서드별 요구를 분류한다.</p>
-<p>권한 변경 직후 확인, 잔액 검증, 중복 처리 판단을 단순 통계 조회와 같은 경로로 보내지 않는다. 프레임워크의 편리한 옵션이 업무 보장을 대신 결정해 주지는 않는다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-6">연결이 끊겼을 때 오래된 데이터를 제공할 것인가</h2>
-</summary><div class="redis-topic-body"><p><code>replica-serve-stale-data</code>는 복제 연결이 끊겼거나 동기화 중인 상황에서 데이터 요청을 어떻게 다룰지에 영향을 준다. 오래된 데이터를 허용하면 가용성은 높아질 수 있지만 데이터 최신성는 떨어진다. 허용하지 않으면 오류를 통해 문제를 드러내지만 애플리케이션이 대체 경로를 준비해야 한다. 정확한 명령 예외와 로딩 동작은 버전별 설정 문서를 확인한다.</p>
-<p>중요한 오해는 이 설정을 <code>no</code>로 두면 언제나 최신 읽기가 된다고 생각하는 것이다. 연결이 살아 있는 상태에서도 비동기 적용 지연이 있을 수 있다. 이 옵션은 모든 읽기를 primary의 특정 offset과 비교해 선형화하는 기능이 아니다. “연결이 끊어진 데이터는 내주지 않겠다”는 정책과 “마지막 쓰기를 반드시 읽겠다”는 보장은 다르다.</p>
-<p>건강 점검도 <code>PING</code> 하나로 끝내지 않는다. replica가 요청에는 응답하면서 오래된 데이터만 보유할 수 있다. 읽기 대상 선정에는 역할, 링크 상태, 동기화 진행, 지연 지표, 애플리케이션이 허용하는 데이터 최신성 기준을 함께 반영한다. 반대로 링크가 잠시 불안정하다고 모든 읽기를 primary로 한꺼번에 몰면 원본의 부하가 급증할 수 있으므로 트래픽 전환의 용량도 준비한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-7">정상 복제 서버가 부족할 때 쓰기 요청을 제한하기이 실제로 확인하는 것</h2>
-</summary><div class="redis-topic-body"><p>다음 설정을 생각하자. 숫자는 설명용이며 운영 권장값이 아니다.</p>
+<p>일정 시간 기다리는 sleep을 넣어도 그 시간 안에 복제가 끝난다는 보장은 없다. <code>WAIT</code>로 일부 복제본의 확인을 받아도 이후 조회가 확인하지 않은 다른 복제본을 향하면 예전 값이 나올 수 있다. 장애로 원본이 바뀌는 상황도 고려한다.</p>
+<p>Spring이나 Java에서 read from replica 옵션을 켜면 조회 요청이 향하는 서버가 달라진다. 단순히 속도가 빨라지는 설정이 아니라 현재 데이터 대신 조금 늦은 값을 읽을 수 있는 변경이다. 기능마다 조회 경로를 정한다.</p>
+<p>예를 들어 권한을 막았는지 확인하거나 잔액이 충분한지 검사하는 기능과 통계 화면은 오래된 값을 받아도 되는 조건이 다르다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-6">복제 연결이 끊겼을 때 이전 값 읽기</h2>
+</summary><div class="redis-topic-body"><p><code>replica-serve-stale-data</code>는 연결이 끊겼거나 동기화 중인 복제 서버에서 데이터 요청을 처리할지를 정한다. 예전 값을 계속 주면 서비스 응답은 유지할 수 있지만 최신은 아닐 수 있다. 값을 주지 않으면 애플리케이션은 오류나 다른 조회 경로를 준비해야 한다. 예외적으로 허용되는 명령과 데이터 로딩 중 동작은 버전별 문서를 확인한다.</p>
+<p><code>no</code>로 바꾸면 연결이 끊긴 구간에서 이전 값을 줄이는 데 도움이 되지만, 연결이 정상인 중에도 새 쓰기가 복제 서버에 아직 적용되지 않았을 수 있다. 항상 마지막 쓰기를 읽게 해 주는 옵션은 아니다.</p>
+<p><code>PING</code>만으로 읽기 서버를 선정하지 않는다. 역할, 원본과의 연결 상태, 동기화 여부, 어느 위치까지 따라왔는지를 조회하고 해당 기능에 필요한 최신 상태와 비교한다. 복제 서버를 모두 제외하면 원본으로 조회가 몰려 원본의 쓰기에도 영향을 줄 수 있어 미리 용량을 확인한다.</p>
+</div></details><h3>2. 복제 서버가 부족할 때 쓰기 보호</h3><details class="redis-topic"><summary><h2 id="section-7">최소 복제 서버 수는 실제로 무엇을 검사할까?</h2>
+</summary><div class="redis-topic-body"><p>예제 설정이다. 수치는 원리를 설명하기 위한 것이며 모든 서비스의 권장값은 아니다.</p>
 <pre><code class="language-conf">min-replicas-to-write 1
 min-replicas-max-lag 3
 </code></pre>
-<p>의도는 “허용 가능한 최근 응답 상태의 replica가 적어도 1대 있을 때만 쓰기를 받자”다. primary는 replica가 주기적으로 보내는 복제 진행 확인을 보고 최근 상태를 판단한다.</p>
-<p>조건을 만족하지 않으면 쓰기를 거절한다. 이는 primary가 장시간 혼자 쓰기를 계속 받아 나중에 그 기록을 잃는 위험을 줄이는 안전장치다.</p>
-<p>하지만 <strong>지금 막 들어온 그 쓰기를 replica가 처리했다는 ACK를 받고 성공 응답하는 동기 복제는 아니다.</strong> 다음 타임라인이 반례다.</p>
+<p>최근에 복제 진행 상황을 알려 준 복제 서버가 최소 1대 있어야 새 쓰기를 받는다는 뜻이다. 원본은 복제 서버의 주기적인 확인 응답을 보고 판단한다.</p>
+<p>필요한 수만큼 복제 서버가 확인되지 않으면 원본은 쓰기를 거절한다. 원본 혼자 변경을 쌓아 놓다가 장애가 나서 그 데이터를 잃는 위험을 줄이기 위한 기능이다.</p>
+<p>그러나 막 받은 변경을 복제 서버가 처리할 때까지 성공 응답을 미루는 동기 복제는 아니다. 다음 시간 순서를 보자.</p>
 <pre><code class="language-text">t0: replica가 이전 offset까지 처리했다고 확인
  t1: primary가 최근 확인 상태를 보고 새 쓰기 허용
  t2: primary가 클라이언트에 성공 응답
  t3: 새 쓰기가 replica에 도착하기 전에 primary 장애
 </code></pre>
-<p>t1의 조건은 만족했지만 t3에서 새 쓰기는 아직 복제되지 않았을 수 있다. <code>min-replicas-max-lag</code>를 몇 초로 설정했다고 개별 데이터의 나이가 그 숫자 이하임을 직접 검사하는 것도 아니다. heartbeat/ACK의 최근성과 스트림 offset 차이를 구분해야 한다. offset 차이는 바이트 단위 진행 차이이며 그 자체가 업무상 지연 시간도 아니다.</p>
-<p>이 기능은 다수결 합의 프로토콜이나 fencing을 대신하지 않는다. 네트워크가 갈라졌을 때 옛 primary가 얼마나 오래 쓰기를 받을지 줄일 수 있지만 모든 split-brain 기록의 충돌을 해소하거나 어떤 노드가 정당한 리더인지 전역적으로 증명하지는 않는다.</p>
-<p>Sentinel·Cluster의 장애 전환과 클라이언트 라우팅, 애플리케이션 멱등성을 함께 고려한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-8">안전성과 쓰기 제한과 가용성의 관계</h2>
-</summary><div class="redis-topic-body"><p>primary 1대와 replica 1대에서 최소 replica 수를 1로 두면 replica를 점검하려고 내리는 순간 쓰기가 막힐 수 있다. 데이터 보호 목적에는 맞지만, 점검 중 쓰기를 계속해야 한다는 요구와 충돌한다.</p>
-<p>replica가 2대이고 최소 수가 1이면 1대 점검 동안 나머지가 정상이라는 조건 아래 여유가 생긴다. 단순 대수뿐 아니라 실제로 동기화 완료된 상태인지 확인해야 한다.</p>
-<p>운영자는 다음 3가지 선택을 문서화한다.</p>
+<p>t1에서 복제 서버가 응답했더라도 t3에 들어온 새로운 쓰기까지 복제했다는 뜻은 아니다. <code>min-replicas-max-lag</code>는 최근 확인 응답을 받은 시간을 보는 기준이다. 반면 offset은 복제 명령 기록의 바이트 위치다. 개별 상품이나 결제 상태가 몇 초 전 값인지는 직접 계산하지 않는다.</p>
+<p>이 기능이 서버의 리더를 다수결로 결정하거나, 이전 원본의 오래된 쓰기를 차단하는 fencing을 대신하지 않는다. 네트워크가 서로 분리된 뒤 옛 원본과 새 원본이 각각 쓰기를 받는 상황(split-brain)도 완전히 해결하지 않는다.</p>
+<p>장애 때 어떤 서버를 원본으로 바꿀지 정하는 Sentinel 또는 Cluster, 애플리케이션이 새 원본에 연결하는 방법, 중복 요청을 막는 방법까지 함께 설계한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-8">복제 서버를 끄면 원본 쓰기도 막힐까?</h2>
+</summary><div class="redis-topic-body"><p>원본 1대와 복제본 1대에서 최소 복제본 수가 1이라면, 복제본을 점검하느라 끄는 동안 원본의 새 쓰기가 막힐 수 있다. 데이터 보호와 쓰기를 계속 받을 필요 사이의 선택이다.</p>
+<p>복제 서버가 2대이면 1대를 점검하는 동안 나머지 1대가 정상일 때 쓰기를 받을 여지가 생긴다. 나머지 복제 서버가 실제로 복제를 따라오고 있는지 먼저 확인한다.</p>
+<p>점검 때 선택 가능한 방법은 다음과 같다.</p>
 <ul>
 <li>안전 조건을 유지한 채 충분한 replica를 확보하고 점검한다.</li>
 <li>쓰기 중단을 서비스의 계획된 유지보수로 받아들인다.</li>
 <li>위험을 명시적으로 승인받아 제한을 일시 완화하고 복원 조건과 감시를 둔다.</li>
 </ul>
-<p>세 번째를 장애 때 습관적으로 실행하면 안전장치는 가장 필요할 때 항상 꺼지는 장식이 된다. <code>NOREPLICAS</code> 오류를 없애는 것이 목적이 아니라 왜 보호 조건이 깨졌는지 고치는 것이 우선이다. 네트워크 오류, 인증 실패, replica 자원 부족, 전체 동기화 반복 중 어느 경로인지 진단한다.</p>
-<p>클라이언트는 이런 오류를 무제한 즉시 재시도하지 않는다. 원인이 몇 초 이상 지속되면 재시도 폭증이 primary와 네트워크를 더 바쁘게 만든다. 지수 백오프, 최대 재시도 시간, 업무 큐 또는 명확한 실패 응답을 설계한다.</p>
-<p>시간 초과와 명시적 쓰기 거절은 의미가 다르므로 같은 예외로 뭉뚱그려 처리하지 않는다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-9">인증: masterauth와 masteruser를 올바른 방향에 두기</h2>
-</summary><div class="redis-topic-body"><p>복제 연결은 일반적으로 replica가 primary로 연결을 시작한다. 따라서 replica가 primary에 인증할 자격 증명을 가져야 한다. <code>masterauth</code>라는 이름의 설정은 <strong>replica가 상위 서버에 제시할 비밀번호</strong>다. replica에 들어오는 애플리케이션 연결의 비밀번호를 정하는 설정과 다르다.</p>
-<p>Redis 6부터 ACL 사용자 이름을 사용하는 인증이 도입되었다. 지원 버전에서는 <code>masteruser</code>로 복제용 사용자 이름을 지정하고 <code>masterauth</code>에 그 비밀을 전달할 수 있다. <code>requirepass</code> 기반의 이전 방식은 default 사용자 인증과 관련된다. 실제 사용 방식은 설치된 버전과 ACL 구성을 확인한다.</p>
-<p>Redis 7.2의 공식 예제 설정에서도 이 두 설정과 인증 방향을 확인할 수 있다. <a href="https://raw.githubusercontent.com/redis/redis/7.2/redis.conf">버전 고정 공식 설정 예제</a></p>
-<p>개념적인 replica 설정은 다음과 같다. 꺾쇠 안의 값은 실제 값이 아니라 설명용 자리표시자다.</p>
+<p>최소 복제본 조건을 해제하면 <code>NOREPLICAS</code> 오류는 사라질 수 있다. 하지만 원래 막으려던 데이터 손실 위험도 다시 커진다. 연결 오류인지, 비밀번호가 틀렸는지, 자원이 부족한지, 동기화가 반복 실패하는지를 먼저 확인한다.</p>
+<p>복제 서버가 복구되기까지 여러 초 이상 걸릴 수 있다. 이때 앱이 같은 요청을 즉시 반복하면 원본이 더 바빠진다. 실패 후 대기 시간을 차츰 늘리는 지수 백오프, 총 대기 시간과 재시도 횟수 제한, 필요하면 업무를 큐에 보관하거나 실패 응답을 보내는 방법을 사용한다.</p>
+<p>서버에서 직접 쓰기를 거절한 오류와, 응답이 없어 실행 여부를 모르는 타임아웃은 다르게 처리한다.</p>
+</div></details><h3>3. 인증, 메모리, 만료와 접속 주소</h3><details class="redis-topic"><summary><h2 id="section-9">복제 계정: masterauth와 masteruser의 의미</h2>
+</summary><div class="redis-topic-body"><p>복제 서버는 원본으로 먼저 연결해 데이터를 요청한다. 원본이 비밀번호를 요구하면 복제 서버가 그 비밀번호를 알아야 한다. <code>masterauth</code>는 복제 서버가 원본에 로그인할 때 사용하는 비밀번호다. 앱이 복제 서버에 접속할 때 사용할 비밀번호와는 다르다.</p>
+<p>Redis 6부터 사용자의 이름과 권한을 지정하는 ACL 인증을 지원한다. 지원 버전에서 <code>masteruser</code>는 복제 계정 이름, <code>masterauth</code>는 그 계정의 비밀번호다. 이전 방식의 <code>requirepass</code>는 기본 사용자(default)의 인증에 사용된다. 실제로 설치한 버전과 계정 설정을 확인한다.</p>
+<p>Redis 7.2에서 이런 설정의 위치와 설명은 다음 공식 파일에서 확인할 수 있다. <a href="https://raw.githubusercontent.com/redis/redis/7.2/redis.conf">버전 고정 공식 설정 예제</a></p>
+<p>아래는 복제 서버의 설정 예시다. 꺾쇠 안에는 실제 환경에서 정한 값이 들어간다.</p>
 <pre><code class="language-conf">replicaof &lt;primary-private-address&gt; &lt;primary-port&gt;
 masteruser &lt;replication-user&gt;
 masterauth &lt;secret-from-approved-secret-store&gt;
 replica-read-only yes
 </code></pre>
-<p>공식 ACL 문서는 복제용 사용자에게 필요한 명령으로 <code>PSYNC</code>, <code>REPLCONF</code>, <code>PING</code>을 설명한다. 애플리케이션의 모든 키 접근이나 광범위한 관리 권한을 복제 계정에 부여할 필요는 없다. 그러나 복제 권한 자체로 데이터 전체를 전달받을 수 있으므로 이를 낮은 민감도의 계정으로 취급해서도 안 된다.</p>
-<p>“일반 GET 권한이 없으니 데이터 유출 위험도 없다”는 결론은 틀리다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/">공식 ACL의 복제 계정 설명</a></p>
-<p>비밀번호를 명령행 인자로 그대로 넣으면 셸 기록과 프로세스 관찰에 노출될 수 있다. 운영 예시를 블로그에 옮길 때도 비밀을 가린다. 인증은 암호화를 뜻하지 않으므로 복제 구간의 TLS 여부도 별도 확인한다. 인증에 실패했다고 무작정 <code>+@all</code>을 주면 안 된다. 사용자와 비밀번호가 맞는지, 필요한 명령 권한이 있는지 확인한다. 대상 주소와 TLS 설정도 따로 살펴봐야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-10">replica의 maxmemory가 예상과 다른 이유</h2>
-</summary><div class="redis-topic-body"><p>primary에서 키를 eviction하는 결정은 복제 스트림으로 전달되어 replica가 같은 논리 상태를 따라가게 한다. replica가 제멋대로 다른 키를 축출하면 다음 명령의 입력 상태가 달라질 수 있다. 이런 이유로 기본적인 replica 동작은 <code>maxmemory</code>를 독립적인 축출 한도로 적용하지 않는 방향이다. <code>replica-ignore-maxmemory</code>가 관련 설정이다.</p>
-<p><code>replica-ignore-maxmemory yes</code>라는 동작을 메모리가 무한하다는 뜻으로 읽으면 안 된다. OS와 컨테이너는 여전히 물리 한도를 가진다. replica의 버퍼, allocator 상태, 로딩 중 데이터셋 2개의 겹침 등으로 primary보다 더 큰 순간 메모리가 필요할 수 있다. primary의 maxmemory와 같은 RAM만 주면 충분하다고 단정하지 않는다.</p>
-<p><code>replica-ignore-maxmemory no</code>로 바꾸면 메모리 문제를 해결하는 것처럼 보일 수 있지만 독립적인 축출이 데이터 관계에 미칠 영향을 이해해야 한다. 정상 복제본 운영에서 먼저 할 일은 충분한 자원 확보, 버퍼와 지연 원인 분석, 데이터 모델·primary 한도 검토다. 안전하지 않은 독립 축출을 일반적인 용량 관리 방법처럼 적용하지 않는다.</p>
-<p>승격 뒤도 중요하다. replica가 primary로 바뀌면 쓰기를 직접 받고 해당 역할의 메모리 정책을 적용한다. 평소 무시되던 한도가 승격 직후 쓰기 거절 또는 대량 eviction의 원인이 될 수 있다. 따라서 승격 후보는 현재 복제 상태뿐 아니라 <strong>승격 후 적용될 maxmemory와 정책, 영속성, 디스크, 인증 구성</strong>까지 검증해야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-11">만료는 왜 원본 중심으로 전파되는가</h2>
-</summary><div class="redis-topic-body"><p>TTL은 시간이 지나면 키를 유효하지 않게 하는 기능이다. replica마다 독립적으로 물리 삭제를 결정하면 시계와 실행 시점 차이 때문에 상태가 갈라질 수 있다. Redis는 primary가 만료·축출 효과를 복제 스트림에 전달하게 하여 데이터 상태를 맞추는 방향으로 동작한다.</p>
-<p>그렇다고 replica 읽기가 만료된 값을 무조건 돌려준다는 뜻은 아니다. 논리적으로 만료된 키를 읽기에서 없는 것으로 취급하는 동작과 메모리에서 실제 제거하는 시점은 구분된다.</p>
-<p>primary의 만료 효과가 아직 전달되지 않아 메모리에 남은 키도 읽기에서 보이지 않을 수 있다. 그래서 메모리와 키 개수, 조회 결과를 항상 같은 의미로 해석하지 않는다.</p>
-<p>복제본이 primary로 승격되면 독립적으로 만료를 관리하는 역할을 맡는다. 따라서 시간 동기화와 시스템 시계 운영도 중요하다. 원문에는 Lua 실행과 만료의 관계에 대한 설명이 있지만 스크립트 복제 방식은 버전에 따라 발전했으므로 “모든 버전에서 스크립트 문자열을 그대로 전달한다”는 일반화는 피한다.</p>
-<p>운영에서 필요한 핵심은 스크립트의 원자적 실행 경계와 복제되는 효과를 해당 버전 기준으로 이해하는 것이다.</p>
-<p>TTL을 한 서버에서 확인하고 다른 서버의 키 개수를 즉시 비교해 손상이라고 결론 내리지 않는다. 먼저 같은 시점과 역할인지, 복제 연결이 정상인지, 논리 만료와 실제 정리 중 무엇을 관찰하는지 확인한다. 복제 지연과 정상적인 만료 처리 차이를 구분하는 것이 진단의 시작이다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-12">NAT와 컨테이너: 연결 주소와 알려 주는 주소가 다르다</h2>
-</summary><div class="redis-topic-body"><p>NAT는 Network Address Translation, 즉 네트워크 주소 변환이다. 컨테이너 내부에서 Redis는 6379 포트로 듣지만 호스트에서는 26379로 전달할 수 있다.</p>
-<p>primary가 관찰한 replica의 접속 주소와, Sentinel이나 클라이언트가 실제로 접속해야 할 주소가 다를 수 있다.</p>
-<p><code>replica-announce-ip</code>와 <code>replica-announce-port</code>는 replica가 자신의 접근 주소를 알릴 때 사용하는 설정이다. 이는 bind 주소를 바꾸거나 방화벽에 구멍을 내거나 네트워크 경로를 자동 생성하는 기능이 아니다. “명함에 적을 주소”를 정하는 일에 가깝다. 잘못된 주소를 적으면 복제는 연결되어 있어도 발견된 replica에 접근하거나 승격 뒤 접속하는 단계에서 실패할 수 있다.</p>
-<p>주소 검증은 primary에서만 하면 안 된다. Sentinel이 있는 위치, 애플리케이션이 있는 위치, 운영 관리망에서 각각 접근 가능한지 확인한다. 내부 IP를 외부 클라이언트에 알려 주거나, 외부 IP를 내부 네트워크에서 접근할 수 없는 구조일 수 있다. TLS를 사용하면 알려 주는 호스트 이름과 인증서 검증 기준도 맞아야 한다.</p>
-<p>운영 점검표에는 “현재 복제 연결 성공”과 “광고된 주소로 실제 연결 성공”을 다른 항목으로 둔다. 전자는 이미 만들어진 방향의 연결을 검증하고 후자는 장애 전환과 서비스 발견에 필요한 새 연결을 검증한다.</p>
-<p>2가지를 하나의 초록색 상태로 뭉치면 failover 때만 드러나는 장애를 놓친다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-13">실습: 복제 서버의 쓰기 제한과 원본 서버의 쓰기 제한</h2>
-</summary><div class="redis-topic-body"><p>이 실습은 Redis 7.x 계열에서도 사용할 수 있는 설정을 기준으로 하며, 설치 버전의 지원을 먼저 확인한다. <strong>일회용 로컬 서버 2대만</strong> 만든다. primary 포트는 16390, replica 포트는 16391다. 영속성은 실습을 위해 끈다. 이 구성은 운영 권장안이 아니며, 특히 빈 primary가 자동 재시작하면 replica까지 빈 상태를 따라갈 위험이 있으므로 primary를 중간에 재시작하지 않는다.</p>
+<p>공식 ACL 문서에 따르면 복제 계정은 동기화 요청 <code>PSYNC</code>, 복제 연결 설정 <code>REPLCONF</code>, 연결 확인 <code>PING</code> 같은 명령을 사용한다. 다른 업무 키나 관리 명령을 모두 허용할 필요는 없다. 다만 복제 계정은 원본 데이터를 받을 수 있으므로 보호해야 한다.</p>
+<p>GET 권한이 없다는 이유만으로 데이터를 볼 가능성이 없다고 결론 내리지 않는다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/">공식 ACL의 복제 계정 설명</a></p>
+<p>명령행에 실제 비밀번호를 적으면 입력 기록이나 실행 중인 프로세스 정보에 남을 수 있다. 글이나 운영 로그에 비밀번호를 노출하지 않는다. 인증은 로그인하는 기능이고 TLS는 통신 내용을 암호화하는 기능이다. 인증 오류가 났다고 모든 명령을 허용하는 <code>+@all</code>부터 추가하지 않는다. 사용자 이름, 비밀번호, 명령 권한, 주소 및 TLS 설정을 차례로 찾는다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-10">복제 서버의 메모리 한도가 원본과 다른 이유</h2>
+</summary><div class="redis-topic-body"><p>원본이 메모리 한도 때문에 키를 지우는 동작(eviction)도 복제 서버로 전달한다. 복제 서버가 다른 키를 임의로 지우면 이후 원본에서 보낸 명령을 실행할 때 결과가 달라질 수 있다. 그래서 복제 서버는 기본적으로 <code>maxmemory</code>를 독립적인 삭제 기준으로 쓰지 않는다. 이 동작과 관련된 설정은 <code>replica-ignore-maxmemory</code>다.</p>
+<p><code>replica-ignore-maxmemory yes</code>라고 RAM 제한이 사라지는 것은 아니다. Redis를 실행하는 운영체제나 컨테이너의 메모리 한도가 남아 있다. 통신 데이터를 잠시 보관하는 공간(버퍼), 할당기 상태, 재동기화 중 기존과 새 데이터를 함께 처리하는 비용도 있다. 원본과 같은 크기의 RAM이면 충분하다고 단정하지 않는다.</p>
+<p><code>replica-ignore-maxmemory no</code>로 변경하면 복제 서버도 자신의 maxmemory 기준으로 키를 삭제할 수 있다. 그러면 원본과 값이 달라질 위험이 있다. 먼저 필요한 메모리, 버퍼가 커지는 이유, 원본의 데이터 크기와 한도를 확인한다.</p>
+<p>복제 서버가 새 원본으로 바뀌면 직접 쓰기를 받아 해당 역할의 메모리 제한과 삭제 정책을 적용한다. 평소에는 적용되지 않았던 한도 때문에 원본 전환 직후 쓰기가 실패하거나 키가 많이 지워질 수 있다. 디스크와 인증도 전환 뒤 필요한 조건으로 확인한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-11">키가 만료되면 원본과 복제본에서 어떻게 지워질까?</h2>
+</summary><div class="redis-topic-body"><p>TTL은 키를 언제 만료시킬지 나타내는 시간이다. 각 서버의 시계가 조금 다르더라도 같은 상태를 유지해야 한다. 그래서 원본이 만료 또는 메모리 한도 때문에 지운 효과를 복제 서버에 보낸다.</p>
+<p>이 말이 복제 서버에서 만료된 값을 계속 볼 수 있다는 뜻은 아니다. GET 요청 때 이미 만료된 키를 없는 것으로 응답하는 것과, 메모리에서 그 키를 실제로 지우는 시점은 다를 수 있다.</p>
+<p>원본에서 삭제 명령이 아직 도착하지 않아 메모리에는 값이 남았지만 GET에서는 보이지 않을 수 있다. 그래서 메모리 사용량, 키 개수, 조회 결과는 서로 다른 정보다.</p>
+<p>복제 서버가 새 원본이 되면 키 만료를 직접 관리한다. 서버 시간도 정확히 맞추는 것이 중요하다. 또한 Lua 코드(여러 Redis 명령을 한 번에 실행하는 스크립트)를 어떻게 복제하는지는 Redis 버전별로 다르다.</p>
+<p>실제 서비스에서 사용하는 버전을 기준으로 스크립트 실행 중 다른 명령이 끼어드는지, 실행 결과가 복제 서버에 어떤 명령으로 전달되는지를 확인한다.</p>
+<p>서버 A에서 특정 키의 TTL을 확인한 직후 서버 B의 키 개수가 다르다고 데이터가 망가졌다고 판단하지 않는다. 비교 시각, 각 서버 역할, 복제 연결, 만료된 키의 읽기 처리와 메모리에서 지우는 시점을 구분한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-12">컨테이너의 Redis 주소와 외부 연결 주소</h2>
+</summary><div class="redis-topic-body"><p>NAT(Network Address Translation)는 네트워크 주소나 포트를 변환하는 기능이다. 예를 들어 컨테이너 안의 Redis가 6379 포트로 요청을 받더라도 컨테이너 밖에서는 26379 포트로 요청을 전달하도록 구성할 수 있다.</p>
+<p>원본 서버가 복제 서버와 연결될 때 본 주소가 앱이나 Sentinel이 복제 서버에 접속해야 하는 주소와 같지 않을 수 있다.</p>
+<p><code>replica-announce-ip</code>와 <code>replica-announce-port</code>는 복제 서버가 다른 서버에 자기 접속 주소와 포트를 알려 줄 때 사용할 설정이다. 이 설정을 바꿔도 실제 네트워크 경로, 방화벽, 프로그램이 요청을 받아들이는 주소(bind)가 자동으로 변경되지 않는다. 접속할 수 없는 주소를 알리면 장애 후 그 서버로 새로 연결할 때 실패할 수 있다.</p>
+<p>원본뿐 아니라 Sentinel, 앱 서버, 운영 관리망의 위치에서도 알려 준 주소로 접속할 수 있는지 확인한다. 내부 네트워크에서만 쓸 수 있는 주소를 외부 앱에 알리는 실수도 가능하다. TLS를 사용하면 접속한 호스트 이름이 인증서에 맞는지도 확인한다.</p>
+<p>기존 원본-복제 서버 연결이 정상인지, 장애 후 앱이 알려 준 주소로 새 연결을 만들 수 있는지를 별도로 점검한다.</p>
+<p>현재 복제 연결은 정상이지만 역할을 바꾼 뒤 앱의 새 연결만 실패할 수도 있기 때문이다.</p>
+</div></details><h3>4. 실습과 장애 점검</h3><details class="redis-topic"><summary><h2 id="section-13">실습: 복제 서버 1대를 만들고 쓰기 제한 확인하기</h2>
+</summary><div class="redis-topic-body"><p>이 실습은 Redis 7.x에서 지원하는 설정을 사용한다. 버전을 확인하고 테스트용 로컬 서버 2대만 만든다. 원본 포트는 16390, 복제 서버 포트는 16391이다. 테스트에만 디스크 저장을 끈다. 원본을 빈 상태로 자동 재시작하면 복제본도 빈 데이터를 따라갈 위험이 있다. 따라서 중간에 원본을 재시작하지 않는다.</p>
 <h3>11.1 두 설정 파일 준비</h3>
-<p>첫 번째 터미널에서 실행한다. 루프백만 열고 다른 네트워크에는 노출하지 않는다.</p>
+<p>첫 번째 터미널에서 다음 명령을 실행한다. 127.0.0.1은 자신의 컴퓨터에서만 접속할 수 있는 주소다.</p>
 <pre><code class="language-bash">LAB=$(mktemp -d /tmp/redis-repl-ops.XXXXXX)
 mkdir "$LAB/primary" "$LAB/replica"
 printf '실습 경로: %s\n' "$LAB"
@@ -202,44 +202,44 @@ CONF
 redis-server --version
 redis-server "$LAB/primary.conf"
 </code></pre>
-<p>두 번째 터미널에서 쓰기를 시도한다. 아직 replica가 없으므로 조건이 활성화된 상태에서는 <code>NOREPLICAS</code> 계열의 쓰기 거절이 예상된다. 정확한 오류 문자열은 버전에 따라 확인한다.</p>
+<p>두 번째 터미널에서 쓰기를 시도한다. 원본에 연결된 복제 서버가 아직 없으므로 조건이 적용됐다면 <code>NOREPLICAS</code> 오류가 예상된다. 정확한 문구는 Redis 버전에 따라 다를 수 있다.</p>
 <pre><code class="language-bash">redis-cli -h 127.0.0.1 -p 16390 SET lab:state before-replica
 redis-cli -h 127.0.0.1 -p 16390 INFO replication
 </code></pre>
-<p>거절된 쓰기가 반영되지 않았는지도 <code>GET lab:state</code>로 확인한다. 이는 의도적으로 조건을 만족하지 않게 만든 안전한 실습이며 데이터를 삭제하지 않는다.</p>
+<p><code>GET lab:state</code>를 실행해 값을 읽는다. 거절한 쓰기가 적용되지 않았는지 확인하는 실습이다. 실제 운영 데이터를 삭제하지 않는다.</p>
 <h3>11.2 replica를 연결하고 정상 상태 확인</h3>
-<p>두 번째 터미널에서 첫 번째 터미널에 출력된 실제 경로를 사용한다.</p>
+<p>두 번째 터미널에 다음 명령을 입력한다. 첫 번째 터미널에 출력된 실제 폴더 경로를 사용한다.</p>
 <pre><code class="language-bash">LAB=/tmp/redis-repl-ops.실제접미사
 redis-server "$LAB/replica.conf"
 </code></pre>
-<p>세 번째 터미널에서 상태를 확인한다.</p>
+<p>세 번째 터미널에서 복제 상태를 확인한다.</p>
 <pre><code class="language-bash">redis-cli -h 127.0.0.1 -p 16391 INFO replication
 redis-cli -h 127.0.0.1 -p 16390 INFO replication
 redis-cli -h 127.0.0.1 -p 16391 ROLE
 </code></pre>
-<p>replica의 <code>master_link_status</code>가 up이고 초기 동기화가 끝났는지, primary가 정상 replica를 인식했는지 확인한다. 첫 연결은 전체 동기화와 설정된 지연이 있을 수 있으므로 정해진 1초가 지나면 성공이라고 가정하지 않는다. 로그와 상태가 충족된 후 다음을 실행한다.</p>
+<p>복제 서버의 <code>master_link_status</code>가 up(연결 정상)인지, 전체 데이터 복사가 끝났는지, 원본이 복제 서버를 정상으로 판단하는지를 확인한다. 처음 연결할 때 전체 복사가 오래 걸릴 수 있다. 1초가 지났다고 바로 다음 명령으로 넘어가지 않고 실제 상태를 확인한다.</p>
 <pre><code class="language-bash">redis-cli -h 127.0.0.1 -p 16390 SET lab:state replicated
 redis-cli -h 127.0.0.1 -p 16391 GET lab:state
 redis-cli -h 127.0.0.1 -p 16391 SET lab:state local-write
 </code></pre>
-<p>primary 쓰기는 조건 충족 시 성공하고 replica에서 값이 보이게 되는 것이 예상 관찰이다. 즉시 한 번 읽어서 값이 안 보일 수 있다는 점도 비동기 복제의 일부다.</p>
-<p>반면 replica에 대한 쓰기는 read-only 오류로 거절되어야 한다. 이 오류를 없애려고 읽기 전용을 끄지 않는다.</p>
+<p>조건이 충족됐다면 원본은 새 쓰기에 성공하고 복제 서버도 뒤따라 값을 받아야 한다. 최초 조회에서 아직 같은 값이 보이지 않을 수 있다는 점도 관찰한다.</p>
+<p>복제 서버에 직접 쓰기를 보내면 읽기 전용 오류가 예상된다. 이 오류를 없애기 위해 설정을 끄지 않는다.</p>
 <h3>11.3 replica를 내렸을 때 쓰기 제한 확인</h3>
-<p>자신이 만든 replica만 정상 종료한다.</p>
+<p>직접 만든 테스트용 복제 서버만 정상적으로 종료한다.</p>
 <pre><code class="language-bash">redis-cli -h 127.0.0.1 -p 16391 SHUTDOWN NOSAVE
 redis-cli -h 127.0.0.1 -p 16390 INFO replication
 redis-cli -h 127.0.0.1 -p 16390 SET lab:state while-alone
 </code></pre>
-<p>연결 종료를 primary가 인지하고 조건이 불충족이 되면 쓰기 거절이 예상된다. 이 실습은 정상 연결 종료이므로 네트워크 단절 때의 최대 감지 지연을 측정하지 않는다. 종료 직후의 순간값만 보고 정책이 무효라고 단정하지 말고 상태가 갱신되었는지 확인한다.</p>
-<p>두 번째 터미널에서 같은 replica 설정으로 다시 시작한 뒤 링크와 동기화 상태를 확인한다. 조건이 회복되면 primary의 새 쓰기가 성공하는지 확인한다.</p>
-<p>이 단계는 replica 재시작과 재연결 시험이지 자동 primary 승격 시험이 아니다. Sentinel은 구성하지 않았으므로 primary 장애 때 자동으로 승격된다고 기대하면 안 된다.</p>
-<p>마지막으로 실습 2개 서버를 명시적으로 종료한다. replica를 먼저 종료하고 primary를 종료하면 된다.</p>
+<p>원본이 복제 서버가 끊겼다는 것을 인식하면 새 쓰기를 거절할 것으로 예상한다. 이 실습에서는 정상 종료를 하므로 실제 네트워크 단절을 감지하는 데 걸리는 최대 시간은 측정하지 않는다. 종료 직후 아직 상태가 갱신되지 않았을 수 있다.</p>
+<p>두 번째 터미널에서 복제 서버를 같은 설정으로 다시 시작한다. 원본과 다시 연결되고 데이터 동기화가 완료됐는지 확인한 뒤 원본의 새 쓰기를 시험한다.</p>
+<p>여기서 확인하는 것은 복제 서버의 재연결이다. 원본 장애 시 새 원본으로 자동 전환해 주는 Sentinel을 구성하지 않았으므로 자동 역할 전환 시험은 아니다.</p>
+<p>마지막으로 방금 만든 테스트 서버 2대를 종료한다. 복제 서버를 먼저 종료한 뒤 원본을 종료한다.</p>
 <pre><code class="language-bash">redis-cli -h 127.0.0.1 -p 16391 SHUTDOWN NOSAVE
 redis-cli -h 127.0.0.1 -p 16390 SHUTDOWN NOSAVE
 </code></pre>
-<p>이 글은 위 실습을 실제 수행했다고 주장하지 않는다. 실행할 때는 버전, 상태 변화, 오류, 관찰 시간을 직접 기록한다. 데이터 유실을 증명하려는 실험과 정책이 쓰기를 막는지 보는 실험은 목적이 다르다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-14">복제 지연이 발생했을 때 확인할 순서</h2>
-</summary><div class="redis-topic-body"><p>복제가 끊겼을 때 첫 조치로 <code>REPLICAOF</code>를 반복하거나 전체 동기화를 강제하지 않는다. 대상 변경은 데이터셋에 큰 영향을 줄 수 있다. 다음 순서로 읽기 중심 진단을 한다.</p>
+<p>위 상세 실습을 이 글에서 별도로 검증한 것은 아니다. 실행할 때 Redis 버전, 확인한 상태, 오류와 시각을 직접 기록하자. 쓰기를 거절하는 조건을 확인하는 실습은 데이터 손실을 측정하는 실험과 다르다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-14">복제 지연이 생기면 어떤 숫자를 확인할까?</h2>
+</summary><div class="redis-topic-body"><p>복제가 끊겼을 때 <code>REPLICAOF</code> 명령으로 연결 대상을 바꾸거나 강제로 전체 복사를 시작하면 기존 데이터에 영향을 줄 수 있다. 먼저 값을 바꾸지 않는 조회 명령으로 원인을 찾는다.</p>
 <ol>
 <li><strong>역할과 대상</strong>: <code>ROLE</code>, <code>INFO replication</code>으로 정말 기대한 primary/replica인지 확인한다.</li>
 <li><strong>네트워크와 인증</strong>: 연결 실패인지 인증 실패인지 로그에서 구분한다. 주소·포트·TLS·ACL을 확인한다.</li>
@@ -248,16 +248,16 @@ redis-cli -h 127.0.0.1 -p 16390 SHUTDOWN NOSAVE
 <li><strong>자원 압력</strong>: replica CPU, 메모리, 디스크, 큰 조회와 클라이언트 버퍼를 살핀다.</li>
 <li><strong>서비스 정책</strong>: 오래된 읽기 허용 여부와 최소 replica 쓰기 조건이 현재 증상에 어떻게 연결되는지 확인한다.</li>
 </ol>
-<p><code>master_link_status:up</code>은 필요하지만 충분한 증거가 아니다. 링크는 살아 있어도 스트림 적용이 뒤처질 수 있다. 반대로 순간적인 offset 차이는 쓰기가 계속되는 시스템에서 자연스러울 수 있다. 한 시점의 차이보다 변화 추세와 업무상 허용 범위를 본다. primary와 replica의 복제 ID가 다른 상황에서 숫자 offset만 무조건 빼는 것도 피한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-15">복제 설정과 관련된 운영 사례 3가지</h2>
-</summary><div class="redis-topic-body"><p><strong>사고 A: 인증 비밀 교체 후 쓰기가 막혔다.</strong> 애플리케이션 인증은 정상인데 replica의 상위 인증 비밀이 갱신되지 않아 복제 링크가 끊길 수 있다. 최소 replica 조건이 깨지면서 primary 쓰기가 거절된다. 보호 기능을 끄기 전에 복제 계정과 비밀 교체 순서를 확인한다. 새 비밀을 병행 허용할 수 있는 방식, replica 재연결 확인, 이전 비밀 폐기 순서를 승인된 절차로 설계한다.</p>
-<p><strong>사고 B: 분석 조회를 replica에 보냈더니 failover 후보가 늦어졌다.</strong> 무거운 조회를 원본에서 떼어내는 것은 도움이 될 수 있지만 replica가 복제 적용과 같은 자원을 공유한다. 쿼리 크기와 빈도, 응답 버퍼, CPU를 제한하고 예비 승격용 replica와 분석용 역할을 분리할지 판단한다. “읽기니까 복제에는 영향이 없다”는 가정이 문제다.</p>
-<p><strong>사고 C: 승격 직후 OOM 오류가 발생했다.</strong> replica 시절에는 maxmemory를 독립적으로 적용하지 않다가 primary가 되면서 작은 한도와 <code>noeviction</code> 정책이 영향을 줄 수 있다. 역할 전환 전후 설정을 비교하고 후보의 자원이 실제 primary 부하를 감당하는지 확인한다. failover 시험은 역할만 바뀌는지 보는 테스트가 아니라 쓰기·영속성·메모리·클라이언트 연결까지 포함해야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-16">복제본 상태를 확인하는 5가지 기준</h2>
-</summary><div class="redis-topic-body"><p>첫 칸은 생존이다. 프로세스가 살아 있고 기본 명령을 처리하는가? 두 번째 칸은 연결이다. 기대한 primary와 복제 연결이 유지되는가? 세 번째 칸은 진행이다.</p>
-<p>새 복제 스트림을 계속 적용하고 따라잡는가? 네 번째는 데이터 최신성을 확인하는 단계다. 이 업무 요청이 필요한 버전의 값을 읽을 수 있는가? 마지막 칸은 승격 준비다. 역할이 바뀐 뒤 실제 primary 부하와 정책을 감당하는가?</p>
-<p>앞의 조건이 정상이라고 뒤 조건까지 정상인 것은 아니다. 소켓이 열려도 진행이 멈출 수 있고 전체적으로 잘 따라와도 지금 막 쓴 특정 값은 아직 없을 수 있다.</p>
-<p>모든 데이터를 최신으로 읽을 수 있더라도 승격 후 디스크 쓰기나 인증 구성은 실패할 수 있다. 그래서 건강 점검을 하나의 PING 결과로 끝내기 어렵다.</p>
+<p><code>master_link_status:up</code>은 원본과 연결되어 있다는 뜻이다. 복제 서버가 지금 어디까지 처리했는지까지 보여 주지는 않는다. 쓰기가 계속 들어오는 시스템은 순간적으로 진행 위치가 다를 수 있으므로 차이가 줄어드는지 확인한다. 서로 다른 복제 ID의 위치 숫자는 그대로 비교하지 않는다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-15">복제 설정 때문에 발생할 수 있는 장애 3가지</h2>
+</summary><div class="redis-topic-body"><p>사례 A. 복제 계정의 비밀번호를 바꾼 뒤 원본의 쓰기가 막힌다. 앱은 로그인에 성공하지만 복제 서버가 이전 비밀번호로 재연결하려 하면 실패한다. 원본이 요구하는 최소 복제 서버 수가 부족해진다. 복제 인증을 복구하고 재연결을 확인한 뒤 이전 비밀번호를 폐기하는 순서를 정한다.</p>
+<p>사례 B. 분석 조회를 복제 서버로 보내자 복제가 느려진다. 대량 조회도 복제 서버의 CPU와 메모리, 응답 버퍼를 사용한다. 쿼리 크기와 조회 빈도를 줄이거나, 분석용 복제본과 원본 대체용 복제본을 따로 두는 방안을 고려한다.</p>
+<p>사례 C. 복제 서버가 새 원본이 된 직후 메모리 부족 오류가 발생한다. 그 전에는 자체 메모리 한도로 키를 지우지 않았지만 새 원본이 되면서 작은 maxmemory와 <code>noeviction</code>(키를 삭제하지 않고 새 쓰기를 거절하는 정책)이 적용될 수 있다. 역할 전환 전후의 메모리, 디스크 저장, 접속, 실제 쓰기까지 시험한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-16">복제 서버 상태를 확인하는 5가지 질문</h2>
+</summary><div class="redis-topic-body"><p>복제 서버의 상태를 순서대로 확인한다. 첫째, Redis 프로세스가 실행되고 요청에 응답하는가? 둘째, 예상한 원본과 복제 연결이 되어 있는가? 셋째, 원본의 새 변경 내용을 계속 받고 적용하는가?</p>
+<p>넷째, 지금 읽는 값이 이 업무에서 필요한 최신 값인가? 다섯째, 원본 장애 때 새 원본이 되어 쓰기와 필요한 디스크 저장을 감당할 수 있는가?</p>
+<p>앞의 검사에 통과했다고 뒤의 검사도 통과하는 것은 아니다. 연결이 열려 있어도 변경 적용은 늦을 수 있다. 대부분을 따라왔더라도 방금 바뀐 결제 상태는 아직 없을 수 있다.</p>
+<p>또 복제 상태가 좋더라도 역할이 바뀌면 디스크 쓰기나 인증 문제로 새 요청을 처리하지 못할 수 있다. 그래서 PING 하나로 판단하지 않는다.</p>
 <table>
 <thead>
 <tr>
@@ -283,7 +283,7 @@ redis-cli -h 127.0.0.1 -p 16390 SHUTDOWN NOSAVE
 <td>진행</td>
 <td>이력을 계속 따라가는가?</td>
 <td>같은 이력의 offset 변화·로그</td>
-<td>특정 업무의 데이터 최신성는 별도</td>
+<td>특정 업무의 데이터가 얼마나 최신인지는 별도</td>
 </tr>
 <tr>
 <td>데이터 최신성</td>
@@ -298,19 +298,19 @@ redis-cli -h 127.0.0.1 -p 16390 SHUTDOWN NOSAVE
 <td>모든 장애에서 무손실을 증명하지 않음</td>
 </tr>
 </tbody></table>
-<p>운영 경보도 이 구분에 맞춰 표현하면 조치가 쉬워진다. “Redis 이상”이라는 알림보다 “읽기 후보가 초기 동기화 중이라 제외됐다”와 “최소 replica 조건이 깨져 쓰기를 거절한다”는 알림이 다음 행동을 더 잘 안내한다.</p>
-<p>다만 알림을 잘 나누는 것만으로 원인이 확정되는 것은 아니다. 상태와 원인을 구별해 조사한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-17">읽기 정책: 모든 GET이 같은 데이터 최신성를 요구하지 않는다</h2>
-</summary><div class="redis-topic-body"><p>입고 작업의 통계 화면과 확정 직후의 상세 화면을 비교한다. 통계는 최근 몇 초의 변화가 늦게 반영되어도 업무상 허용될 수 있다. 반면 확정 버튼을 누른 직후 다시 대기 상태를 보여 주면 사용자가 버튼을 다시 누르거나 작업이 실패했다고 판단할 수 있다. 둘 다 GET이지만 사용자에게 필요한 의미는 다르다.</p>
-<p>이 차이는 읽기 전용 트랜잭션이라는 말만으로 결정되지 않는다. DB의 읽기 전용 표시와 Redis replica 라우팅은 서로 다른 설정과 실행 경로일 수 있다.</p>
-<p>“수정하지 않는 메서드니까 replica로 보내도 된다”는 분류는 최신성 요구를 빠뜨린다. 읽기 여부와 오래된 결과의 허용 여부를 별도의 속성으로 본다.</p>
-<p>가장 이해하기 쉬운 설계는 기능별로 계약을 적는 것이다. 상품 소개는 어느 정도 오래됨을 허용한다. 권한 변경 직후 확인은 최신 근거가 필요하다. 중복 처리 판정은 업무 확정 기록과 연결한다.</p>
-<p>통계는 별도 집계 시점에 맞는 결과를 보여 준다. 실제 허용 범위는 서비스가 정하지만 기술 옵션이 그 값을 대신 정하지는 않는다.</p>
-<p>읽기 경로를 바꾸면 장애 시 부하 이동도 바뀐다. replica를 모두 제외한 순간 모든 요청이 primary로 몰리면 쓰기 지연까지 악화될 수 있다. fallback이 있다는 사실과 fallback이 전체 트래픽을 감당한다는 사실은 다르다.</p>
-<p>요청 제한과 중요도, 용량을 함께 계획해야 한다. 일관성 정책은 라우팅 설정인 동시에 부하 정책이다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-18">Java 예제: 업무 버전으로 오래된 읽기를 구별하기</h2>
-</summary><div class="redis-topic-body"><p>아래 코드는 실제 Redis 클라이언트가 아니다. 요청자가 필요한 최소 업무 버전과 읽기 후보의 값을 비교해 primary 재조회를 선택하는 작은 정책 모델이다.</p>
-<p>이 버전은 애플리케이션이 의미를 정한 번호이며 replication offset이 아니다. Java 21에서 독립 실행한다.</p>
+<p>경보도 원인에 가까운 상태를 알려 주도록 구성한다. 예를 들어 '복제본이 전체 데이터 복사 중이라 읽기 대상에서 제외됨', '복제 서버 수 부족으로 원본이 쓰기를 거절함'은 서로 다른 조치가 필요하다.</p>
+<p>알림은 현재 발생한 현상을 알려 준다. 실제로 복제가 끊긴 원인은 로그와 설정을 확인해서 찾는다.</p>
+</div></details><h3>5. 조회와 쓰기를 처리하는 Java 코드</h3><details class="redis-topic"><summary><h2 id="section-17">조회마다 허용 가능한 지연이 다르다</h2>
+</summary><div class="redis-topic-body"><p>입고 통계 화면은 최근 몇 초 동안의 변화가 늦게 표시되어도 괜찮을 수 있다. 하지만 입고 확정 버튼을 누르고 상세 화면에 다시 대기 상태가 표시된다면 사용자는 버튼을 또 누를 수 있다. 같은 GET 명령이지만 업무에서 허용하는 데이터 시점이 다르다.</p>
+<p>DB 트랜잭션의 읽기 전용 설정이 Redis에서 조회하는 서버를 자동으로 정해 주지는 않는다. 각각의 설정이 실제로 어떻게 동작하는지 확인한다.</p>
+<p>데이터를 바꾸지 않는 기능도 방금 처리한 값이 필요한 경우에는 복제 서버에서 그대로 읽으면 문제가 생길 수 있다.</p>
+<p>기능별로 필요한 상태를 먼저 정한다. 상품 소개는 지연을 허용할 수 있다. 권한 변경 직후 화면은 최신 기록이 필요하다. 중복 처리 여부는 실제 업무의 확정 기록을 검사한다.</p>
+<p>통계 화면은 어느 시간까지 집계한 값인지 명확히 표시한다. 허용할 지연은 기술 옵션이 아니라 업무 조건으로 정한다.</p>
+<p>복제 서버를 읽기 대상에서 제외하면 원본 서버로 트래픽이 몰릴 수 있다. 복제본 조회 실패 때 원본으로 다시 조회하는 방식(fallback)을 마련하더라도 원본이 그 양을 감당할 수 있는지 별도로 확인한다.</p>
+<p>중요한 요청부터 처리하고 불필요한 큰 조회를 제한하는 등 복제 서버가 없을 때 부하도 계획한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-18">Java 예제: 데이터 버전 번호로 오래된 값 구별하기</h2>
+</summary><div class="redis-topic-body"><p>아래 Java 코드는 실제 Redis에 접속하지 않는다. 요청에 필요한 업무 버전 번호와 읽은 복제본의 버전을 비교해 원본 조회를 선택하는 예제다.</p>
+<p>이 업무 버전은 앱이 주문 상태의 변경을 구분하려고 정한 번호다. Redis의 복제 진행 위치인 offset과 다르다. Java 21에서 독립 실행한다.</p>
 <pre><code class="language-java">public final class ReadFreshnessLesson {
     enum Target { REPLICA, PRIMARY }
     record Request(boolean replicaAllowed, long minimumBusinessVersion) {
@@ -352,17 +352,17 @@ redis-cli -h 127.0.0.1 -p 16390 SHUTDOWN NOSAVE
     }
 }
 </code></pre>
-<p>이 모델은 replica에서 읽은 업무 버전이 쓰기 응답의 42보다 작으면 primary 경로를 선택한다. 그러나 실제 구현에는 더 많은 계약이 필요하다. 버전과 값이 같은 상태로 읽혀야 하고 모든 writer가 같은 버전 규칙을 지켜야 하며, failover 뒤 버전의 의미가 유지되어야 한다. 단순히 숫자 필드를 추가했다고 최신성 보장이 완성되는 것은 아니다.</p>
-<p>또한 primary로 재조회해도 해당 업무의 최종 진실이 다른 DB에 있다면 그 DB와의 관계가 남는다. 이 예제의 Target.PRIMARY는 정책 선택의 결과일 뿐, 외부 시스템 전체의 최신성을 선언하는 값이 아니다. 실제 라우팅은 요청 시간 예산과 실패 처리, 연결 대상 확인까지 구현해야 한다.</p>
-<p>연결이나 동기화 상태를 읽은 직후 상황이 바뀔 수도 있다. 건강 점검의 한 시점 결과를 영원한 보장으로 사용하지 않는다. 실행 오류와 시간 초과를 처리하고 응답 데이터의 조건을 가능한 범위에서 확인한다. 사전 후보 선정과 실제 요청 결과 검증은 서로 보완하는 단계다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-19">쓰기 보호: 최근에 대답한 replica와 지금 쓰기를 받은 replica는 다르다</h2>
-</summary><div class="redis-topic-body"><p>최소 replica 설정은 최근 상태를 보고 새 쓰기를 받아도 되는지 판단하는 보호 조건으로 이해하면 쉽다. 시험장 출입구에서 감독관이 있는지 확인하는 것과, 방금 제출한 답안지를 감독관이 실제로 보관했다고 확인하는 것은 다른 사건이다. 감독관이 근처에 있다는 사실이 특정 답안의 전달 완료를 뜻하지 않는다.</p>
-<p>복제에서도 최근 ACK가 있었다면 그 시점까지의 진행을 알 수 있다. 그 뒤 새 쓰기를 받았을 때 그 쓰기가 replica에 도달하기 전에 장애가 생길 수 있다.</p>
-<p>따라서 최소 수 조건이 충족되어 쓰기가 성공했다는 사실을 해당 쓰기의 복제 완료 확인으로 바꾸어 말하면 안 된다. WAIT와도 목적을 구별해야 한다.</p>
-<p><code>min-replicas-max-lag</code>의 시간은 특정 업무 키의 갱신 나이를 직접 재는 타이머가 아니다. replica의 확인 상태를 판단하는 기준과 관련된다. primary가 쓰기를 거의 만들지 않는 동안의 ACK 최근성과, 대량 쓰기 중의 적용 바이트 차이는 다른 관찰이다. “3초로 설정했으니 모든 값은 3초 이내 최신”이라는 문장은 성립하지 않는다.</p>
-<p>조건을 강하게 잡으면 홀로 쓰는 위험 구간을 줄이는 데 도움이 될 수 있지만 replica 점검이나 네트워크 문제로 정상적인 업무 쓰기도 거절할 수 있다. 이는 보호 장치의 고장이 아니라 정책이 선택한 동작일 수 있다. 오류를 없애기 전에 어떤 조건을 지키려 했는지 확인해야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-20">Java 예제: 쓰기가 허용된 조건과 실제 복제 완료 확인</h2>
-</summary><div class="redis-topic-body"><p>아래 모델은 최근 상태가 좋은 복제본의 수로 쓰기 수락 여부를 결정한다. Redis의 실제 내부 검사 주기와 모든 설정 의미를 구현하지 않으며 교육용 정책에서 연결·초기 동기화·최근 ACK를 조건으로 정했다. 정책 판단과 이번 쓰기의 전달 완료가 서로 다른 정보라는 점을 보여 준다.</p>
+<p>예제에서는 쓰기 응답으로 받은 버전 42보다 복제 서버에서 읽은 번호가 작으면 원본으로 조회한다. 실제 구현은 번호와 값이 함께 변경되고 일관되게 읽혀야 한다. 값을 쓰는 모든 코드가 같은 버전 규칙을 따르며 장애 뒤에도 번호의 의미가 유지되어야 한다.</p>
+<p>원본으로 다시 읽도록 결정한 Target.PRIMARY는 예제의 반환 결과다. 결제의 원래 기록이 별도 DB에 있다면 원본 Redis의 값만으로 결제가 확정됐는지 알 수 없는 경우도 있다. 실제 조회 대상과 요청 제한 시간, 오류 처리까지 구현한다.</p>
+<p>복제 연결 상태를 검사한 직후에도 장애가 날 수 있다. 주기적인 상태 검사로 후보를 고르고 실제 요청이 실패할 때의 처리와 응답 데이터 확인까지 준비한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-19">쓰기를 받아도 된다는 판단과 이번 쓰기의 확인은 다르다</h2>
+</summary><div class="redis-topic-body"><p>최소 복제 서버 설정은 '지금 쓰기를 받아도 될까?'를 판단한다. '지금 받은 쓰기를 다른 서버가 이미 처리했을까?'를 확인하는 것은 아니다. 원본의 결정 순간과 복제 서버의 확인 순간은 따로 있다.</p>
+<p>복제 서버가 최근 확인을 보냈더라도 원본이 다음 쓰기를 받은 직후 장애가 나면 그 쓰기는 아직 복제 서버에 도착하지 않았을 수 있다.</p>
+<p>최소 복제 서버 조건을 충족했다는 응답은 새 쓰기의 복제 완료 응답으로 쓸 수 없다. WAIT의 목적도 구별한다.</p>
+<p><code>min-replicas-max-lag</code>는 최근 확인을 받은 시간을 기준으로 복제 서버를 판단한다. 대량 쓰기가 있는 시기의 복제 진행 위치 차이와는 다른 정보다. 3초로 설정해도 개별 키를 읽을 때 항상 3초 이내의 값이 나온다는 보장은 없다.</p>
+<p>더 엄격한 조건은 원본이 혼자 쓰는 위험을 줄인다. 대신 복제 서버를 점검하거나 장애가 나면 원본이 살아 있어도 새 쓰기를 못 받을 수 있다. 정책 목적을 고려한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-20">Java 예제: 최소 복제 서버 수와 쓰기 확인의 차이</h2>
+</summary><div class="redis-topic-body"><p>아래 예제는 최근 응답한 복제 서버 수로 쓰기를 받아도 되는지 계산한다. 연결 상태, 처음 데이터 복사가 끝났는지, 마지막 확인 시각을 입력으로 받는다. Redis 내부의 검사 주기나 모든 설정을 그대로 구현한 것은 아니다.</p>
 <pre><code class="language-java">import java.util.List;
 
 public final class ReplicaWriteGateLesson {
@@ -409,16 +409,16 @@ public final class ReplicaWriteGateLesson {
     }
 }
 </code></pre>
-<p>마지막 변수 2개는 의도적으로 다른 정보다. 수락 조건은 만족하지만 새 쓰기의 전달 여부는 아직 확인되지 않았다. 이 상태는 논리적으로 모순이 아니다. 이 구별을 이해하면 최소 replica 조건을 동기 커밋이나 롤백 기능으로 오해하지 않는다.</p>
-<p>모델은 minimum이 1 이상인 활성 정책만 다룬다. Redis 제품에서 0이 어떤 설정 의미를 갖는지 구현한 것이 아니다. 설정값의 전체 범위와 교육 모델의 입력 범위를 구분해야 한다.</p>
-<p>또한 millis 단위를 사용한 이유는 Java 계산의 편의를 위해서이며 Redis 설정의 단위를 그대로 옮겼다는 뜻이 아니다.</p>
-<p>실제 운영에서 필요한 것은 이 함수의 true만이 아니다. 누가 조건을 충족하는지, 왜 나머지가 제외됐는지, 상태가 얼마나 오래 지속됐는지 관측해야 한다. 장애 중 쓰기가 막혔을 때 조건을 무조건 낮추기보다 끊긴 링크와 인증, 동기화 실패, 자원 부족을 구별하는 데 도움이 된다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-21">점검 계획: replica 1대를 내릴 때 쓰기가 막힐지 미리 계산하기</h2>
-</summary><div class="redis-topic-body"><p>primary 하나와 replica 하나에서 최소 replica 수가 1이라고 하자. 유일한 replica를 점검하기 위해 종료하면 수락 조건을 만족할 수 없게 될 수 있다.</p>
-<p>primary가 살아 있고 메모리도 넉넉한데 쓰기가 거절되는 이유가 여기에 있다. 서비스 준비 문서가 노드 생존만 세면 계획된 점검에서도 예상치 못한 장애처럼 보일 수 있다.</p>
-<p>replica가 2대이고 최소 수가 1이라면 1대를 내리는 동안 다른 1대가 조건을 충족할 수 있다. 그러나 두 번째가 초기 동기화 중이거나 지연이 크면 단순 대수 계산과 결과가 달라진다. “2대 있으니 하나 내려도 된다”보다 <strong>현재 수락 조건을 충족하는 후보가 몇 대인지</strong> 확인해야 한다.</p>
-<p>점검 절차에는 변경 전 상태, 내릴 대상, 유지해야 할 조건, 예상 오류와 중단 기준, 복귀 후 확인을 적는다. replica를 올린 직후 소켓이 열렸다고 즉시 다음 replica를 내리지 않는다.</p>
-<p>초기 동기화와 진행 상태, 서비스 요구에 맞는 준비 조건을 확인한다. 순차 점검에서 이 기다림이 다음 단계의 선행 조건이다.</p>
+<p>마지막 변수 2개를 비교해 보자. 쓰기를 받을 조건은 충족됐지만 이번 쓰기가 복제본에 도착했는지는 아직 확인되지 않았다. 둘 다 동시에 참일 수 있다.</p>
+<p>예제는 minimum이 1 이상인 정책만 다룬다. 설정을 0으로 했을 때의 Redis 제품 동작은 이 예제의 범위가 아니다.</p>
+<p>Java 예제의 시간 단위는 밀리초(millis)다. 실제 Redis의 설정 단위를 그대로 사용한 것이 아니다.</p>
+<p>실제 운영에선 조건을 충족한 복제 서버 수뿐 아니라 어느 서버가 왜 제외됐는지와 기간을 기록한다. 인증 실패인지, 연결이 끊겼는지, 복제 적용이 느린지, 메모리 부족인지 판단하는 데 도움이 된다.</p>
+</div></details><h3>6. 운영 점검 및 역할 전환</h3><details class="redis-topic"><summary><h2 id="section-21">복제 서버 1대를 점검하기 전에 확인할 것</h2>
+</summary><div class="redis-topic-body"><p>원본 1대와 복제 서버 1대가 있고 최소 복제 서버 수가 1이라고 하자. 유일한 복제 서버를 점검하다 종료하면 원본의 쓰기 조건이 깨질 수 있다.</p>
+<p>원본의 PING 응답이 정상이고 메모리가 충분해도 쓰기가 거절되는 이유는 최소 복제 서버가 부족했기 때문이다.</p>
+<p>복제 서버가 2대라면 1대를 점검하는 동안 나머지 1대가 조건을 충족해야 한다. 남은 서버가 전체 복사 중이거나 마지막 확인이 오래됐다면 단순히 서버 대수를 세어서는 판단할 수 없다.</p>
+<p>점검 전에 상태와 내릴 대상을 확인한다. 쓰기를 계속 받을 최소 조건, 작업 중 오류와 중단 기준, 재시작 뒤 확인할 상태를 정해 둔다. 서버가 연결을 받을 수 있다는 이유만으로 바로 다음 서버를 내리지 않는다.</p>
+<p>현재 원본과 복제 연결이 정상이고 초기 동기화가 완료됐으며 쓰기 수락 조건에 포함됐는지 확인한 다음 다음 서버를 점검한다.</p>
 <table>
 <thead>
 <tr>
@@ -448,39 +448,39 @@ public final class ReplicaWriteGateLesson {
 <td>연속 점검으로 준비된 복제본이 없어짐</td>
 </tr>
 </tbody></table>
-<p>위험을 받아들이고 제한을 일시 완화해야 하는 운영 상황이 있을 수 있다. 그런 결정은 기존값과 새 값, 허용 시간, 감시와 복원 조건을 갖춘 변경으로 다뤄야 한다.</p>
-<p>매번 오류가 보일 때 자동으로 보호를 끄는 대응은 보호 기능을 사실상 무력화한다. 가용성과 데이터 보호 사이에서 무엇을 선택했는지 기록해야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-22">오류 처리: 명시적 거절과 시간 초과를 같은 재시도로 묶지 않기</h2>
-</summary><div class="redis-topic-body"><p><code>NOREPLICAS</code>처럼 정책상 쓰기가 거절된 응답과, 명령의 결과를 받지 못한 시간 초과는 다르다. 전자는 서버가 조건을 판단해 거절한 결과를 받은 것이다. 후자는 실행되지 않았는지, 실행됐는데 응답을 못 받았는지 불확실할 수 있다. 애플리케이션 예외 계층에서 둘을 모두 “RedisException” 한 가지로 기록하면 필요한 업무 처리가 흐려진다.</p>
-<p>명시적 거절이라도 즉시 무제한 재시도가 좋은 것은 아니다. replica가 복구되기까지 몇 초 이상 걸린다면 같은 요청을 밀어 넣는 양만 늘릴 수 있다. 시간 예산, 재시도 횟수, 지수 백오프와 jitter, 기능별 실패 응답을 설계한다. 재시도는 문제를 없애는 기능이 아니라 같은 의존성에 다시 부하를 보내는 행위다.</p>
-<p>시간 초과 뒤의 쓰기는 멱등성 계약과 연결한다. 증가나 작업 제출을 다시 실행할 수 있는지, 같은 업무 ID를 유지하는지, 처리 결과를 어디에서 조회할지 정한다.</p>
-<p>보호 조건 오류와 결과 불확실을 구분하면 사용자에게 전달할 메시지도 달라질 수 있다. “안전하게 거절됐다”와 “결과 확인이 필요하다”는 다른 상태다.</p>
-<p>라이브러리의 자동 재연결도 같은 주의가 필요하다. 연결이 다시 만들어졌다는 사실만으로 업무 요청을 다시 실행해도 된다는 뜻은 아니다. 하위 드라이버가 어떤 명령을 큐에 두거나 재전송하는지, 상위 코드도 다시 시도하는지 확인한다. 여러 계층의 재시도가 겹치면 요청 수가 예상보다 크게 늘 수 있다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-23">인증: 3종류의 연결을 화살표의 출발점으로 구별하기</h2>
-</summary><div class="redis-topic-body"><p>복제 환경에는 애플리케이션이 Redis로 들어오는 연결, replica가 primary로 만드는 연결, Sentinel이나 관리 도구가 노드를 확인하는 연결이 있을 수 있다.</p>
-<p>각 연결은 출발 주체와 목적, 필요한 권한이 다르다. 같은 비밀번호를 여러 곳에 넣었다고 각 설정의 역할이 같아지는 것은 아니다.</p>
-<p><code>masterauth</code>는 replica가 상위에 제시하는 비밀이라는 방향을 먼저 그린다. replica로 들어오는 애플리케이션의 인증을 정하는 값과 다르다. primary에서 앱 로그인은 잘되는데 복제가 끊긴다면 앱 계정만 시험해 보고 인증 전체가 정상이라고 결론 내리면 안 된다. 실제 복제 계정과 방향을 확인해야 한다.</p>
-<p>인증 비밀을 교체할 때도 연결별 순서를 설계한다. 한쪽만 새 값으로 바꾸면 replica가 재연결할 때 실패할 수 있다. 기존 연결이 살아 있는 동안 문제가 숨었다가 연결 재생성 시 드러날 수 있으므로 설정 파일 갱신만으로 검증을 끝내지 않는다.</p>
-<p>승인된 방식으로 새 인증을 사용하는 재연결을 확인하고 이전 비밀을 폐기하는 절차가 필요하다.</p>
-<p>권한을 광범위하게 열면 인증 오류가 사라질 수 있지만 왜 실패했는지는 남는다. 사용자 이름과 비밀의 불일치, 필요한 명령 권한 부족, 대상 주소 오류, TLS 조건을 나누어 조사한다.</p>
-<p>복제 계정은 데이터를 전달받는 역할을 가질 수 있으므로 단순 조회 명령을 직접 허용하지 않았다는 이유로 낮은 민감도로 취급하지 않는다.</p>
-<p>또한 인증 성공은 통신 암호화를 뜻하지 않는다. 비밀번호를 확인한 상대와 암호화된 경로를 사용하는지, 인증서의 신원을 검증하는지는 별도다. TLS 편에서 다시 다루지만 지금은 인증과 암호화가 다른 질문이라는 점만 정확히 기억해도 된다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-24">주소: 연결에 쓴 주소와 다른 사람에게 알려 주는 주소</h2>
-</summary><div class="redis-topic-body"><p>NAT와 컨테이너가 등장하면 주소가 2종류로 보일 수 있다. replica가 primary로 연결할 때 사용한 주소와, 다른 노드에게 “나에게 연결하려면 여기로 오세요”라고 알려 주는 주소다.</p>
-<p>이미 만들어진 한 방향의 연결이 성공했다고 모든 위치에서 새 연결을 만들 수 있는 것은 아니다.</p>
-<p>주소를 명함으로 비유하면 쉽다. 직원이 본사에 전화하는 데 성공했어도 명함에 잘못된 지점 주소를 적었다면 고객은 그 직원을 찾아오지 못한다. announce 설정은 명함에 적는 주소를 정하는 역할에 가깝다.</p>
-<p>방화벽을 열거나 포트 전달 규칙을 만들거나 컨테이너의 bind를 자동 수정하는 기능은 아니다.</p>
-<p>확인은 실제 접속 주체의 위치에서 해야 한다. Redis 노드끼리 접근할 수 있는 주소를 애플리케이션도 사용할 수 있는지, Sentinel이 같은 주소로 접근할 수 있는지 나누어 본다.</p>
-<p>운영자 노트북에서 연결됐다는 사실이 서버 네트워크에서의 접근성 증거가 되지는 않는다. 네트워크 경로는 출발점에 따라 다르다.</p>
-<p>TLS가 있다면 IP와 호스트 이름, 인증서 이름도 연결된다. 접속 가능한 숫자 IP로 바꿨더니 인증서 검증이 실패할 수 있다. 이때 검증을 꺼서 문제를 덮으면 안 된다.</p>
-<p>광고한 주소와 인증서가 증명하는 신원이 서로 맞도록 해야 한다. 접속 성공과 올바른 상대에 안전하게 접속하는 것은 다르다.</p>
-<p>이 문제는 평상시보다 failover 때 드러나기 쉽다. 기존 연결은 잘 동작했지만 승격된 노드를 새로 발견한 클라이언트가 광고 주소로 연결하지 못하는 것이다.</p>
-<p>그래서 장애 전환 시험에는 역할 변경뿐 아니라 새 연결 경로가 포함되어야 한다. 이전 연결을 유지한 읽기 시험만으로는 그 경로를 검증하지 못한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-25">승격 준비: 예비 서버는 역할 이름만 바뀌는 것이 아니다</h2>
-</summary><div class="redis-topic-body"><p>replica가 primary가 되면 클라이언트 쓰기를 직접 받고 그 역할의 메모리 정책과 영속성 경로를 사용한다. 평소 복제 적용과 조회만 수행할 때의 자원 그래프가 승격 후 부하를 전부 설명하지 않는다. 쓰기 비율, 디스크 동기화, 재연결, 백업 작업이 함께 달라질 수 있다.</p>
-<p>특히 replica에서 독립적으로 적용하지 않던 메모리 한도가 승격 뒤 영향을 줄 수 있다. 작은 한도와 noeviction 정책이 남아 있으면 새 primary에서 쓰기 오류가 발생할 수 있다.</p>
-<p>반대로 eviction 정책이 업무 상태에 맞지 않으면 중요한 키가 자원 압력으로 제거될 수 있다. 역할 전환은 설정의 의미를 다시 확인하는 사건이다.</p>
-<p>아래 모델은 특정 팀이 정한 승격 준비 계약과 후보의 관측값을 비교한다. Sentinel의 실제 선출 알고리즘이나 자동 승격 명령을 구현하지 않는다. “이 후보는 선출될 수 있다”와 “우리 서비스가 필요한 조건을 갖췄다”를 구별하기 위한 Java 21 예제다.</p>
+<p>꼭 쓰기를 받아야 해 보호 조건을 일시적으로 낮출 필요가 있을 수도 있다. 현재 설정, 변경할 값, 허용 기간, 감시 및 원래 값으로 되돌릴 조건을 정한다.</p>
+<p>오류가 날 때마다 보호 기능을 끄면 데이터 손실을 줄이려던 목적을 달성하기 어렵다. 어떤 위험을 감수하는 선택인지 기록한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-22">서버가 쓰기를 거절한 오류와 응답이 없는 오류</h2>
+</summary><div class="redis-topic-body"><p><code>NOREPLICAS</code>는 서버가 쓰기 조건을 검사한 결과 명령을 거절했다고 응답한 것이다. 반면 타임아웃은 명령을 실행했는지 아니면 실행한 뒤 응답만 잃었는지 모를 수 있다. 앱에서 모두 RedisException 하나로 기록하면 뒤처리를 구분하기 어렵다.</p>
+<p>복제 서버를 복구할 시간이 필요하다면 같은 명령을 즉시 무한으로 보내도 오류만 늘어날 수 있다. 총 대기 시간과 재시도 횟수를 제한한다. 실패 뒤 기다리는 시간을 단계별로 늘리고 여러 앱의 재시점이 겹치지 않도록 조금씩 흩트리는 jitter도 고려한다.</p>
+<p>실행 결과를 모르는 쓰기는 고유한 업무 번호를 통해 처리 기록을 찾는다. 같은 요청을 다시 보내도 결과가 중복되지 않아야 한다는 요구를 멱등성이라고 한다.</p>
+<p>서버가 쓰기를 거절한 상황과 결과를 받지 못한 상황을 앱 화면에서도 구별할 수 있다. 전자는 명령이 거절됐음을 알려 주고, 후자는 처리 결과를 추가로 확인해야 한다.</p>
+<p>라이브러리가 연결을 다시 만들어도 처음 명령이 실행됐는지는 모를 수 있다. 드라이버가 자체적으로 재전송하는지, 앱에서도 예외를 받고 재시도하는지 확인한다. 중복 재시도로 요청이 많이 발생할 수 있다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-23">앱, 복제, Sentinel의 접속 계정 구별하기</h2>
+</summary><div class="redis-topic-body"><p>인증이 필요한 연결은 크게 앱에서 Redis로, 복제 서버에서 원본으로, Sentinel이나 관리 도구에서 Redis 서버로 가는 연결이다.</p>
+<p>어느 쪽에서 먼저 접속하며 어떤 작업을 할지가 다르므로 각 연결에 필요한 계정과 권한을 정한다.</p>
+<p><code>masterauth</code>는 복제 서버가 원본에 제시하는 비밀번호다. 앱이 복제 서버에 로그인할 때 사용하는 값과 다르다. 앱의 로그인이 성공하지만 복제에 실패한다면 복제 서버가 원본에 사용하는 계정을 확인해야 한다.</p>
+<p>비밀번호를 바꿀 때 한쪽 설정만 새 값으로 수정하면 연결을 다시 만들 때 실패할 수 있다. 기존 연결은 한동안 살아 있어 재연결 전까지 문제가 보이지 않을 수도 있다.</p>
+<p>정해 둔 변경 순서에 따라 새 비밀번호로 연결이 다시 만들어지는지 시험한 뒤 이전 비밀번호를 폐기한다.</p>
+<p>사용자에게 모든 명령 권한을 추가하기 전에 사용자 이름과 비밀번호, 필요한 명령 권한, 대상 주소, TLS 설정을 확인한다.</p>
+<p>복제 계정은 원본 전체 데이터를 받을 수 있다. 일반 GET 명령을 허용하지 않아도 민감한 계정이 될 수 있다.</p>
+<p>인증은 상대를 확인하는 기능이다. TLS는 전송 중인 데이터를 암호화하고 인증서 검증으로 상대의 신원을 확인할 수 있다. 서로 다른 기능이므로 각각 설정한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-24">복제 서버가 접속할 때 이용하는 주소와 알려 주는 주소</h2>
+</summary><div class="redis-topic-body"><p>NAT와 컨테이너 환경에서는 복제 서버가 원본에 연결할 때 사용한 주소와, 다른 서버에 자신을 찾으라고 알려 주는 주소가 다를 수 있다.</p>
+<p>복제 서버에서 원본으로 접속이 된다고 다른 서버에서 복제 서버로도 연결할 수 있다는 뜻은 아니다.</p>
+<p>announce 관련 설정은 다른 서버가 복제본에 접속할 주소와 포트를 알려 주는 역할이다.</p>
+<p>방화벽, 포트 전달 규칙, 프로그램이 요청을 받는 주소 등 실제 네트워크 연결 조건도 맞아야 한다.</p>
+<p>각 주체가 위치한 곳에서 접속 시험을 한다. Redis 서버 사이의 연결뿐 아니라 앱과 Sentinel에서 같은 주소로 연결할 수 있는지 확인한다.</p>
+<p>관리자의 노트북에서 성공해도 앱 서버가 같은 주소로 접속할 수 있다는 증거는 아니다. 출발하는 위치에 따라 접근할 수 있는 주소가 달라진다.</p>
+<p>TLS에서 원래의 호스트 이름 대신 다른 IP를 사용하면 접속할 수 있더라도 인증서 검증이 실패할 수 있다. 검증을 끄지 말고 알맞은 주소와 인증서 구성을 확인한다.</p>
+<p>다른 서버에 알려 주는 주소와 인증서가 보증하는 신원이 맞아야 한다.</p>
+<p>평소 원본과 복제본 연결은 잘 되다가 원본 장애 후 새 원본이 된 서버에 앱이 연결하지 못하는 식으로 나타날 수 있다.</p>
+<p>따라서 원본 전환 시험에서는 앱이 새 서버의 주소로 연결할 수 있는지까지 시험해야 한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-25">새 원본이 된 서버가 쓰기를 받을 수 있는지 확인하기</h2>
+</summary><div class="redis-topic-body"><p>복제 서버가 원본이 되면 클라이언트의 쓰기, 디스크 저장, 새 연결을 직접 받는다. 복제 역할일 때 사용한 메모리와 CPU만으로 전환 뒤 필요한 용량을 결정할 수 없다.</p>
+<p>평소 자체적으로 적용하지 않던 메모리 제한이 승격 후 적용되면 noeviction 정책에 따라 새 쓰기가 거절될 수 있다.</p>
+<p>반대로 메모리가 부족할 때 키를 삭제하는 정책(eviction)이 중요한 데이터까지 제거할 수 있다. 역할을 바꿨을 때 적용할 정책도 확인한다.</p>
+<p>아래 Java 21 예제는 승격 후보에게 필요한 자원과 설정을 비교한다. Sentinel의 실제 리더 결정이나 자동 승격 명령은 구현하지 않는다. 기술적으로 승격을 할 수 있는 것과 서비스을 맡을 준비가 된 것은 다르다는 점을 보여 준다.</p>
 <pre><code class="language-java">import java.util.ArrayList;
 import java.util.List;
 
@@ -529,121 +529,121 @@ public final class PromotionReadinessLesson {
     }
 }
 </code></pre>
-<p>AOF를 요구하는 것은 이 예제의 서비스 계약이다. 모든 Redis 용도에서 AOF가 필수라는 제품 규칙을 선언한 것이 아니다. requiredHeadroomBytes도 측정과 계획으로 정했다고 가정한 입력이며 512 MiB가 보편적인 권장 여유라는 뜻은 아니다.</p>
-<p>코드가 값을 정확히 비교해도, 입력한 요구 조건 자체가 적절한지는 따로 검증해야 한다.</p>
-<p>광고 주소 도달성은 boolean으로 주입했지만 실제 도구는 어느 위치에서 언제 어떤 방식으로 확인했는지 기록해야 한다. 후보가 하나의 시점에서 통과했다고 이후 상태가 영원히 유지되는 것은 아니다.</p>
-<p>이 모델은 준비 차이를 드러내는 점검이지 자동 승격 승인이나 장애 안전성의 증명이 아니다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-26">메모리·만료: 복제본이 원본과 다르게 보인다고 바로 손상은 아니다</h2>
-</summary><div class="redis-topic-body"><p>논리 데이터의 상태와 물리 메모리 지표는 다른 층이다. 같은 키와 값을 따라와도 allocator의 상태, 연결 버퍼, 로딩 경로 때문에 RSS가 다를 수 있다.</p>
-<p>primary와 replica의 메모리 사용량이 바이트 단위로 같아야 한다는 검증 기준은 적절하지 않다. 무엇을 같은 것으로 비교할지 먼저 정한다.</p>
-<p>키의 만료 시간이 지나면 조회할 때 값이 없는 것으로 처리되더라도 그 키가 차지하던 메모리가 즉시 해제된다고 단정할 수 없다. 시간이 지나 읽기에서 없는 값으로 취급되더라도 메모리의 물리 제거 시점은 다른 경로와 연결될 수 있다. replica가 primary의 만료 효과를 따라가는 동작과 읽기에서 만료를 다루는 동작을 한 문장으로 축약하면 모순처럼 보일 수 있다.</p>
-<p>“GET은 없는데 메모리는 남아 있다”는 관측만으로 누수나 손상을 확정하지 않는다.</p>
-<p>그렇다고 모든 차이를 정상으로 넘겨도 되는 것은 아니다. 같은 이력인지, 링크와 적용 상태가 어떤지, TTL과 시계가 어떤지, 버퍼가 계속 커지는지 확인한다.</p>
-<p>지표 차이에 설명 가능한 원인이 있는지 조사하는 것과 차이가 있으니 바로 손상이라고 판단하는 것은 다르다. 증거에 맞춰 가설을 좁힌다.</p>
-<p>복제본의 maxmemory 관련 동작도 OS 한도를 없애지 않는다. 복제 일관성을 유지하기 위해 독립적인 eviction을 하지 않는 경로가 있어도 물리 메모리와 컨테이너 limit은 남는다.</p>
-<p>프로세스가 종료될 때까지 메모리를 무한히 받을 수 있다는 뜻으로 읽지 않는다. 역할별 메모리 예산과 승격 후 정책을 함께 점검한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-27">READONLY 오류가 반복될 때 확인할 항목</h2>
-</summary><div class="redis-topic-body"><p>Java 애플리케이션에서 READONLY 오류가 보이면 우선 쓰기 대상이 replica인지와 현재 토폴로지를 확인한다. failover 직후라면 이전 primary와 새 primary의 역할이 바뀌었을 수 있다.</p>
-<p>클라이언트가 오래된 주소나 연결을 계속 사용하면 새 쓰기를 잘못된 역할에 보낼 수 있다. 오류를 없애려고 replica의 read-only를 끄면 라우팅 문제를 데이터 불일치 위험으로 바꾸게 된다.</p>
-<p>시간을 구간 4개로 구분한다. 서버가 장애를 감지하고 새 primary를 정하는 시간, 클라이언트가 변경을 발견하는 시간, 오래된 연결을 교체하는 시간, 실제 업무 요청이 새 연결에서 성공하는 시간이다.</p>
-<p>“5분 뒤 정상화됐다”는 관측이 있다면 어느 구간이 5분을 차지했는지 확인해야 한다. 서버 승격 자체가 5분이었다고 바로 단정하지 않는다.</p>
-<p>로그에는 오류가 난 대상 주소와 역할, 클라이언트 버전과 토폴로지 설정, 재연결과 발견 이벤트, 최초 성공 시각을 연결한다. 인증과 DNS, 광고 주소, 연결 풀 또는 드라이버의 재연결 동작도 후보가 될 수 있다.</p>
-<p>특정 라이브러리 버전의 문제라고 결론 내리기 전에 해당 버전의 공식 변경 기록과 재현 조건을 확인한다.</p>
-<p>이 절차는 실제 장애의 원인을 미리 확정하는 목록이 아니다. 서버 측 역할 전환과 클라이언트 측 발견을 분리하는 진단 틀이다. 증상이 비슷해도 원인은 다를 수 있으며 개별 환경의 기록 없이 특정 설정 하나를 만능 해결책으로 제시하면 안 된다.</p>
-</div></details><h2 id="worked-example">연결 풀에 반납한 다음 WAIT를 호출해도 될까?</h2>
-<details class="question"><summary>풀이 보기</summary><div class="answer"><p>다른 연결을 빌리면 앞선 차감을 기준으로 기다린다는 보장이 없다. 쓰기와 <code>WAIT</code>가 같은 물리 연결에서 실행되는지 확인한다. 처리 결과가 불확실하면 업무 ID로 기존 기록부터 찾는다.</p></div></details>
+<p>AOF(쓰기 명령의 기록을 파일에 남기는 방식)를 반드시 사용하도록 요구한 것은 이 예제의 서비스 조건이다. 모든 Redis에서 필수인 것은 아니다. requiredHeadroomBytes는 테스트에서 가정한 여유 메모리로, 512 MiB를 모든 서버의 공통 권장값으로 사용하는 것이 아니다.</p>
+<p>요구 조건은 해당 서비스의 실제 부하와 저장 방식에 맞게 측정해 정해야 한다.</p>
+<p>알려 준 주소에 접근 가능한지는 boolean(참 또는 거짓)으로 예제에 넘긴다. 실제 운영에서는 어느 위치에서 언제 어떤 주소로 접속했는지 기록한다.</p>
+<p>이 예제는 후보의 준비 여부를 비교하는 교육용 검사다. 실제 원본 전환을 자동 승인하는 도구는 아니다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-26">키 만료와 메모리 숫자 비교하기</h2>
+</summary><div class="redis-topic-body"><p>원본과 복제 서버가 같은 데이터여도 메모리 사용량은 다를 수 있다. 메모리 할당기에서 빈 공간이 생기는 방법, 통신 버퍼, 데이터를 불러오는 과정이 다르기 때문이다. RSS는 프로세스가 실제 차지하는 RAM 크기다.</p>
+<p>따라서 메모리 크기가 정확히 같아야 한다고 요구하기보다 키와 값, 복제 위치, 서버가 사용하는 메모리를 각각 본다.</p>
+<p>만료 시간이 지난 키도 메모리에서 실제로 제거되기 전까지는 공간을 차지할 수 있다. 복제 서버는 원본이 보낸 삭제 명령을 받기 전이어도 읽기 요청 시 논리적으로 만료된 값은 없는 것으로 처리할 수 있다.</p>
+<p>GET에서 없는 값으로 표시된다고 그 키가 차지한 모든 메모리가 즉시 반환되는 것은 아니다. 이 차이만으로 메모리 누수라고 판단하지 않는다.</p>
+<p>다만 차이가 계속 커진다면 같은 복제 기록인지, 연결과 진행 상태, TTL과 서버 시간, 버퍼가 증가하는지 확인한다.</p>
+<p>한 시점의 숫자 차이보다 지속되는 증가나 복제 실패의 증거를 찾는다.</p>
+<p>복제 서버가 독립적으로 키를 삭제하지 않더라도 운영체제나 컨테이너가 정한 메모리 한도는 그대로다.</p>
+<p>충분한 메모리를 준비하고, 새 원본이 되면 어떤 삭제 정책과 쓰기 제한이 적용될지 함께 시험한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-27">READONLY 오류가 계속 발생한다면?</h2>
+</summary><div class="redis-topic-body"><p>Java 앱에 READONLY 오류가 나타나면 쓰기가 도착한 서버가 현재 복제 서버인지 확인한다. 원본 전환 직후라면 기존과 새 원본의 역할이 바뀌었을 수 있다.</p>
+<p>앱이 오래된 주소 또는 기존 연결을 그대로 재사용하면 아직 이전 서버에 쓰기를 보내게 된다. 읽기 전용 설정을 끄기보다 올바른 원본을 찾고 연결하도록 고친다.</p>
+<p>서버가 장애를 감지하고 원본을 선택한 시각, 앱이 이를 확인한 시각, 기존 연결을 교체한 시각, 첫 업무 성공 시각을 따로 기록한다.</p>
+<p>5분 뒤 정상화됐다고 해도 어느 단계에 5분이 걸렸는지는 확인해야 한다. 서버의 역할 전환이 빠르고 앱이 늦게 연결했을 수도 있다.</p>
+<p>로그에 오류가 난 서버 주소와 역할, 클라이언트 라이브러리 버전, 서버 찾기 설정, 재연결 기록, 첫 성공 시각을 기록한다. 인증, 이름을 주소로 찾는 DNS, 알려 준 주소, 연결 풀 역시 원인 후보가 될 수 있다.</p>
+<p>특정 라이브러리 버전의 문제라고 생각되면 공식 변경 기록과 재현 조건을 먼저 확인한다.</p>
+<p>이런 방식으로 서버 역할 전환 과정과 앱의 새 연결 과정을 나눠 조사하면 어디서 시간이 걸렸는지 확인할 수 있다.</p>
+</div></details><h2 id="worked-example">연결을 반환한 다음 WAIT를 호출해도 될까?</h2>
+<details class="question"><summary>풀이 보기</summary><div class="answer"><p>아니다. SET이나 차감 명령을 보낸 연결을 반납한 뒤 다른 연결을 빌려 <code>WAIT</code>를 호출하면 방금 쓰기까지 기다린다는 보장이 없다. 같은 연결에서 실행하고 결과가 애매하면 업무 ID로 기존 처리 기록을 조회한다.</p></div></details>
 <h2 id="section-28">면접 질문과 답변</h2>
 <details class="question"><summary>replica-read-only를 켜면 인터넷에 공개해도 안전한가요?</summary><div class="answer">
 
-<p>아니다. 읽기 전용은 일반 데이터 쓰기 실수를 막는 기능이지 인증·명령 권한·네트워크 접근을 통제하는 전체 보안 정책이 아니다. 데이터 읽기 자체가 민감할 수 있고 관리 명령의 허용 여부는 별도 설정과 ACL에 달려 있다.</p>
-<p>버전별 기본 보안 제한이 있더라도 read-only만 믿고 노출하면 안 된다. 네트워크 격리, ACL 최소 권한, TLS와 비밀 관리를 함께 적용한다.</p>
+<p>아니다. 복제 서버에서 쓰기를 거절하는 기능이기 때문이다. 민감한 정보를 읽을 수 있는지, 누가 접속할 수 있는지, 관리 명령을 실행할 수 있는지는 별도 설정과 ACL로 결정한다.</p>
+<p>네트워크 접근을 제한하고 로그인 사용자에게 필요한 권한만 부여한다. 통신 암호화(TLS)와 비밀번호 관리도 필요하다.</p>
 </div></details>
 
 <details class="question"><summary>min-replicas-to-write 1이면 모든 쓰기가 복제본 1대에 저장된 뒤 성공하나요?</summary><div class="answer">
 
-<p>그렇지 않다. 이 설정은 최근 상태가 허용 범위 안인 replica가 충분한지 보고 새 쓰기의 수락 여부를 정한다. 그 쓰기 자체가 replica에 적용되었다는 ACK를 기다리는 동기 복제와 다르다.</p>
-<p>최근 ACK 이후 새 쓰기를 성공 처리하고 복제 전달 전에 primary가 죽는 구간은 남는다. WAIT나 WAITAOF의 범위와도 구별해야 하며, 어느 방법도 자동으로 전체 시스템을 강한 합의 저장소로 바꾸지 않는다.</p>
+<p>그렇지 않다. 최소 복제 서버 수 설정은 최근 상태가 좋다고 판단되는 복제 서버가 충분할 때 새 쓰기를 받는다. 이번 명령을 복제 서버가 받았는지 기다리는 것은 아니다.</p>
+<p>최근에 복제 서버의 진행 응답을 받았더라도 새 쓰기가 전달되기 전에 원본이 죽을 수 있다. WAIT는 복제 확인 수를, WAITAOF는 AOF 기록 저장 관련 확인을 기다리는 명령이다. 둘 다 모든 장애에서 데이터가 보존되는 분산 합의를 제공하는 것은 아니다.</p>
 </div></details>
 
 <details class="question"><summary>min-replicas-max-lag는 데이터가 몇 초 오래되었는지 직접 재나요?</summary><div class="answer">
 
-<p>복제본의 최근 확인 상태를 판단하는 시간 기준이지 모든 키의 업무상 갱신 나이를 계산하는 기능은 아니다. ACK 시각, 스트림 offset 차이, 애플리케이션 데이터의 데이터 최신성는 다른 지표다.</p>
-<p>쓰기량이 달라지면 같은 바이트 차이도 의미가 달라진다. 따라서 설정값 하나를 “모든 읽기는 3초 이내 최신” 같은 보장으로 해석하면 안 된다.</p>
+<p>아니다. 복제 서버가 최근에 진행 상황을 알려 줬는지 보는 시간 기준이며, 각 상품이나 결제 데이터가 몇 초 전 값인지는 알려 주지 않는다.</p>
+<p>복제 위치 차이는 바이트 단위다. 같은 바이트 차이도 쓰기가 많을 때와 적을 때의 의미가 다르다. 설정에 3초를 넣었다고 모든 읽기가 3초 이내의 값이라는 보장은 없다.</p>
 </div></details>
 
 <details class="question"><summary>replica-serve-stale-data no면 강한 읽기 일관성이 생기나요?</summary><div class="answer">
 
-<p>아니다. 이 정책은 주로 연결이 끊기거나 동기화하는 동안 오래된 데이터를 제공하지 않도록 제한한다. 연결이 살아 있어도 비동기 복제의 적용 지연은 남을 수 있다.</p>
-<p>변경 직후 최신값을 읽어야 한다면 primary 읽기나 버전 검증, 명확한 라우팅 전략 등이 필요하다. replica의 상태도 PING만으로 판단하면 안 된다. 역할과 링크, 동기화 상태, 지연을 함께 확인해야 한다.</p>
+<p>아니다. 주로 복제 연결이 끊겼거나 동기화 중에 이전 값을 제공하지 않도록 제한한다. 연결이 정상이어도 원본에서 방금 실행한 쓰기가 늦게 전달될 수 있다.</p>
+<p>방금 변경한 값을 반드시 읽어야 한다면 원본 조회나 업무 버전 비교를 고려한다. 복제 서버 역할과 연결 여부, 동기화 상태 및 실제 데이터 시점을 함께 확인한다.</p>
 </div></details>
 
 <details class="question"><summary>replica의 maxmemory가 작아도 primary를 따라갈 수 있는 이유는 무엇인가요?</summary><div class="answer">
 
-<p>기본적으로 replica는 원본과 같은 논리 상태를 유지하기 위해 독립적인 maxmemory 축출을 하지 않는 방향으로 동작한다. 원본의 eviction 결과를 복제받는다.</p>
-<p>하지만 물리 메모리는 무한하지 않으므로 OS OOM이나 컨테이너 한도에 걸릴 수 있다. 충분한 여유와 버퍼·로딩 비용을 확보해야 하고 승격 뒤 적용될 한도와 정책도 검증해야 한다.</p>
+<p>복제 서버는 원본과 같은 데이터를 유지해야 한다. 그래서 기본적으로 자신의 maxmemory 한도에 따라 독립적으로 키를 지우지 않고 원본에서 결정한 삭제를 따라간다.</p>
+<p>하지만 RAM과 컨테이너 한도는 여전히 존재한다. 복제 버퍼와 데이터 복사 비용까지 준비하고 새 원본이 된 후 작동할 메모리 설정도 확인한다.</p>
 </div></details>
 
 <details class="question"><summary>masterauth와 replica에 접속하는 클라이언트 비밀번호는 같은 설정인가요?</summary><div class="answer">
 
-<p>아니다. masterauth는 replica가 상위 primary에 연결할 때 제시하는 비밀이다. replica로 들어오는 클라이언트의 인증 정책은 그 replica의 ACL 또는 관련 서버 인증 설정으로 다룬다.</p>
-<p>ACL 지원 버전에서는 masteruser로 복제 사용자 이름을 지정할 수 있다. 인증 방향을 화살표로 그리면 실수를 줄일 수 있으며 인증과 TLS 암호화도 서로 다른 층이다.</p>
+<p>아니다. masterauth는 복제 서버가 원본 Redis에 로그인할 때 사용할 비밀번호다. 앱이 복제 서버에 로그인할 때는 그 복제 서버의 ACL 및 인증 설정을 사용한다.</p>
+<p>ACL을 지원하는 버전에서는 복제 사용자 이름을 masteruser로 지정할 수 있다. 어느 쪽에서 연결을 시작하는지 구별한다. TLS로 통신을 암호화하는 설정은 별도다.</p>
 </div></details>
 
 <details class="question"><summary>replica에 임시 키를 써도 어차피 나중에 지워지니 괜찮지 않나요?</summary><div class="answer">
 
-<p>원본과 같은 키를 건드리면 이후 복제 명령의 입력 상태가 달라져 불일치가 생길 수 있다. 로컬 쓰기가 원본으로 합쳐지는 것도 아니며, 사라질 시점이 업무적으로 안전하다고 보장되지 않는다.</p>
-<p>승격될 수 있는 replica라면 더 위험하다. 임시 계산은 읽기 전용 명령이나 별도 저장소로 분리하고 read-only 오류를 없애려고 writable replica로 바꾸지 않는 것이 일반적으로 안전하다.</p>
+<p>복제 서버에서 원본과 같은 키를 직접 변경하면 나중에 원본이 보낸 명령의 결과도 달라질 수 있다. 로컬에서 쓴 값이 원본으로 합쳐지지는 않는다. 동기화 중 어느 시점에 사라질지도 업무 처리 기준으로 사용하면 안 된다.</p>
+<p>복제 서버가 원본으로 승격될 가능성이 있다면 더 주의한다. 임시 계산을 별도 저장소로 옮기거나 필요한 읽기 명령을 사용한다. 오류를 없애기 위해 읽기 전용을 끄지 않는다.</p>
 </div></details>
 
 <details class="question"><summary>replica-announce-ip를 바꾸면 네트워크 연결 문제도 해결되나요?</summary><div class="answer">
 
-<p>광고하는 주소를 바로잡을 수는 있지만 bind, 방화벽, NAT 경로 자체를 만들지는 않는다. 연결에 사용된 주소와 발견 과정에서 다른 노드에게 알려 주는 주소는 다를 수 있다.</p>
-<p>Sentinel·클라이언트·관리망 각 위치에서 광고 주소로 실제 접근되는지 검증해야 한다. TLS라면 호스트 이름과 인증서 검증도 맞아야 한다. 복제 링크 성공만으로 failover 후 접근성을 증명하지 않는다.</p>
+<p>아니다. 다른 서버에 알리는 IP는 변경하지만 실제 프로그램이 요청을 받는 주소, 방화벽, 포트 전달 규칙은 자동으로 바꾸지 않는다.</p>
+<p>Sentinel과 앱, 관리망의 각 위치에서 알려 준 주소로 접근 가능한지 시험한다. TLS라면 인증서가 접속한 이름과 맞는지도 확인해야 한다.</p>
 </div></details>
 
 <details class="question"><summary>replica에서 키가 읽히지 않는데 메모리는 남아 있을 수 있나요?</summary><div class="answer">
 
-<p>논리적으로 만료된 키를 읽기에서 없는 것으로 취급하는 것과 실제 메모리 정리 시점은 다를 수 있다. replica는 primary의 만료·축출 효과를 따라가므로 잠시 메모리에 남은 데이터와 읽기 결과가 다르게 보일 수 있다.</p>
-<p>TTL 경과, 복제 링크와 offset, 키 개수의 의미를 함께 확인해야 한다. 단순히 GET이 nil인데 메모리가 줄지 않았다고 즉시 누수나 손상으로 단정하지 않는다.</p>
+<p>키가 만료돼 GET으로 조회할 때 없는 값이 되어도 메모리 제거 시점은 다를 수 있다. 복제 서버는 원본의 삭제 명령을 따르므로 삭제가 전달되기 전과 후 메모리 크기가 다를 수 있다.</p>
+<p>만료 시간이 지났는지, 복제 연결 및 진행 위치가 정상인지 확인한다. GET 결과가 nil이라고 메모리가 즉시 줄어드는 것은 아니다.</p>
 </div></details>
 
-<h2 id="section-29">읽기·보호·승격의 계약을 나누기</h2>
+<h2 id="section-29">실제 운영 상황에서 자주 나오는 질문</h2>
 <details class="question"><summary>읽기 전용 메서드는 전부 replica에 보내면 되나요?</summary><div class="answer">
 
-<p>읽기 여부와 오래된 결과 허용 여부는 다르다. 확정 직후 상태 확인이나 권한 변경 확인은 읽기여도 최신 근거가 필요할 수 있다. 통계나 일부 캐시는 일정한 오래됨을 허용할 수 있다. 기능별 데이터 최신성 요구를 먼저 정하고 라우팅을 선택한다.</p>
-<p>프레임워크의 read-only 표시가 Redis 읽기 경로를 어떤 방식으로 바꾸는지도 실제 구성에서 확인해야 한다. 이름이 비슷한 설정들을 동일한 계약으로 취급하지 않는다. fallback 때 primary가 받을 부하와 요청 시간 예산까지 함께 설계한다.</p>
+<p>아니다. 방금 확정한 입고 상태나 바뀐 권한을 확인하는 것은 데이터 수정 없이 읽기만 해도 최신 값이 필요하다. 통계처럼 과거 수치를 허용하는 기능만 분류해서 복제 서버에 보낸다.</p>
+<p>Spring의 읽기 전용 표시가 실제 Redis 조회 경로를 바꾸는지도 확인한다. 복제 서버를 못 쓸 때 원본에서 전체 조회까지 감당할 수 있는지 준비한다.</p>
 </div></details>
 
 <details class="question"><summary>replica가 2대인데 1대 점검 중 쓰기가 막힐 수 있나요?</summary><div class="answer">
 
-<p>남은 1대가 조건을 충족하지 못하면 가능하다. 초기 동기화 중이거나 연결과 최근 ACK 상태가 정책 밖일 수 있다. 단순 프로세스 대수와 쓰기 수락 조건을 충족하는 복제본 수는 다르다.</p>
-<p>점검 전후에 역할과 동기화, 진행 상태를 확인하고 다음 노드를 내릴 통과 조건을 둔다. 오류를 없애려고 최소 수 조건을 습관적으로 끄지 말고, 정책의 목적과 남은 위험을 분명히 판단해야 한다.</p>
+<p>가능하다. 남은 1대가 동기화 중이거나 최근 확인이 오래됐다면 원본은 쓰기를 못 받을 수 있다. 최소 조건에 해당하는 복제 서버가 실제로 몇 대인지 살펴본다.</p>
+<p>점검을 시작하기 전에 조건을 충족하는지 보고, 종료한 서버가 실제 복제를 회복한 다음 다음 서버를 점검한다. 오류를 없애려는 이유로 최소 조건을 함부로 끄지 않는다.</p>
 </div></details>
 
 <details class="question"><summary>승격 성공을 확인했는데 왜 새 primary가 쓰기를 못 받나요?</summary><div class="answer">
 
-<p>역할 변경과 실제 서비스 준비가 다르기 때문이다. 승격 후 적용되는 메모리 한도와 정책, 디스크와 AOF 상태, 인증, 광고 주소와 클라이언트 연결이 조건을 만족하지 못할 수 있다. replica로 잘 따라왔다는 사실만으로 쓰기 역할의 모든 준비가 끝난 것은 아니다.</p>
-<p>시험에는 실제 애플리케이션 위치에서 새 연결을 만들고 작은 업무 동작을 확인하는 단계가 필요하다. 프로세스 역할만 보는 검사와 사용자 요청이 안정적으로 성공하는 검사를 분리한다. 자원 피크와 업무 정합성도 목적에 맞게 확인한다.</p>
+<p>원본 역할로는 바뀌었더라도 새 쓰기가 성공하려면 메모리 한도, 키 삭제 정책, 디스크 저장 상태, 인증, 새 연결 주소가 알맞아야 한다. 복제를 잘 따라왔던 것만으로는 원본 운영에 필요한 모든 준비가 끝났다고 볼 수 없다.</p>
+<p>실제 앱 서버에서 새 원본에 연결해 작은 테스트 업무 동작을 수행한다. 역할이 바뀌었는지와 실제 요청을 처리하는지는 별도로 확인한다. 부하가 많을 때도 시험한다.</p>
 </div></details>
 
 <details class="question"><summary>READONLY 오류를 없애려고 replica-read-only를 끄면 안 되나요?</summary><div class="answer">
 
-<p>잘못된 쓰기 경로를 writable replica로 받아 주면 원본과 다른 상태를 만들 수 있다. 로컬 쓰기가 primary로 자동 병합되는 구조가 아니므로 오류만 사라지고 더 어려운 불일치가 남을 수 있다. 먼저 현재 역할과 실제 쓰기 대상, 토폴로지 발견과 연결 교체를 확인한다.</p>
-<p>특정 실험이나 지원되는 별도 설계의 예외를 일반적인 운영 처방으로 확대하지 않는다. 서버 역할 전환과 클라이언트 반영의 시간 순서을 분리해 원인을 좁히는 것이 우선이다.</p>
+<p>읽기 전용을 끄면 복제 서버에서 잘못 쓰인 값이 원본 데이터와 달라질 수 있다. 복제본에만 쓴 값은 원본으로 자동 합쳐지지 않는다. 먼저 원본의 현재 역할과 앱이 실제로 접속하는 주소를 확인한다.</p>
+<p>원본이 바뀐 시각과 앱이 그 변경을 알아채 새 연결을 만든 시각을 비교한다. 실험용 설정을 모든 운영 환경의 해결 방법으로 사용하지 않는다.</p>
 </div></details>
 
 <details class="question"><summary>최근 ACK가 1초 전이면 모든 데이터가 1초 이내 최신인가요?</summary><div class="answer">
 
-<p>ACK의 최근성은 특정 키의 업무 갱신 나이와 같은 지표가 아니다. 어떤 이력 위치까지 확인했는지와 그 뒤 생성된 스트림, 해당 키의 변경 시점과 읽기 경로가 필요하다. 최소 replica의 시간 조건을 모든 읽기의 최신성 상한으로 바꾸면 안 된다.</p>
-<p>바이트 차이, 확인 시각, 업무 버전은 서로 다른 질문에 답한다. 요구하는 보장이 무엇인지 먼저 정하고 그에 맞는 관측과 라우팅 정책을 선택한다. 숫자 하나의 단위를 정확히 읽는 것이 출발점이다.</p>
+<p>아니다. ACK(확인 응답)가 1초 전에 왔다는 사실과 특정 키를 1초 전까지 읽을 수 있다는 사실은 다르다. 응답에 기록된 복제 위치, 그 이후의 쓰기, 현재 읽기를 담당한 서버를 확인한다.</p>
+<p>복제 진행의 바이트 차이, 마지막 확인 시각, 주문의 업무 버전 번호는 서로 다른 값이다. 필요한 데이터 시점을 정하고 그에 맞는 비교 기준을 사용한다.</p>
 </div></details>
 
-<details class="redis-topic"><summary><h2 id="section-30">정리와 참고 자료</h2>
-</summary><div class="redis-topic-body"><p>복제를 운영할 때는 <strong>연결 상태, 읽을 데이터의 최신성, 쓰기를 받아들이는 조건, 디스크에 남는 범위, 보안 권한을 각각 확인해야 한다</strong>. 한 항목이 정상이라고 나머지도 정상이라고 판단할 수는 없다. 한 설정이 모든 보장을 제공한다고 생각할 때 사고가 생긴다. 다음 Sentinel 장에서는 이 복제 구조 위에 장애 감지와 승격을 어떻게 올리는지 살펴본다.</p>
+<details class="redis-topic"><summary><h2 id="section-30">다음으로 읽을 내용과 공식 문서</h2>
+</summary><div class="redis-topic-body"><p>복제 운영에서 구별할 내용은 연결이 살아 있는지, 읽은 값이 최신인지, 새 쓰기를 받아도 되는지, 디스크에 저장됐는지, 누가 어떤 권한을 갖는지다. 다음 Sentinel 편에서는 원본 장애를 확인하고 복제 서버를 새 원본으로 바꾸는 과정을 살펴본다.</p>
 <ul>
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">Redis replication</a>: read-only, 최소 replica 조건, 만료, NAT, replica 메모리 정책.</li>
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/">Redis ACL</a>: 사용자 인증과 복제 계정의 최소 명령 권한.</li>
 <li><a href="https://raw.githubusercontent.com/redis/redis/7.2/redis.conf">Redis 7.2 공식 redis.conf</a>: masteruser/masterauth, stale-data 등 버전 고정 설명의 예시. 자신의 배포 버전 파일과 비교한다.</li>
 <li><a href="https://redis.io/docs/latest/commands/info/">INFO</a>, <a href="https://redis.io/docs/latest/commands/role/">ROLE</a>, <a href="https://redis.io/docs/latest/commands/wait/">WAIT</a>: 상태 확인과 복제 확인 명령의 보장 범위.</li>
 </ul>
-</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-07.html">← 07 · Redis 복제: replication ID, offset과 재동기화</a><a href="/posts/redis-study-09.html">09 · Redis Sentinel의 구성과 역할 →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
+</div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-07.html">← 07 · Redis 복제: 서버 2대에 같은 데이터를 복사해 두는 방법</a><a href="/posts/redis-study-09.html">09 · Redis Sentinel: 서버가 고장 나면 어떻게 다른 Redis로 연결할까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>
