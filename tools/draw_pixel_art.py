@@ -379,6 +379,76 @@ def draw_wordmark():
     (ASSETS / 'wordmark.svg').write_text(svg(c.width, c.height, c.paths()), encoding='utf-8')
 
 
+RUN_HEAD = """
+....KK....KK....
+...KOOK..KOOK...
+...KOPOKKOPOK...
+...KOOOOOOOOK...
+..KOOOOOOOOOOK..
+..KOOOOOOOOOOK..
+.KXXXXXXXXXXXXK.
+.KOOOXttXXXttXK.
+.KOOOXtSXXXtSXKK
+.KOOOOXXXCXXXCXX
+.KOOOOCCCCCCCCXX
+.KcOOCCCCCCCCCCK
+..KcCCCCCXXXXXK.
+...KccCCCCCCCK..
+....KKKKKKKKK...
+"""
+RUN_BODY = """
+..KKKKKKKKKKKKK...
+.KOOOXJJJJJJJJXK..
+KOOOOXJkkJJJJJJXK.
+KOOOOXJJJJJJJJJXCK
+KOOOOXJJJJJJJJWXCK
+KcOOOXJJJJJJJKKXCK
+.KcccXJJJJJJWWWXK.
+..KKKKXXXXXXXXXK..
+"""
+RUN_TAILS = ["""
+..KKK..
+.KOOOK.
+KOOKCOK
+KOK.KKK
+KOOK...
+.KOOK..
+..KOOK.
+""", """
+.KKK...
+KOOOK..
+KOCKOK.
+KOK.K..
+KOOK...
+.KOOKK.
+..KOOOK
+"""]
+# 발끝까지의 가로 이동 (뒷발 둘, 앞발 둘)과 몸이 뜨는 높이
+RUN_LEGS = [((-4, -2), (4, 6), 1), ((0, 2), (1, 3), 0), ((3, 5), (-3, -1), 1), ((0, -2), (2, 0), 0)]
+
+
+def draw_hero_dog():
+    """대문 시바견. 34x30 칸마다 앉기 둘, 달리기 넷이 옆으로 늘어선다."""
+    c = Canvas(34 * 6, 30)
+    for i in range(2):
+        x = 34 * i + 7
+        c.sprite(x + 20 - i, 18 - i * 2, TAIL); c.sprite(x, 17, DOG_BODY, True); dog_face(c, x, 1)
+    for i, (hind, fore, up) in enumerate(RUN_LEGS):
+        x, y = 34 * (i + 2), 3 - up
+        for hip, steps in ((6, hind), (18, fore)):
+            for far, step in enumerate(steps):
+                for t in range(7):
+                    lx = x + hip + far * 3 + round(step * t / 6)
+                    c.rect(lx, y + 19 + t, 4, 1, 'K')
+                    c.rect(lx + 1, y + 19 + t, 2, 1, 'C' if t > 3 else 'J' if hip == 18 else 'O')
+                lx = x + hip + far * 3 + step
+                c.rect(lx, y + 26, 5, 1, 'K')
+        c.sprite(x + 1, y + 6 + i % 2, RUN_TAILS[i % 2])
+        c.sprite(x + 4, y + 12, RUN_BODY)
+        c.sprite(x + 17, y + (i % 2), RUN_HEAD)
+    (ASSETS / 'hero-dog.svg').write_text(svg(34 * 6, 30, c.paths()), encoding='utf-8')
+
+
 def draw_dog():
     c = Canvas(26, 30)
     c.sprite(20, 18, TAIL); c.sprite(0, 17, DOG_BODY, True); dog_face(c, 0, 1)
@@ -565,10 +635,8 @@ def draw_scene():
         c.put(rx + 5, y + 4, 'M'); c.put(rx + 7, y + 4, 'Y' if i % 2 else 'M')
     c.rect(rx + 2, base + 1 - 1, 4, 1, 'K'); c.rect(rx + 18, base, 4, 1, 'K')
 
-    # 상자와 시바견
+    # 상자. 위에 앉은 시바견은 뛰어다니므로 draw_hero_dog 가 따로 그린다
     crate(c, 146, base - 19); crate(c, 167, base - 19); crate(c, 156, base - 38)
-    kx, ky = 156, base - 67
-    c.sprite(kx, ky + 16, DOG_BODY, True); dog_face(c, kx, ky)
 
     # 풀꽃과 버섯
     for fx, color in [(3, 'R'), (50, 'Y'), (113, 'P'), (144, 'W')]:
@@ -587,8 +655,6 @@ def draw_scene():
     layer('blink', lambda e: e.rect(mx + 10 + 8, my + 19, 2, 1, 'W'))
     layer('led', lambda e: [e.put(rx + 5, ry + 8 + i * 8, '#2b7a58') for i in (0, 2, 5)])
     layer('led b', lambda e: [e.put(rx + 7, ry + 8 + i * 8, '#8a6a2a' if i % 2 else '#2b7a58') for i in (1, 3, 4)])
-    layer('tail-a', lambda e: e.sprite(kx + 20, ky + 17, TAIL))
-    layer('tail-b', lambda e: e.sprite(kx + 19, ky + 15, TAIL))
     layer('tail-a', lambda e: [e.put(dx + 51 + ox, base - 34 - oy, 'W') for ox, oy in ((0, 0), (1, 1), (0, 2), (1, 3))])
     layer('tail-b', lambda e: [e.put(dx + 51 + ox, base - 34 - oy, 'W') for ox, oy in ((1, 0), (0, 1), (1, 2), (0, 3))])
     style = ('.blink{animation:f 1.2s steps(1) infinite}.led{animation:f 1.7s steps(1) infinite}.led.b{animation-duration:2.3s}'
@@ -653,4 +719,5 @@ if __name__ == '__main__':
     draw_scene()
     draw_wordmark()
     draw_dog()
+    draw_hero_dog()
     raster(draw_icons())

@@ -42,6 +42,17 @@ main{min-width:0}
 .hero-links a:active{padding-top:4px;box-shadow:none}
 .hero-links a:focus-visible{outline-offset:-7px;border-radius:0}
 .hero-scene{position:absolute;right:40px;bottom:0;width:564px;height:auto}
+.hero-scene img{display:block;width:100%;height:auto}
+.hero-text{position:relative;z-index:1}
+/* 앉기 두 칸, 달리기 네 칸이 이어진 그림. 자리는 hero-scene.svg 의 상자 위이고 움직임은 hero-dog.js 가 맡는다. */
+.hero-dog{position:absolute;left:79.255%;top:35.606%;width:18.085%;height:22.727%;background:url(hero-dog.svg) 0 0/600% 100% no-repeat;animation:dog-sit 1.8s steps(1) infinite;pointer-events:none}
+.hero-dog.run{animation:dog-run .36s steps(1) infinite}
+.hero-dog.air{animation:none;background-position:40% 0}
+@keyframes dog-sit{50%{background-position:20% 0}}
+@keyframes dog-run{0%{background-position:40% 0}25%{background-position:60% 0}50%{background-position:80% 0}75%{background-position:100% 0}}
+.hero.playable{cursor:pointer}
+.hero.playable .hero-text :is(h1,p:not(.hero-links)){cursor:auto}
+@media(prefers-reduced-motion:reduce){.hero-dog{animation:none}}
 @container(max-width:1060px){
   .hero-in{height:456px;padding:44px 56px 0}
   .wordmark{width:348px}
@@ -50,7 +61,7 @@ main{min-width:0}
 }
 @container(max-width:860px){
   .hero-in{height:auto;padding-top:36px}
-  .hero-scene{position:static;display:block;margin:-20px 0 0 auto}
+  .hero-scene{position:relative;right:auto;margin:-20px 0 0 auto}
 }
 @container(max-width:812px){.hero-in{padding-inline:40px}}
 @container(max-width:640px){
