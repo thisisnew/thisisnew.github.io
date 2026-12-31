@@ -15,6 +15,15 @@ const root=path.resolve(__dirname,'..');
   for(let n=0;n<=16;n++){
    await page.goto(`http://127.0.0.1:8877/posts/jvm-study-${String(n).padStart(2,'0')}.html`,{waitUntil:'domcontentloaded'});
    const questions=n?await checkLessonAnswers(page,'JVM '+width+'/'+n,1):0;
+   // The reference now has independently folded worked examples and cases.
+   if([1,5,13,16].includes(n)){
+    const opt=page.locator('article > details.extension > details.jvm-optional').first();
+    if(await opt.count()!==1||await opt.getAttribute('open')!==null)errors.push(`optional initially closed ${width}/${n}`);
+    await opt.locator(':scope > summary').click();
+    if(await opt.getAttribute('open')===null||!await opt.locator(':scope > section').isVisible())errors.push(`optional reveal ${width}/${n}`);
+    await opt.locator(':scope > summary').click();
+    if(await opt.getAttribute('open')!==null)errors.push(`optional close ${width}/${n}`);
+   }
    const state=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,skin:getComputedStyle(document.body).backgroundColor,h1:document.querySelector('h1').textContent}));
    if(state.overflow)errors.push(`overflow ${width}/${n}`);
    rows.push({width,lesson:n,questions,...state});
