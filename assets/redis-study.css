@@ -72,3 +72,30 @@ body[data-series="redis"] > main .beginner > .lesson-check-heading{
   margin-top:48px!important;
 }
 body[data-series="redis"] > main .beginner > .try-it{margin-top:18px;}
+
+/* 입문 본문은 읽는 흐름에 집중한다. 실습과 심화 주제는 필요한 때 펼쳐 읽는다. */
+body[data-series="redis"]>main .beginner>h2[id^="lesson-"]{
+  margin:40px 0 12px!important;font-size:clamp(21px,3.2vw,24px)!important;
+}
+body[data-series="redis"]>main .beginner>p{
+  margin:0 0 1em;line-height:1.8!important;
+}
+body[data-series="redis"]>main .beginner>.redis-intro{margin-bottom:14px}
+body[data-series="redis"]>main .beginner>.redis-lesson-links{
+  font-size:14px;margin:0 0 12px!important;padding:0;
+}
+body[data-series="redis"]>main .beginner>.study-summary{
+  background:none!important;border-radius:0!important;padding:8px 14px!important;
+}
+body[data-series="redis"]>main .beginner>figure.study-visual,
+body[data-series="redis"]>main .beginner>figure.redis-diagram{
+  margin:18px 0 24px!important;padding:14px!important;
+}
+body[data-series="redis"]>main .beginner>.try-it{margin-top:12px!important;border-top:0!important}
+body[data-series="redis"]>main .beginner>.lesson-check-heading{margin-top:36px!important}
+body[data-series="redis"]>main .beginner details>.redis-lab{margin-top:4px!important;margin-bottom:12px!important}
+@media(max-width:600px){
+  body[data-series="redis"]>main .beginner>h2[id^="lesson-"]{margin-top:34px!important}
+  body[data-series="redis"]>main .beginner>figure.study-visual,
+  body[data-series="redis"]>main .beginner>figure.redis-diagram{padding:12px!important}
+}
