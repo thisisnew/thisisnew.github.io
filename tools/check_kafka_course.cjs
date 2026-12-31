@@ -12,12 +12,33 @@ async function checkKafkaCourse(page, origin, full=true) {
       const legacy=page.locator('details#lesson-reference');
       assert(await main.count()===1&&await main.isVisible(),slug+' main '+width);
       assert(await legacy.count()===1&&await legacy.getAttribute('open')===null,slug+' initially folded');
+      // Check the new reading path: essential diagrams remain visible; optional ones can be opened.
       const figure=main.locator('.kafka-course-diagram');
-      assert(await figure.count()===1&&await figure.isVisible(),slug+' diagram');
-      assert(await figure.locator('li').count()>=2,slug+' diagram steps');
+      assert(await figure.count()===1&&await figure.locator('li').count()>=2,slug+' diagram structure');
+      let opened=0;
+      while(!await figure.isVisible()){
+        const ancestors=figure.locator('xpath=ancestor::details[not(@open)]');
+        let revealed=false;
+        for(let a=0;a<await ancestors.count();a++){
+          const candidate=ancestors.nth(a), summary=candidate.locator(':scope > summary');
+          if(await summary.isVisible()){await summary.click();opened++;revealed=true;break;}
+        }
+        assert(revealed,slug+' optional diagram reveal');
+      }
       assert(!(await figure.evaluate(e=>e.scrollWidth>e.clientWidth+1)),slug+' figure overflow');
+      for(let a=0;a<opened;a++){
+        await figure.locator('xpath=ancestor::details[@open][1]').locator(':scope > summary').click();
+      }
+      assert(await main.locator('figure:visible').count()>=1,slug+' primary diagram visible');
       const lab=main.locator('.kafka-course-lab');
-      assert(await lab.count()===1&&await lab.isVisible(),slug+' exercise');
+      assert(await lab.count()===1&&!await lab.isVisible(),slug+' exercise initially collapsed');
+      const practice=main.locator('.kafka-course-links a[href="#revision-lab"]');
+      await practice.click();
+      assert(new URL(page.url()).hash==='#revision-lab',slug+' practice anchor');
+      await lab.waitFor({state:'visible'});
+      assert(await lab.locator('pre,table,a').count()>=1,slug+' practice content');
+      await lab.locator('xpath=ancestor::details[1]').locator(':scope > summary').click();
+      assert(!await lab.isVisible(),slug+' practice folds again');
       const check=main.locator('.kafka-course-check details').first();
       assert(await check.count()===1&&await check.getAttribute('open')===null,slug+' quiz initially closed');
       await check.locator('summary').focus();
