@@ -1,7 +1,7 @@
 const {chromium}=require('playwright');const http=require('http'),fs=require('fs'),path=require('path');
 const root=process.cwd();const server=http.createServer((req,res)=>{const rel=new URL(req.url,'http://localhost').pathname;const p=path.join(root,rel==='/'?'index.html':rel);try{res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':'text/html; charset=utf-8');res.end(fs.readFileSync(p))}catch{res.statusCode=404;res.end()}});
 (async()=>{await new Promise(r=>server.listen(8123,r));const b=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||undefined,args:process.env.CHROME_PATH?['--no-sandbox','--disable-dev-shm-usage']:[]});const p=await b.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
-for(const width of [1440,390]){await p.setViewportSize({width,height:960});await p.goto('http://localhost:8123/?category=all');for(const [cat,count] of [['kafka',35],['mysql',12],['jvm',17],['aws',23],['redis',31],['system-design',26],['douglas',6],['project',6],['suite',3],['inbound',23],['inventory',29],['sre',44],['all',255]]){await p.selectOption('#topic-select',cat);if(await p.locator('.post:visible').count()!==count)throw Error(cat+' count');const order=await p.locator('.post:visible').evaluateAll(xs=>xs.map(x=>[x.dataset.category,+x.dataset.order]));for(let i=1;i<order.length;i++)if(order[i][0]===order[i-1][0]&&order[i][1]<order[i-1][1])throw Error('order');}await p.fill('#search','zzzznonexistent');if(!await p.locator('#empty').isVisible())throw Error('empty');await p.fill('#search','');await p.selectOption('#topic-select','mysql');await p.reload();if(await p.locator('.post:visible').count()!==12)throw Error('persist');if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('overflow '+width);await p.screenshot({path:'/tmp/categories-'+width+'.png',fullPage:false});}
+for(const width of [1440,390]){await p.setViewportSize({width,height:960});await p.goto('http://localhost:8123/?category=all');for(const [cat,count] of [['kafka',35],['mysql',12],['jvm',17],['aws',23],['redis',31],['system-design',26],['douglas',6],['project',6],['suite',3],['inbound',23],['inventory',29],['purchase',8],['sre',44],['all',263]]){await p.selectOption('#topic-select',cat);if(await p.locator('.post:visible').count()!==count)throw Error(cat+' count');const order=await p.locator('.post:visible').evaluateAll(xs=>xs.map(x=>[x.dataset.category,+x.dataset.order]));for(let i=1;i<order.length;i++)if(order[i][0]===order[i-1][0]&&order[i][1]<order[i-1][1])throw Error('order');}await p.fill('#search','zzzznonexistent');if(!await p.locator('#empty').isVisible())throw Error('empty');await p.fill('#search','');await p.selectOption('#topic-select','mysql');await p.reload();if(await p.locator('.post:visible').count()!==12)throw Error('persist');if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('overflow '+width);await p.screenshot({path:'/tmp/categories-'+width+'.png',fullPage:false});}
 for(const cat of ['kafka','mysql','jvm','aws','redis','system-design']){await p.goto('http://localhost:8123/posts/'+cat+'-study-01.html');if(await p.locator('body').getAttribute('data-series')!==cat)throw Error('series');await p.locator('.series-home').click();if(!p.url().includes('category='+cat))throw Error('return');}
 for(const width of [390,1440]){
  await p.setViewportSize({width,height:960});
@@ -36,10 +36,10 @@ for(const width of [390,1440]){
  await p.setViewportSize({width,height:960});
  await p.goto('http://localhost:8123/');
  const visible=()=>p.locator('.post:visible').count();
- const home=async why=>{if(await visible()!==10||await p.locator('.topic:visible').count()!==7||await p.locator('.topic-pick').isVisible()||!await p.locator('#show-all').isVisible()||await p.locator('#category-description').isVisible())throw Error('home '+why+' '+width)};
+ const home=async why=>{if(await visible()!==12||await p.locator('.topic:visible').count()!==7||await p.locator('.topic-pick').isVisible()||!await p.locator('#show-all').isVisible()||await p.locator('#category-description').isVisible())throw Error('home '+why+' '+width)};
  await home('first view');
  if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('home overflow '+width);
- for(const [cat,count] of [['douglas',6],['project',6],['suite',3],['inbound',23],['inventory',29]]){if(width<821){if(await p.locator('#site-nav').isVisible())throw Error('mobile menu starts open');await p.click('#menu')}await p.click('.sidebar a[data-category-link="'+cat+'"]');if(width<821&&await p.locator('#site-nav').isVisible())throw Error('mobile menu stays open');if(await visible()!==count||!await p.locator('#category-description').isVisible())throw Error('sidebar series '+cat);await p.goBack();await home('back from '+cat)}
+ for(const [cat,count] of [['douglas',6],['project',6],['suite',3],['inbound',23],['inventory',29],['purchase',8]]){if(width<821){if(await p.locator('#site-nav').isVisible())throw Error('mobile menu starts open');await p.click('#menu')}await p.click('.sidebar a[data-category-link="'+cat+'"]');if(width<821&&await p.locator('#site-nav').isVisible())throw Error('mobile menu stays open');if(await visible()!==count||!await p.locator('#category-description').isVisible())throw Error('sidebar series '+cat);await p.goBack();await home('back from '+cat)}
  const topics=await p.locator('.topic').evaluateAll(xs=>xs.map(x=>[x.dataset.categoryLink,parseInt(x.querySelector('.topic-count').textContent)]));
  for(const [cat,count] of topics){
   await p.click('.topic[data-category-link="'+cat+'"]');
@@ -49,7 +49,7 @@ for(const width of [390,1440]){
  }
  await p.goForward();if(await visible()!==topics.at(-1)[1])throw Error('forward');
  await p.click('#topics-back');await home('topic list button');
- await p.click('#show-all a');if(await visible()!==255)throw Error('show all');
+ await p.click('#show-all a');if(await visible()!==263)throw Error('show all');
  await p.goto('http://localhost:8123/?category=unknown');await home('unknown category');
  await p.fill('#search',(await p.locator('.post[href="posts/system-design-study-01.html"] h3').textContent()).trim());if(await visible()!==1||await p.locator('.post:visible').first().getAttribute('href')!=='posts/system-design-study-01.html')throw Error('home search');
  await p.fill('#search','');await home('search cleared');
@@ -57,10 +57,10 @@ for(const width of [390,1440]){
 console.log('PASS: home shows topic cards, and topics, show-all, search and back/forward open and close the list');
 await p.goto('http://localhost:8123/?category=all');
 const groups=()=>p.locator('.post-group:visible').evaluateAll(gs=>gs.map(g=>g.id+':'+[...g.querySelectorAll('.post:not([hidden])')].length));
-for(const [cat,want] of [['all','experience:15,domain:52,notes:188'],['douglas','experience:6'],['project','experience:6'],['suite','experience:3'],['inbound','domain:23'],['inventory','domain:29'],['sre','notes:44']]){await p.selectOption('#topic-select',cat);const got=(await groups()).join();if(got!==want)throw Error('group '+cat+' '+got)}
+for(const [cat,want] of [['all','experience:15,domain:60,notes:188'],['douglas','experience:6'],['project','experience:6'],['suite','experience:3'],['inbound','domain:23'],['inventory','domain:29'],['purchase','domain:8'],['sre','notes:44']]){await p.selectOption('#topic-select',cat);const got=(await groups()).join();if(got!==want)throw Error('group '+cat+' '+got)}
 console.log('PASS: experience posts come before study notes and empty groups are hidden');
 console.log('PASS: system design archive, all map links, samples, keyboard and mobile width');
-for(const [series,slug,size,repo,word,hit,linked=size,first=1] of [['project','dougle-dev',6,'dougle','Haiku',2],['douglas','douglas-dev',6,'douglas-ai','토론하면 답이',2],['suite','suite-dev',3,'ai-suite','심볼릭',0,1],['inbound','inbound-domain',23,'','발주번호',0,0,0],['inventory','inventory-domain',29,'','가용수량',1,0]]) // linked: 저장소 링크가 있어야 하는 앞쪽 글 수, first: 첫 글 번호
+for(const [series,slug,size,repo,word,hit,linked=size,first=1] of [['project','dougle-dev',6,'dougle','Haiku',2],['douglas','douglas-dev',6,'douglas-ai','토론하면 답이',2],['suite','suite-dev',3,'ai-suite','심볼릭',0,1],['inbound','inbound-domain',23,'','발주번호',0,0,0],['inventory','inventory-domain',29,'','가용수량',1,0],['purchase','purchase-domain',8,'','판매예상일수',1,0]]) // linked: 저장소 링크가 있어야 하는 앞쪽 글 수, first: 첫 글 번호
 for(const width of [390,1440]){
  await p.setViewportSize({width,height:960});
  await p.goto('http://localhost:8123/?category='+series+'#archive');
@@ -88,7 +88,7 @@ console.log('PASS: all dev-log archives, search, every lesson, previous/next and
 // Reproduce the reader's actual archive-card click, not only direct article URLs.
 for(const width of [1440,390]){
  await p.setViewportSize({width,height:960});
- for(const [category,slug] of [['kafka','kafka-study-05'],['redis','redis-study-22'],['mysql','mysql-study-06'],['jvm','jvm-study-01'],['aws','aws-study-18'],['system-design','system-design-study-01'],['sre','sre-study-01'],['project','dougle-dev-01'],['douglas','douglas-dev-01'],['suite','suite-dev-01'],['inbound','inbound-domain-01'],['inventory','inventory-domain-01']]){
+ for(const [category,slug] of [['kafka','kafka-study-05'],['redis','redis-study-22'],['mysql','mysql-study-06'],['jvm','jvm-study-01'],['aws','aws-study-18'],['system-design','system-design-study-01'],['sre','sre-study-01'],['project','dougle-dev-01'],['douglas','douglas-dev-01'],['suite','suite-dev-01'],['inbound','inbound-domain-01'],['inventory','inventory-domain-01'],['purchase','purchase-domain-01']]){
   await p.goto('http://localhost:8123/?category='+category+'#archive');
   const card=p.locator('.post:visible[href="posts/'+slug+'.html"]');
   const title=(await card.locator('h3').textContent()).trim();
@@ -100,6 +100,6 @@ for(const width of [1440,390]){
   if(!(await p.title()).includes(title))throw Error('archive clicked browser title mismatch: '+category+' '+slug);
  }
 }
-console.log('PASS: all twelve categories archive card clicks agree with article title, browser title and summary on desktop and mobile');
+console.log('PASS: all thirteen categories archive card clicks agree with article title, browser title and summary on desktop and mobile');
 await require('./check_kafka_course.cjs').checkKafkaCourse(p,'http://localhost:8123',!root.endsWith('/_site'));
 if(errors.length)throw Error(errors.join('\n'));console.log('PASS: desktop/mobile category counts, numeric order, search, URL restore, no overflow, article return links, no JS errors');await b.close();server.close()})().catch(e=>{console.error(e);process.exit(1)});

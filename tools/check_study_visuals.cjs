@@ -19,7 +19,7 @@ const server=http.createServer((req,res)=>{
  const origin='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const failures=[];const rows=[];let cursor=0;
- const sample=new Set(['redis-study-05.html','kafka-study-01.html','mysql-study-01.html','jvm-study-01.html','aws-study-01.html','sre-study-01.html','system-design-study-01.html','inbound-domain-01.html','inventory-domain-01.html','dougle-dev-01.html','douglas-dev-01.html','suite-dev-01.html']);
+ const sample=new Set(['redis-study-05.html','kafka-study-01.html','mysql-study-01.html','jvm-study-01.html','aws-study-01.html','sre-study-01.html','system-design-study-01.html','inbound-domain-01.html','inventory-domain-01.html','purchase-domain-01.html','dougle-dev-01.html','douglas-dev-01.html','suite-dev-01.html']);
  const screenshots=path.resolve(__dirname,'../study-visual-screenshots');fs.mkdirSync(screenshots,{recursive:true});
  async function worker(){
   const page=await browser.newPage({viewport:{width:1440,height:960}});
