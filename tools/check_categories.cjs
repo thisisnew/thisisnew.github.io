@@ -26,7 +26,9 @@ for(const width of [390,1440]){
     if(await details.getAttribute('open')===null)throw Error('system design keyboard '+n);
    }
   }
-  if(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('system design article overflow '+n+' '+width);
+  await p.evaluate(()=>document.fonts.ready);
+  const overflow=await p.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,offenders:[...document.querySelectorAll('main *')].filter(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth+0.5&&r.width>0}).slice(0,5).map(e=>({tag:e.tagName,className:String(e.className),right:e.getBoundingClientRect().right,text:e.textContent.trim().slice(0,100)}))}));
+  if(overflow.width>overflow.viewport)throw Error('system design article overflow '+n+' '+width+' '+JSON.stringify(overflow));
   await p.locator('main a[href="/posts/system-design-study-00.html"]').first().click();
  }
 }
