@@ -53,7 +53,7 @@ body>main:not(.about-page) .study-visual .sv-bar-fill{height:100%;width:var(--sv
 body>main:not(.about-page) .study-visual .sv-takeaway{font-size:15px!important;line-height:1.65!important;margin:16px 0 0!important;padding:10px 0 0;border-top:1px solid var(--rule,#d5e2ee);color:var(--sv-ink)!important}
 body>main:not(.about-page) .study-summary{margin:22px 0 28px!important;padding:13px 16px 9px;border-left:3px solid var(--blue,#1c62b5);background:var(--tint,#e1f0fb);border-radius:0 8px 8px 0}
 body>main:not(.about-page) .study-summary .study-summary-title{font-size:15px!important;font-weight:750;line-height:1.4!important;margin:0 0 8px!important;color:var(--blue-deep,#174b8b)!important}
-body>main:not(.about-page) .study-summary ul,body>main:not(.about-page) ul.study-points{padding-left:1.3em!important;margin:0 0 13px!important;list-style:disc!important}
+body>main:not(.about-page) .study-summary ul,body>main:not(.about-page) ul.study-points{padding-left:1.3em!important;padding-right:6px!important;margin:0 0 13px!important;list-style:disc!important}
 body>main:not(.about-page) .study-summary ul{margin-bottom:4px!important}
 body>main:not(.about-page) ul.study-points>li,body>main:not(.about-page) .study-summary li{display:list-item!important;margin:0 0 .62em!important;line-height:1.75!important;min-width:0}
 body>main:not(.about-page) ul.study-points>li::marker,body>main:not(.about-page) .study-summary li::marker{color:var(--blue,#1c62b5)}
