@@ -1,21 +1,23 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="명령어로만 쓰던 더글에 브라우저 화면, Slack 답변 승인, 업무 규칙 검토 기능을 추가했다."><title>DOUGLE 개발기 05 · 브라우저와 Slack에서 더글 쓰기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="명령어로만 쓰던 더글에 브라우저 화면, Slack 답변 승인, 업무 규칙 검토 기능을 추가했다."><title>DOUGLE 개발기 05 · 브라우저와 Slack에서 더글 쓰기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/dougle-dev-05.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"><link rel="stylesheet" href="/assets/study-visual.css"></head>
 <body data-series="project">
 <main class="dougle-story">
 <a class="series-home" href="/?category=project#archive">DOUGLE 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLE 개발기 05 / 06</p><h1>브라우저와 Slack에서 더글 쓰기</h1></header>
 <article>
-<p>초기 버전의 더글은 명령어로만 쓸 수 있었다. 자료를 연결하거나 질문하려면 터미널이라는 프로그램을 열고 컴퓨터에 실행할 명령을 직접 입력해야 했다. 터미널에 익숙하지 않은 동료에게 써 보라고 하기에는 불편했다.</p>
-<p><a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.62-skills-preview.1">0.8.62</a> 버전에 브라우저 화면을 추가했다. 화면에서 버튼을 눌러 자료를 연결하고 질문할 수 있다. Slack 메시지에 자동으로 답하는 기능도 여기서 켜고 끈다. 답변하기 전에 사용자가 선택해야 할 내용이 있으면 화면에 선택지를 보여 준다. 기기끼리 사설 네트워크로 연결해 주는 Tailscale을 설정해 두면 휴대폰에서도 그 화면을 열 수 있다.</p>
+<ul class="study-points"><li>초기 버전의 더글은 명령어로만 쓸 수 있었다. </li><li>자료를 연결하거나 질문하려면 터미널이라는 프로그램을 열고 컴퓨터에 실행할 명령을 직접 입력해야 했다. </li><li>터미널에 익숙하지 않은 동료에게 써 보라고 하기에는 불편했다.</li></ul>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>터미널, 브라우저, Slack에서 같은 PC의 업무 지식을 쓴다.</li><li>Slack에 올리기 전 개인 DM으로 초안을 보여 주고 승인받는다.</li><li>코드 검토에 사용한 커밋과 파일 경로를 답변에 남긴다.</li></ul></div>
+<ul class="study-points"><li><a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.62-skills-preview.1">0.8.62</a> 버전에 브라우저 화면을 추가했다. </li><li>화면에서 버튼을 눌러 자료를 연결하고 질문할 수 있다. </li><li>Slack 메시지에 자동으로 답하는 기능도 여기서 켜고 끈다. </li><li>답변하기 전에 사용자가 선택해야 할 내용이 있으면 화면에 선택지를 보여 준다. </li><li>기기끼리 사설 네트워크로 연결해 주는 Tailscale을 설정해 두면 휴대폰에서도 그 화면을 열 수 있다.</li></ul>
 <p>명령어, 브라우저, Slack 중 어디에서 질문하든 내 PC에 정리해 둔 같은 지식을 사용한다. 질문하는 화면을 바꿔도 자료를 다시 등록할 필요가 없다.</p>
 <h2>Slack에 답변을 보내기 전에 사람이 확인한다</h2>
-<p>혼자 질문했을 때 답이 이상하면 다시 물어보면 된다. 하지만 Slack의 업무 메시지에 답글을 올리면 동료가 그 내용을 믿고 업무를 처리할 수 있다. 처음에는 질문에 바로 답글을 달지 않고 내게만 보이는 DM(개인 메시지)으로 작성한 답변을 보내게 했다. 내가 읽고 승인해야 원래 질문에 답글을 올렸다.</p>
+<figure class="study-visual sv-flow sv-long"><figcaption>업무 Slack 메시지로 답변을 보내는 과정</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">질문 도착</span><span class="sv-node-detail">업무 문서·코드에서 자료 조회</span></div><div class="sv-edge"><span>초안 작성</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">개인 DM 초안</span><span class="sv-node-detail">사용자만 먼저 읽음</span></div><div class="sv-edge"><span>검토</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">사람 승인</span><span class="sv-node-detail">확인 뒤 전송 허용</span></div><div class="sv-edge"><span>발송</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">원래 Slack 질문</span><span class="sv-node-detail">답글 발송 여부를 별도로 기록</span></div></div><p class="sv-takeaway">초안 작성이 끝났다는 기록과 다른 사람에게 실제로 보냈다는 기록을 구분한다.</p></figure>
+<ul class="study-points"><li>혼자 질문했을 때 답이 이상하면 다시 물어보면 된다. </li><li>하지만 Slack의 업무 메시지에 답글을 올리면 동료가 그 내용을 믿고 업무를 처리할 수 있다. </li><li>처음에는 질문에 바로 답글을 달지 않고 내게만 보이는 DM(개인 메시지)으로 작성한 답변을 보내게 했다. </li><li>내가 읽고 승인해야 원래 질문에 답글을 올렸다.</li></ul>
 <p>답변 초안을 작성했는지, 실제로 Slack에 메시지를 보냈는지도 따로 기록했다. 글을 써 놓는 것만으로 이미 동료에게 전달했다고 판단하지 않기 위해서다.</p>
 <h2>코드를 검토할 때 어느 버전을 읽었는지 남긴다</h2>
 <p>업무 규칙을 정리해 뒀으니 개발 요청서(티켓)와 작업 계획, 새로 작성한 코드가 그 규칙을 지키는지 검사할 수 있겠다고 생각했다. <a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.92-skills-preview.1">0.8.92</a>부터 이런 검토 기능이 들어갔다.</p>
 <p>코드가 업무 규칙과 맞지 않는다고 지적하려면 어떤 버전의 코드를 읽었는지 알아야 한다. 내 PC에 내려받은 코드가 며칠 전 버전일 수도 있고, 다른 작업을 위해 수정 중일 수도 있다.</p>
-<p>Git은 프로그램의 변경 이력을 관리하고, 커밋은 변경 내용을 기록한 시점을 식별한다. Git의 브랜치는 서로 다른 작업을 진행할 수 있도록 나눠 둔 변경 이력이다. 인터넷에 있는 원격 Git 저장소를 연결해 두면 더글은 지정된 원격 브랜치의 커밋을 읽는다. 답변에도 파일이 있는 경로와 커밋을 적어서 동료가 같은 코드를 열어 검토한 내용을 확인할 수 있도록 했다.</p>
+<ul class="study-points"><li>Git은 프로그램의 변경 이력을 관리하고, 커밋은 변경 내용을 기록한 시점을 식별한다. </li><li>Git의 브랜치는 서로 다른 작업을 진행할 수 있도록 나눠 둔 변경 이력이다. </li><li>인터넷에 있는 원격 Git 저장소를 연결해 두면 더글은 지정된 원격 브랜치의 커밋을 읽는다. </li><li>답변에도 파일이 있는 경로와 커밋을 적어서 동료가 같은 코드를 열어 검토한 내용을 확인할 수 있도록 했다.</li></ul>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-04.html">← 04. 0건과 조회 실패를 구분하기</a><a href="/?category=project#archive">연재 목록</a><a rel="next" href="/posts/dougle-dev-06.html">06. Claude가 멈추면 Codex로 이어서 실행하기 →</a></nav>
 </main>

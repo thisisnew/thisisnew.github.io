@@ -1,20 +1,23 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="같은 속도로 객체를 생성해도 요청이 오래 걸리면 살아 있는 객체가 늘고 GC 복사 비용이 커질 수 있습니다."><title>JVM 12 · Young GC와 객체 생존 기간: DB 응답이 느려질 때 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 12 / 16 · 세대별 GC · Java 21</p><h1>Young GC와 객체 생존 기간: DB 응답이 느려질 때</h1><p class="lead">Java 프로그램은 요청을 처리하면서 객체를 생성하고 GC가 더 이상 사용하지 않는 객체의 메모리를 정리합니다. JVM에는 새로 만들어진 객체를 주로 보관하는 Young 영역과 오래 살아남은 객체를 보관하는 Old 영역을 나누어 관리하는 수집 방식이 있습니다.</p><p>주문을 처리하는 데 평소 0.5초가 걸렸지만 DB 응답이 느려져 3초 동안 끝나지 않는다고 가정해 보겠습니다. 새로운 주문은 계속 들어오므로 동시에 처리 중인 주문과 그 주문이 붙잡고 있는 객체 수도 늘어날 수 있습니다. 객체 생성 속도가 그대로여도 생존 객체가 늘어나는 이유입니다.</p></header><article><section class="walk beginner"><pre><code>0초  첫 주문이 들어옵니다.
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="같은 속도로 객체를 생성해도 요청이 오래 걸리면 살아 있는 객체가 늘고 GC 복사 비용이 커질 수 있습니다."><title>JVM 12 · Young GC와 객체 생존 기간: DB 응답이 느려질 때 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/study-visual.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 12 / 16 · 세대별 GC · Java 21</p><h1>Young GC와 객체 생존 기간: DB 응답이 느려질 때</h1><p class="lead">Java 프로그램은 요청을 처리하면서 객체를 생성하고 GC가 더 이상 사용하지 않는 객체의 메모리를 정리합니다. JVM에는 새로 만들어진 객체를 주로 보관하는 Young 영역과 오래 살아남은 객체를 보관하는 Old 영역을 나누어 관리하는 수집 방식이 있습니다.</p><p>주문을 처리하는 데 평소 0.5초가 걸렸지만 DB 응답이 느려져 3초 동안 끝나지 않는다고 가정해 보겠습니다. 새로운 주문은 계속 들어오므로 동시에 처리 중인 주문과 그 주문이 붙잡고 있는 객체 수도 늘어날 수 있습니다. 객체 생성 속도가 그대로여도 생존 객체가 늘어나는 이유입니다.</p></header><article><section class="walk beginner"><pre><code>0초  첫 주문이 들어옵니다.
 1초  두 번째 주문이 들어옵니다.
-2초  세 번째 주문이 들어옵니다.</code></pre><p>주문이 1초마다 1건씩 시작되고 각 주문은 처리 중 사진 객체 하나를 참조한다고 가정합니다. 사진은 캐시에 별도로 넣지 않습니다. 주문이 끝나고 다른 참조가 없다면 회수 가능한 상태가 됩니다.</p><h3><span class="seq">1</span> DB 응답이 0.5초 걸리는 경우</h3>
+2초  세 번째 주문이 들어옵니다.</code></pre><ul class="study-points"><li>주문이 1초마다 1건씩 시작되고 각 주문은 처리 중 사진 객체 하나를 참조한다고 가정합니다. </li><li>사진은 캐시에 별도로 넣지 않습니다. </li><li>주문이 끝나고 다른 참조가 없다면 회수 가능한 상태가 됩니다.</li></ul><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>DB가 느려져도 초당 유입량은 그대로일 수 있다.</li><li>객체를 오래 참조하면 GC에서 살아남는 양이 늘 수 있다.</li><li>대기 요청 수와 GC 전후 생존량을 함께 관찰한다.</li></ul></div>
+<figure class="study-visual sv-compare"><figcaption>2.2초에 살아 있는 사진 수 비교</figcaption><div class="sv-compare"><div class="sv-node"><span class="sv-node-label">DB 0.5초</span><span class="sv-node-detail">0초, 1초 요청은 끝났다. 2초 요청만 사진 1장 사용</span></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">DB 3초</span><span class="sv-node-detail">0초, 1초, 2초 요청 모두 사진 3장 사용</span></div></div><p class="sv-takeaway">같은 초당 1건이라도 기다리는 시간이 길어지면 동시에 참조를 유지하는 객체가 늘어난다.</p></figure>
+<h3><span class="seq">1</span> DB 응답이 0.5초 걸리는 경우</h3>
 <p>DB 응답이 0.5초가 걸리면 0초에 시작한 주문은 0.5초, 1초에 시작한 주문은 1.5초에 끝납니다. 2.2초에는 세 번째 주문의 사진 하나만 필요합니다.</p>
 <h3><span class="seq">2</span> DB 응답이 3초 걸리는 경우</h3>
 <p>DB 응답이 3초 걸린다면 처음 주문도 3초까지 끝나지 않습니다. 같은 2.2초를 보면 0초, 1초, 2초에 시작한 주문 총 3건이 사진을 참조합니다. 유입 속도는 변하지 않았습니다.</p>
 <h3><span class="seq">3</span> Young GC가 시작될 때</h3>
 <p>이 시점에 G1 GC가 새 객체들이 있는 영역을 비운다고 가정합니다. 아직 접근할 수 있는 일반 객체는 다른 영역에 옮겨 참조가 끊어지지 않게 합니다.</p>
-<p>빠른 경우의 살아 있는 사진은 하나이고 느린 경우에는 셋입니다. 이번 GC에서 비울 영역에 모두 들어 있다면 옮겨야 할 데이터 양도 달라집니다. DB의 대기 시간이 늘어 객체 수명에 영향을 준 것입니다.</p><p class="lesson-end">새 객체가 주로 할당되는 곳을 Young 영역이라고 부릅니다. 여러 차례 GC를 거치며 계속 살아 있던 객체는 Old 영역으로 옮겨질 수 있습니다. 실제 승격 조건과 GC 비용은 사용 중인 GC 및 로그로 확인해야 합니다.</p><section class="try-it"><h3>DB가 3초 걸리는 경우, 1.2초에 아직 필요한 사진은 몇 장일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>2장</summary><p><strong>정답: </strong>첫째와 둘째가 이미 들어왔고 아직 둘 다 끝나지 않았습니다. 셋째는 2초에 들어옵니다.</p></details><details name="choice" class="choice"><summary>3장</summary><p><strong>설명: </strong>셋째가 들어오는 건 2초입니다. 1.2초에는 2장만 있습니다.</p></details></section><a class="continue" href="jvm-study-13.html">다음 글 · G1 GC 로그: Humongous 리전 수와 큰 객체 →</a></section><details class="extension"><summary>실습 및 추가 설명 (12편)</summary><p class="shortcuts"><a href="#section-6">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">요청 처리 시간과 객체 생존량</h2><p>요청 하나가 처리되는 내내 100KiB짜리 데이터를 들고 있다고 가정하겠습니다. 처리량은 계속 초당 100건이고 밀린 요청이 끝없이 늘어나지는 않습니다.</p>
+<ul class="study-points"><li>빠른 경우의 살아 있는 사진은 하나이고 느린 경우에는 셋입니다. </li><li>이번 GC에서 비울 영역에 모두 들어 있다면 옮겨야 할 데이터 양도 달라집니다. </li><li>DB의 대기 시간이 늘어 객체 수명에 영향을 준 것입니다.</li></ul><p class="lesson-end">새 객체가 주로 할당되는 곳을 Young 영역이라고 부릅니다. 여러 차례 GC를 거치며 계속 살아 있던 객체는 Old 영역으로 옮겨질 수 있습니다. 실제 승격 조건과 GC 비용은 사용 중인 GC 및 로그로 확인해야 합니다.</p><section class="try-it"><h3>DB가 3초 걸리는 경우, 1.2초에 아직 필요한 사진은 몇 장일까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>2장</summary><p><strong>정답: </strong>첫째와 둘째가 이미 들어왔고 아직 둘 다 끝나지 않았습니다. 셋째는 2초에 들어옵니다.</p></details><details name="choice" class="choice"><summary>3장</summary><p><strong>설명: </strong>셋째가 들어오는 건 2초입니다. 1.2초에는 2장만 있습니다.</p></details></section><a class="continue" href="jvm-study-13.html">다음 글 · G1 GC 로그: Humongous 리전 수와 큰 객체 →</a></section><details class="extension"><summary>실습 및 추가 설명 (12편)</summary><p class="shortcuts"><a href="#section-6">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">요청 처리 시간과 객체 생존량</h2><figure class="study-visual sv-flow sv-long"><figcaption>DB 대기가 GC 비용으로 이어질 수 있는 과정</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">DB 대기 증가</span><span class="sv-node-detail">요청이 오래 끝나지 않는다</span></div><div class="sv-edge"><span>객체 수명 증가</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">사진 참조 증가</span><span class="sv-node-detail">더 많은 사진이 살아 남는다</span></div><div class="sv-edge"><span>회수하지 못함</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Young GC</span><span class="sv-node-detail">살아 있는 일반 객체를 옮긴다</span></div><div class="sv-edge"><span>계속 생존하면</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Old 영역</span><span class="sv-node-detail">여러 번 생존한 객체가 승격될 수 있다</span></div></div><p class="sv-takeaway">객체가 비울 영역에 있을 때 복사 비용이 커질 수 있다. 실제 승격·복사량은 로그로 확인한다.</p></figure>
+<p>요청 하나가 처리되는 내내 100KiB짜리 데이터를 들고 있다고 가정하겠습니다. 처리량은 계속 초당 100건이고 밀린 요청이 끝없이 늘어나지는 않습니다.</p>
 <table class="steps"><thead><tr><th>평균 처리 시간</th><th>동시에 처리 중인 요청 수의 평균</th><th>붙잡고 있는 데이터</th></tr></thead><tbody><tr><td>0.1초</td><td>100 × 0.1 = 10건</td><td>1,000KiB</td></tr><tr><td>1초</td><td>100 × 1 = 100건</td><td>10,000KiB</td></tr></tbody></table>
-<p>두 경우 모두 1초 동안 새로 만드는 데이터는 10,000KiB입니다. 달라진 것은 <strong>한 번에 남아 있는 양</strong>입니다. DB를 기다리는 시간이 길어지자 예전 요청의 배열을 계속 들고 있는 동안 다음 요청의 배열도 만들어집니다.</p>
+<ul class="study-points"><li>두 경우 모두 1초 동안 새로 만드는 데이터는 10,000KiB입니다. </li><li>달라진 것은 <strong>한 번에 남아 있는 양</strong>입니다. </li><li>DB를 기다리는 시간이 길어지자 예전 요청의 배열을 계속 들고 있는 동안 다음 요청의 배열도 만들어집니다.</li></ul>
 <h3>기다리는 시간이 복사 비용으로 이어지는 과정</h3>
 <p>새 객체가 주로 생기는 영역을 Young이라고 부릅니다. G1이 이 영역을 수집하면 아직 필요한 객체를 다른 곳으로 옮긴 뒤 비워진 공간을 다시 씁니다.</p>
-<p>가령 요청 시작 0.2초 뒤에 수집이 일어났다고 해 보겠습니다. 0.1초에 끝난 요청의 배열은 다른 참조가 없다면 버릴 수 있습니다. 1초가 걸리는 요청의 배열은 응답에 쓸 예정이므로 옮겨서 살려 둬야 합니다.</p>
+<ul class="study-points"><li>가령 요청 시작 0.2초 뒤에 수집이 일어났다고 해 보겠습니다. </li><li>0.1초에 끝난 요청의 배열은 다른 참조가 없다면 버릴 수 있습니다. </li><li>1초가 걸리는 요청의 배열은 응답에 쓸 예정이므로 옮겨서 살려 둬야 합니다.</li></ul>
 <h3>옮긴 객체는 어디로 갈까?</h3>
-<p>일부는 Young 안에서 살아남은 객체를 모아 두는 Survivor로 갑니다. 여러 차례 살아남거나 그곳에 자리가 부족하면 오래 사는 객체를 두는 Old로 넘어갈 수 있습니다. 이 이동을 <strong>승격</strong>이라고 합니다.</p><details class="check"><summary>1초를 넘기면 무조건 Old로 갈까?</summary><p>수집이 한 번도 없었다면 그동안 나이가 늘 이유도 없습니다. DB 지연이 생긴 시각에 처리 중인 요청 수가 늘었는지, 이어서 수집 뒤 남는 양과 Old로 넘어가는 양도 늘었는지 확인합니다.</p></details></section><h2 id="practice">실습: 생존 기간 비교</h2><details class="topic" id="section-6"><summary>생존 기간을 달리하는 Java 실습</summary><section>
+<ul class="study-points"><li>일부는 Young 안에서 살아남은 객체를 모아 두는 Survivor로 갑니다. </li><li>여러 차례 살아남거나 그곳에 자리가 부족하면 오래 사는 객체를 두는 Old로 넘어갈 수 있습니다. </li><li>이 이동을 <strong>승격</strong>이라고 합니다.</li></ul><details class="check"><summary>1초를 넘기면 무조건 Old로 갈까?</summary><p>수집이 한 번도 없었다면 그동안 나이가 늘 이유도 없습니다. DB 지연이 생긴 시각에 처리 중인 요청 수가 늘었는지, 이어서 수집 뒤 남는 양과 Old로 넘어가는 양도 늘었는지 확인합니다.</p></details></section><h2 id="practice">실습: 생존 기간 비교</h2><details class="topic" id="section-6"><summary>생존 기간을 달리하는 Java 실습</summary><section>
 <pre><code class="language-java">// file: Lesson12.java
 public class Lesson12 {
     static volatile Object sink;
@@ -39,12 +42,12 @@ done</code></pre><p>200번 보관하지만 칸은 128개입니다. 남은 72번�
 <pre><code class="language-sh">javac --release 21 -g Lesson12.java
 java -Xms32m -Xmx32m -XX:+UseG1GC -Xlog:gc*,gc+age=trace:file=gc12.log:time,uptime,level,tags Lesson12
 </code></pre>
-<p>출력은 <code>retained slots=128</code>, <code>done</code>입니다. sink는 최근 배열이 외부에서 관찰될 수 있게 하는 장치이며 retained는 일부 배열을 더 오래 유지합니다. 할당 최적화가 단순히 전체 루프를 없애는 것을 피하려는 교육용 설계로, 서비스의 실제 객체 수명 분포를 재현한 벤치마크는 아닙니다.</p>
-<p>약 312.5MiB의 배열 데이터가 누적 생성되지만 동시에 모두 유지되는 것은 아닙니다. 따라서 작은 Heap으로도 전체 누적 할당량보다 훨씬 적은 메모리에서 완료될 수 있습니다. 이 차이가 “누적 할당량”과 “동시 생존량”의 차이입니다. 실제 헤더·로그·GC 비용은 별도입니다.</p>
+<ul class="study-points"><li>출력은 <code>retained slots=128</code>, <code>done</code>입니다. </li><li>sink는 최근 배열이 외부에서 관찰될 수 있게 하는 장치이며 retained는 일부 배열을 더 오래 유지합니다. </li><li>할당 최적화가 단순히 전체 루프를 없애는 것을 피하려는 교육용 설계로, 서비스의 실제 객체 수명 분포를 재현한 벤치마크는 아닙니다.</li></ul>
+<ul class="study-points"><li>약 312.5MiB의 배열 데이터가 누적 생성되지만 동시에 모두 유지되는 것은 아닙니다. </li><li>따라서 작은 Heap으로도 전체 누적 할당량보다 훨씬 적은 메모리에서 완료될 수 있습니다. </li><li>이 차이가 “누적 할당량”과 “동시 생존량”의 차이입니다. </li><li>실제 헤더·로그·GC 비용은 별도입니다.</li></ul>
 </section></details><details class="topic" id="section-11"><summary>같은 할당량인데 대기열이 생기면 왜 Old가 늘어날까</summary><section>
 <h3>대기 시간이 늘면 데이터가 얼마나 더 남을까?</h3>
-<p>초당 1,000개의 요청이 들어오고 요청 하나가 50 KiB의 상태를 유지한다고 가정합시다. 평균 체류 시간이 0.1초면 평균 동시 체류 수는 약 100개이며 관련 상태는 약 5,000 KiB입니다. 외부 지연으로 체류 시간이 2초가 되면 약 2,000개, 약 100,000 KiB가 됩니다. 유입이 같아도 <strong>살아 있어야 하는 기간이 길어져 생존량이 커지는 것</strong>입니다.</p>
-<p>이는 안정 상태에서 평균 동시 체류 수 ≈ 처리율 × 평균 체류 시간이라는 관계를 활용한 가상 계산입니다. 실제로 과부하가 계속되어 큐가 무한히 증가하면 안정 상태 가정이 성립하지 않습니다. 또 요청당 50 KiB가 모두 독립적이라는 가정이며 공유 객체와 일시 할당은 별도로 계산해야 합니다.</p>
+<ul class="study-points"><li>초당 1,000개의 요청이 들어오고 요청 하나가 50 KiB의 상태를 유지한다고 가정합시다. </li><li>평균 체류 시간이 0.1초면 평균 동시 체류 수는 약 100개이며 관련 상태는 약 5,000 KiB입니다. </li><li>외부 지연으로 체류 시간이 2초가 되면 약 2,000개, 약 100,000 KiB가 됩니다. </li><li>유입이 같아도 <strong>살아 있어야 하는 기간이 길어져 생존량이 커지는 것</strong>입니다.</li></ul>
+<ul class="study-points"><li>이는 안정 상태에서 평균 동시 체류 수 ≈ 처리율 × 평균 체류 시간이라는 관계를 활용한 가상 계산입니다. </li><li>실제로 과부하가 계속되어 큐가 무한히 증가하면 안정 상태 가정이 성립하지 않습니다. </li><li>또 요청당 50 KiB가 모두 독립적이라는 가정이며 공유 객체와 일시 할당은 별도로 계산해야 합니다.</li></ul>
 <h3>같은 배열을 만들되 보관 기간만 바꾸기</h3>
 <pre><code class="language-java">// file: Deep12.java
 public class Deep12 {
@@ -71,7 +74,7 @@ last=31</code></pre><p>실행 명령은 <code>java Deep12</code>입니다.</p></
 java -Xms64m -Xmx64m -XX:+UseG1GC -Xlog:gc* Deep12 8
 java -Xms64m -Xmx64m -XX:+UseG1GC -Xlog:gc* Deep12 1024
 </code></pre>
-<p>2회 실행의 배열 생성 횟수와 배열 길이는 같습니다. 하지만 8개를 보관할 때보다 1,024개를 보관할 때 각 배열이 덮어써져 끊기기까지 더 오래 남습니다. 참조가 있는 배열 payload의 최대 합은 각각 약 128 KiB와 16 MiB이며 객체 헤더·참조 배열 등은 별도입니다. <code>last=31</code>은 동일합니다. 정확한 GC 횟수나 승격량은 JVM과 실행 조건에 따라 달라지므로 고정 예상값으로 제시하지 않습니다.</p>
+<ul class="study-points"><li>2회 실행의 배열 생성 횟수와 배열 길이는 같습니다. </li><li>하지만 8개를 보관할 때보다 1,024개를 보관할 때 각 배열이 덮어써져 끊기기까지 더 오래 남습니다. </li><li>참조가 있는 배열 payload의 최대 합은 각각 약 128 KiB와 16 MiB이며 객체 헤더·참조 배열 등은 별도입니다. <code>last=31</code>은 동일합니다. </li><li>정확한 GC 횟수나 승격량은 JVM과 실행 조건에 따라 달라지므로 고정 예상값으로 제시하지 않습니다.</li></ul>
 <h3>로그를 비교하는 질문의 순서</h3>
 <ol>
 <li>같은 수의 객체를 만들었는가? 코드의 반복 수와 배열 크기를 확인합니다.</li>
@@ -79,7 +82,7 @@ java -Xms64m -Xmx64m -XX:+UseG1GC -Xlog:gc* Deep12 1024
 <li>Young 수집 후 생존량이 다른가? 수집 전후 Heap와 survivor·old 관련 로그를 봅니다.</li>
 <li>Old 증가가 나타났다면 계속 증가하는가, 제한된 수준에 도달하는가? 고정 크기 보관 구조와 무제한 누적을 구분합니다.</li>
 </ol>
-<p>이 실습에서 “Old가 정확히 몇 MiB 증가한다”는 결론을 미리 정하면 안 됩니다. 어떤 배열이 어떤 수집 시점에 살아 있는지와 수집기의 정책이 영향을 줍니다. 실습은 생존 기간이라는 변수를 통제하는 방법을 가르칩니다. 운영에서는 요청이 오래 머무는 원인을 확인해야 합니다. 외부 응답이 늦어졌는지, 큐에서 오래 기다리는지, 동시 실행 수를 제한하지 않았는지 살펴보세요.</p>
+<ul class="study-points"><li>이 실습에서 “Old가 정확히 몇 MiB 증가한다”는 결론을 미리 정하면 안 됩니다. </li><li>어떤 배열이 어떤 수집 시점에 살아 있는지와 수집기의 정책이 영향을 줍니다. </li><li>실습은 생존 기간이라는 변수를 통제하는 방법을 가르칩니다. </li><li>운영에서는 요청이 오래 머무는 원인을 확인해야 합니다. </li><li>외부 응답이 늦어졌는지, 큐에서 오래 기다리는지, 동시 실행 수를 제한하지 않았는지 살펴보세요.</li></ul>
 <h3>큐 제한은 메모리 정책이기도 하다</h3>
 <p>입고 이벤트를 빨리 받는다고 무제한 Executor 큐에 적재하면 처리하지 못한 작업과 payload가 Heap에 남습니다. 큐의 최대 길이, 거절 또는 대기 정책, 재시도 저장 위치를 함께 설계해야 합니다.</p>
 <p>단순히 Young을 크게 늘리면 수집 시점이 달라질 뿐 끝없이 증가하는 대기열을 해결하지 못합니다. 반대로 제한된 큐가 일시적으로 차고 비워지는 현상은 반드시 누수라는 뜻도 아닙니다.</p>
@@ -87,8 +90,8 @@ java -Xms64m -Xmx64m -XX:+UseG1GC -Xlog:gc* Deep12 1024
 
 <p>추가 근거: <a href="https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html">세대별 수집의 배경</a>.</p>
 </section></details><h2 id="case-study">배열 보관 크기 변경 실험</h2><p class="companion"><a href="#section-11">Deep12.java 코드 보기</a></p>
-<p><code>Deep12</code>는 16KiB 배열을 2만 번 만듭니다. 총 데이터는 312.5MiB입니다. 보관 칸이 8개면 아홉 번째 배열이 첫 칸을 덮어씁니다. 다 찬 뒤 이 배열들이 차지하는 데이터는 8 × 16KiB, 즉 128KiB입니다.</p>
-<p><code>java Deep12 1024</code>로 바꾸면 같은 횟수만큼 할당하지만 마지막에 16MiB를 가리킵니다. 2회 실행 모두 last=31입니다. 마지막 값만 보면 보관량이 128배 차이 난다는 걸 알 수 없습니다. 배열 헤더와 이미 버려졌지만 아직 수집하지 않은 공간은 계산에서 뺐습니다.</p>
+<ul class="study-points"><li><code>Deep12</code>는 16KiB 배열을 2만 번 만듭니다. </li><li>총 데이터는 312.5MiB입니다. </li><li>보관 칸이 8개면 아홉 번째 배열이 첫 칸을 덮어씁니다. </li><li>다 찬 뒤 이 배열들이 차지하는 데이터는 8 × 16KiB, 즉 128KiB입니다.</li></ul>
+<ul class="study-points"><li><code>java Deep12 1024</code>로 바꾸면 같은 횟수만큼 할당하지만 마지막에 16MiB를 가리킵니다. </li><li>2회 실행 모두 last=31입니다. </li><li>마지막 값만 보면 보관량이 128배 차이 난다는 걸 알 수 없습니다. </li><li>배열 헤더와 이미 버려졌지만 아직 수집하지 않은 공간은 계산에서 뺐습니다.</li></ul>
 <details class="question"><summary>보관량이 128배면 승격량도 128배일까요?</summary><div class="answer"><p>수집이 언제 일어났는지, 그때 몇 번 살아남았는지, Survivor에 공간이 있었는지에 따라 달라집니다. 같은 힙 크기로 두 경우의 GC 로그를 비교하고 Old 사용량이 언제 증가하는지 확인하세요.</p></div></details>
 <h2 id="more">새 객체를 정리하고 오래 살아남은 객체를 Old에 보관하는 과정</h2><details id="section-1"><summary>용어 풀이</summary>
 
@@ -152,32 +155,32 @@ java -Xms64m -Xmx64m -XX:+UseG1GC -Xlog:gc* Deep12 1024
 <td>특정 age 하나로만 결정되지 않을 수 있음</td>
 </tr>
 </tbody></table>
-<p>Serial이나 Parallel GC에서는 세대별 공간을 연속된 구역으로 설명할 수 있습니다. G1은 Heap을 여러 리전으로 쪼개 Young과 Old의 역할을 배정하므로 Eden, Survivor, Old가 여러 위치에 흩어질 수 있습니다. Eden:S0:S1:Old의 고정 비율을 모든 수집기의 규칙으로 외울 필요는 없습니다.</p>
+<ul class="study-points"><li>Serial이나 Parallel GC에서는 세대별 공간을 연속된 구역으로 설명할 수 있습니다. </li><li>G1은 Heap을 여러 리전으로 쪼개 Young과 Old의 역할을 배정하므로 Eden, Survivor, Old가 여러 위치에 흩어질 수 있습니다. </li><li>Eden:S0:S1:Old의 고정 비율을 모든 수집기의 규칙으로 외울 필요는 없습니다.</li></ul>
 </section></details><details class="topic" id="section-4"><summary>Young GC에서 생존 객체를 복사하는 이유</summary><section>
 <p>수집 대상에 죽은 객체가 대부분이라면 살아 있는 소수만 다른 공간에 옮긴 뒤 빈 공간을 한꺼번에 재사용할 수 있습니다. 반대로 생존 객체가 많으면 복사와 참조 갱신 비용이 커집니다.</p>
-<p>GC 로그의 age는 객체를 만든 뒤 몇 초가 지났는지가 아닙니다. 일반적으로 Young GC에서 살아남은 이력을 나타내는 값입니다. Survivor 공간이 부족하면 아직 age가 낮은 객체도 Old로 옮겨질 수 있습니다. <code>MaxTenuringThreshold</code>는 관련 설정이지만 모든 객체가 정해진 횟수만큼 GC를 거치면 반드시 승격된다고 볼 수 없습니다. 현재 GC 종류와 실제 로그를 확인합니다.</p>
+<ul class="study-points"><li>GC 로그의 age는 객체를 만든 뒤 몇 초가 지났는지가 아닙니다. </li><li>일반적으로 Young GC에서 살아남은 이력을 나타내는 값입니다. </li><li>Survivor 공간이 부족하면 아직 age가 낮은 객체도 Old로 옮겨질 수 있습니다. <code>MaxTenuringThreshold</code>는 관련 설정이지만 모든 객체가 정해진 횟수만큼 GC를 거치면 반드시 승격된다고 볼 수 없습니다. </li><li>현재 GC 종류와 실제 로그를 확인합니다.</li></ul>
 </section></details><details class="topic" id="section-5"><summary>가장 중요한 질문: Old가 Young을 참조하면?</summary><section>
-<p>Old 캐시 객체가 방금 만든 Young DTO를 가리킨다고 생각해 봅시다. Young만 검사하면서 Young 내부 참조만 따라가면 DTO를 놓칠 수 있습니다. 그렇다고 매 Young GC마다 Old 전체를 스캔하면 세대를 나눈 효과가 줄어듭니다.</p>
-<p>JVM은 참조가 바뀔 때 <strong>write barrier</strong>로 관련 정보를 기록합니다. 이 정보를 관리하는 데 <strong>카드 테이블·remembered set</strong> 등의 구조를 사용합니다. 카드란 객체마다 정확한 정보를 모두 유지하기보다 메모리의 작은 구간을 단위로 표시하는 아이디어입니다. 수집기는 외부에서 Young으로 들어오는 참조가 있을 법한 구간을 좁혀 검사합니다.</p>
-<p>이는 “Old가 Young을 참조할 수 없다”가 아니라 “그 참조를 놓치지 않게 추적하는 비용을 지불한다”는 뜻입니다. G1은 Region 간 참조도 중요하여 13편에서 remembered set을 더 살펴봅니다. 자료구조의 구체적 구성은 수집기·버전 구현에 의존합니다.</p>
+<ul class="study-points"><li>Old 캐시 객체가 방금 만든 Young DTO를 가리킨다고 생각해 봅시다. </li><li>Young만 검사하면서 Young 내부 참조만 따라가면 DTO를 놓칠 수 있습니다. </li><li>그렇다고 매 Young GC마다 Old 전체를 스캔하면 세대를 나눈 효과가 줄어듭니다.</li></ul>
+<ul class="study-points"><li>JVM은 참조가 바뀔 때 <strong>write barrier</strong>로 관련 정보를 기록합니다. </li><li>이 정보를 관리하는 데 <strong>카드 테이블·remembered set</strong> 등의 구조를 사용합니다. </li><li>카드란 객체마다 정확한 정보를 모두 유지하기보다 메모리의 작은 구간을 단위로 표시하는 아이디어입니다. </li><li>수집기는 외부에서 Young으로 들어오는 참조가 있을 법한 구간을 좁혀 검사합니다.</li></ul>
+<ul class="study-points"><li>이는 “Old가 Young을 참조할 수 없다”가 아니라 “그 참조를 놓치지 않게 추적하는 비용을 지불한다”는 뜻입니다. </li><li>G1은 Region 간 참조도 중요하여 13편에서 remembered set을 더 살펴봅니다. </li><li>자료구조의 구체적 구성은 수집기·버전 구현에 의존합니다.</li></ul>
 </section></details><details class="topic" id="section-7"><summary>로그에서 무엇을 확인할까</summary><section>
-<p>Young 수집 전후를 비교하면서 Eden·Survivor·Old Region이 어떻게 바뀌는지 확인합니다. age 분포와 threshold 관련 로그도 함께 봅니다. 정확한 횟수와 threshold는 환경에 따라 달라지므로 글의 예시 숫자를 고정 정답으로 삼지 않습니다. retained에 저장하는 빈도를 높여 생존량이 늘면 어떤 변화가 생기는지 비교하세요.</p>
-<p>로컬 비교용으로 <code>-XX:+UseParallelGC</code>를 선택해 다른 로그 구조를 볼 수도 있습니다. G1 전용 Region 개념을 Parallel 출력에 강제로 대입하지 마세요. 선택한 수집기는 <code>-Xlog:gc</code> 시작 출력이나 VM 옵션으로 확인합니다. 작은 실습에서 나온 성능을 운영 서버 수 산정에 사용하지는 않습니다.</p>
+<ul class="study-points"><li>Young 수집 전후를 비교하면서 Eden·Survivor·Old Region이 어떻게 바뀌는지 확인합니다. </li><li>age 분포와 threshold 관련 로그도 함께 봅니다. </li><li>정확한 횟수와 threshold는 환경에 따라 달라지므로 글의 예시 숫자를 고정 정답으로 삼지 않습니다. </li><li>retained에 저장하는 빈도를 높여 생존량이 늘면 어떤 변화가 생기는지 비교하세요.</li></ul>
+<ul class="study-points"><li>로컬 비교용으로 <code>-XX:+UseParallelGC</code>를 선택해 다른 로그 구조를 볼 수도 있습니다. </li><li>G1 전용 Region 개념을 Parallel 출력에 강제로 대입하지 마세요. </li><li>선택한 수집기는 <code>-Xlog:gc</code> 시작 출력이나 VM 옵션으로 확인합니다. </li><li>작은 실습에서 나온 성능을 운영 서버 수 산정에 사용하지는 않습니다.</li></ul>
 </section></details><details class="topic" id="section-8"><summary>장애 사례: DB 지연이 승격과 GC 비용을 늘린다</summary><section>
-<p>입고 API가 DB 응답을 기다리는 동안 요청 DTO와 조회 결과, 추적 컨텍스트를 계속 참조하고 있다고 가정합니다. DB가 느려져 동시에 진행 중인 요청이 늘면, 객체가 Young 수집을 여러 번 통과하며 Old까지 넘어갈 수 있습니다. 결과적으로 외부 시스템 지연이 Heap 압박과 GC 증가로 이어질 수 있습니다.</p>
-<p>이를 단순히 “GC 튜닝 문제”로만 보면 원인을 놓칩니다. 요청이 동시에 몇 개 실행됐고 얼마나 기다렸는지, 큐는 얼마나 길어졌는지 시간순으로 놓아 보세요. 같은 시각의 승격량과 GC 이후 Old 점유량을 함께 비교합니다.</p>
+<ul class="study-points"><li>입고 API가 DB 응답을 기다리는 동안 요청 DTO와 조회 결과, 추적 컨텍스트를 계속 참조하고 있다고 가정합니다. </li><li>DB가 느려져 동시에 진행 중인 요청이 늘면, 객체가 Young 수집을 여러 번 통과하며 Old까지 넘어갈 수 있습니다. </li><li>결과적으로 외부 시스템 지연이 Heap 압박과 GC 증가로 이어질 수 있습니다.</li></ul>
+<ul class="study-points"><li>이를 단순히 “GC 튜닝 문제”로만 보면 원인을 놓칩니다. </li><li>요청이 동시에 몇 개 실행됐고 얼마나 기다렸는지, 큐는 얼마나 길어졌는지 시간순으로 놓아 보세요. </li><li>같은 시각의 승격량과 GC 이후 Old 점유량을 함께 비교합니다.</li></ul>
 <p>원래의 느린 DB·무제한 큐·과도한 동시성을 해결하면 객체 생존 기간도 줄 수 있습니다. 반대로 Young만 크게 늘리는 조치는 한 번의 정지 비용을 늘리거나 Old 여유를 줄일 수 있습니다.</p>
 </section></details><details class="topic" id="section-9"><summary>할당률·생존량·승격률을 따로 계산하기</summary><section>
-<p>메모리에서 확인할 숫자는 3가지입니다. 할당률은 1초 동안 새 객체에 쓴 메모리 크기, 생존량은 GC 후에도 계속 사용하는 메모리 크기, 승격률은 일정 시간 동안 Young에서 Old로 이동한 메모리 크기입니다. 객체를 많이 만들어도 곧바로 사용하지 않게 되면 주로 Young GC가 정리합니다. 계속 참조하는 객체도 늘어난다면 GC가 객체를 옮기는 비용과 Old 영역의 빈 공간도 확인해야 합니다.</p>
-<p>단순화한 안정 상태에서 초당 요청 수가 1,000이고 평균 처리 시간이 0.1초라면 진행 중인 요청은 대략 100개입니다. 시간이 2초로 늘면 약 2,000개가 될 수 있습니다. 이는 조건을 단순화한 산술 예이며 실제 서비스의 보장값이 아닙니다. 요청당 유지 데이터가 같아도 대기 시간만으로 동시 생존 데이터가 크게 늘 수 있다는 설명입니다.</p>
-<p>이때 Young 크기를 키우는 처방은 원인의 일부만 건드립니다. DB 지연으로 오래 잡힌 객체는 더 큰 Young에서도 계속 생존할 수 있습니다. 처리 시간·허용 동시성·대기열 상한을 함께 다루어야 합니다. GC는 애플리케이션이 계속 참조하는 요청을 대신 취소하지 못합니다.</p>
+<ul class="study-points"><li>메모리에서 확인할 숫자는 3가지입니다. </li><li>할당률은 1초 동안 새 객체에 쓴 메모리 크기, 생존량은 GC 후에도 계속 사용하는 메모리 크기, 승격률은 일정 시간 동안 Young에서 Old로 이동한 메모리 크기입니다. </li><li>객체를 많이 만들어도 곧바로 사용하지 않게 되면 주로 Young GC가 정리합니다. </li><li>계속 참조하는 객체도 늘어난다면 GC가 객체를 옮기는 비용과 Old 영역의 빈 공간도 확인해야 합니다.</li></ul>
+<ul class="study-points"><li>단순화한 안정 상태에서 초당 요청 수가 1,000이고 평균 처리 시간이 0.1초라면 진행 중인 요청은 대략 100개입니다. </li><li>시간이 2초로 늘면 약 2,000개가 될 수 있습니다. </li><li>이는 조건을 단순화한 산술 예이며 실제 서비스의 보장값이 아닙니다. </li><li>요청당 유지 데이터가 같아도 대기 시간만으로 동시 생존 데이터가 크게 늘 수 있다는 설명입니다.</li></ul>
+<ul class="study-points"><li>이때 Young 크기를 키우는 처방은 원인의 일부만 건드립니다. </li><li>DB 지연으로 오래 잡힌 객체는 더 큰 Young에서도 계속 생존할 수 있습니다. </li><li>처리 시간·허용 동시성·대기열 상한을 함께 다루어야 합니다. </li><li>GC는 애플리케이션이 계속 참조하는 요청을 대신 취소하지 못합니다.</li></ul>
 <details class="question"><summary>심화 Q. 누적 300MiB를 생성한 프로그램이 32MiB Heap에서 끝날 수 있는 이유는 무엇인가요?</summary><div class="answer"><p>누적 생성량과 동시에 필요한 생존량이 다르기 때문입니다. 앞의 객체가 도달 불가능해져 회수된 공간을 뒤의 객체가 재사용할 수 있습니다.</p><p>반대로 300MiB를 전부 리스트에 보관하면 같은 Heap에서 성공할 수 없습니다. 메모리 산정에서는 총 처리 건수뿐 아니라 동시에 유지되는 건수와 객체 수명을 보아야 합니다.</p></div></details>
 
 </section></details><details class="topic" id="section-10"><summary>객체의 나이는 경과 시간으로 계산될까?</summary><section>
-<p>주문 요청에서 임시로 만든 문자열은 금방 사라질 수 있지만 공용 상품 목록은 오래 남습니다. 수명이 다른 객체를 나눠 관리하면 공용 상품 목록 전체를 매번 검사할 필요가 줄어듭니다. 여기서 객체의 나이는 일반적으로 몇 초가 흘렀는지가 아니라 수집에서 살아남은 이력과 관련됩니다.</p>
-<p>객체의 age를 벽시계 시간과 동일시하면 안 됩니다. 해당 수집기의 생존·복사 과정에서 관리하는 이력과 승격 정책이 관련됩니다. 오래 기다렸다는 사실만으로 모든 객체가 동시에 Old로 이동하는 타이머는 없습니다. Survivor 공간 부족이나 적응 정책 때문에 단순한 고정 횟수 설명만으로도 충분하지 않습니다.</p>
+<ul class="study-points"><li>주문 요청에서 임시로 만든 문자열은 금방 사라질 수 있지만 공용 상품 목록은 오래 남습니다. </li><li>수명이 다른 객체를 나눠 관리하면 공용 상품 목록 전체를 매번 검사할 필요가 줄어듭니다. </li><li>여기서 객체의 나이는 일반적으로 몇 초가 흘렀는지가 아니라 수집에서 살아남은 이력과 관련됩니다.</li></ul>
+<ul class="study-points"><li>객체의 age를 벽시계 시간과 동일시하면 안 됩니다. </li><li>해당 수집기의 생존·복사 과정에서 관리하는 이력과 승격 정책이 관련됩니다. </li><li>오래 기다렸다는 사실만으로 모든 객체가 동시에 Old로 이동하는 타이머는 없습니다. </li><li>Survivor 공간 부족이나 적응 정책 때문에 단순한 고정 횟수 설명만으로도 충분하지 않습니다.</li></ul>
 <h3>숫자로 구분하는 할당률·생존량·승격량</h3>
-<p>다음은 개념 계산용 가상 수치이며 특정 JVM의 실측 결과가 아닙니다. 1초 동안 100MiB를 만들고, 같은 조건의 관찰 구간에서 5MiB가 다음 단계까지 살아남았다고 해 봅시다. 할당률은 100MiB/s지만 살아남는 양은 훨씬 작습니다. 반대로 20MiB/s만 만들어도 대부분을 계속 보관한다면 유지량은 빠르게 늘 수 있습니다.</p>
+<ul class="study-points"><li>다음은 개념 계산용 가상 수치이며 특정 JVM의 실측 결과가 아닙니다. </li><li>1초 동안 100MiB를 만들고, 같은 조건의 관찰 구간에서 5MiB가 다음 단계까지 살아남았다고 해 봅시다. </li><li>할당률은 100MiB/s지만 살아남는 양은 훨씬 작습니다. </li><li>반대로 20MiB/s만 만들어도 대부분을 계속 보관한다면 유지량은 빠르게 늘 수 있습니다.</li></ul>
 <table>
 <thead>
 <tr>
@@ -206,23 +209,23 @@ java -Xms64m -Xmx64m -XX:+UseG1GC -Xlog:gc* Deep12 1024
 <td>동시 요청 수와 승격 증가 가능성</td>
 </tr>
 </tbody></table>
-<p>생존한 양 전체가 즉시 승격량은 아닙니다. Survivor에 머무는 객체도 있을 수 있습니다. “할당=생존=승격”으로 계산하면 공간 압박의 원인을 잘못 잡습니다. 로그의 어떤 항목을 측정했는지 이름과 범위를 기록해야 합니다.</p>
+<ul class="study-points"><li>생존한 양 전체가 즉시 승격량은 아닙니다. </li><li>Survivor에 머무는 객체도 있을 수 있습니다. </li><li>“할당=생존=승격”으로 계산하면 공간 압박의 원인을 잘못 잡습니다. </li><li>로그의 어떤 항목을 측정했는지 이름과 범위를 기록해야 합니다.</li></ul>
 <h3>Old에서 Young으로 향하는 참조가 왜 중요한가</h3>
-<p>오래 살아남은 캐시 객체가 방금 만든 새 객체를 참조한다고 가정합시다. Young만 수집하면서 Young 내부 참조만 검사하면 캐시가 새 객체를 계속 사용한다는 사실을 놓칠 수 있습니다. 따라서 부분 수집은 수집 대상 바깥에서 안으로 들어오는 참조를 알아야 합니다.</p>
-<p>쓰기 장벽은 참조가 바뀌는 것을 추적하는 코드입니다. 카드 테이블이나 remembered set은 그 과정에 필요한 정보를 기록하고 찾는 자료구조입니다. 서로 정확히 같은 말은 아닙니다. 출입 기록을 남기는 직원의 행동과 기록 장부를 구분하는 것과 같습니다. 장벽과 자료구조의 구체적 형태는 수집기마다 다르므로 “모든 JVM은 똑같이 기록한다”로 일반화하지 않습니다.</p>
+<ul class="study-points"><li>오래 살아남은 캐시 객체가 방금 만든 새 객체를 참조한다고 가정합시다. </li><li>Young만 수집하면서 Young 내부 참조만 검사하면 캐시가 새 객체를 계속 사용한다는 사실을 놓칠 수 있습니다. </li><li>따라서 부분 수집은 수집 대상 바깥에서 안으로 들어오는 참조를 알아야 합니다.</li></ul>
+<ul class="study-points"><li>쓰기 장벽은 참조가 바뀌는 것을 추적하는 코드입니다. </li><li>카드 테이블이나 remembered set은 그 과정에 필요한 정보를 기록하고 찾는 자료구조입니다. </li><li>서로 정확히 같은 말은 아닙니다. </li><li>출입 기록을 남기는 직원의 행동과 기록 장부를 구분하는 것과 같습니다. </li><li>장벽과 자료구조의 구체적 형태는 수집기마다 다르므로 “모든 JVM은 똑같이 기록한다”로 일반화하지 않습니다.</li></ul>
 <h3>외부 서비스 지연이 GC로 이어지는 계산</h3>
 <p>정상 상태에서 초당 100개 요청을 처리하고 요청이 평균 0.1초 머무르면, 단순한 안정 상태 근사로 처리 중 요청은 약 10개입니다. 평균 시간이 2초로 길어지고 유입률이 유지되면 약 200개로 늘어날 수 있습니다.</p>
 <p>각 요청이 1MiB를 유지한다고 가정하면 요청 데이터만 약 10MiB에서 200MiB로 늘어나는 셈입니다. 이는 설명용 가정이며 실제 서비스에는 큐·상한·취소 정책 등이 개입합니다.</p>
-<p>DB 응답이 늦어 요청이 오랫동안 끝나지 않으면 객체 참조도 오래 유지됩니다. 이런 경우 GC 옵션을 바꾸기 전에 DB 응답을 얼마까지 기다릴지(타임아웃), 동시에 처리할 요청을 몇 건으로 제한할지, 기다리는 요청을 몇 건까지 받을지 확인해야 합니다. 백프레셔(backpressure)는 뒤에서 처리할 능력이 부족할 때 앞쪽에서 요청을 더 빨리 보내지 않도록 조절하는 방식입니다. GC가 느려서 서비스가 지연된 것인지, DB 때문에 서비스가 느려져 GC 작업량이 늘어난 것인지 구분합니다.</p>
-<details class="question"><summary>확인 문제. Young 영역을 크게 하면 GC가 줄어서 반드시 좋아지나요?</summary><div class="answer"><p><strong>판단:</strong> 횟수는 줄어들 수 있어도 한 번에 처리할 생존 객체와 정지 비용, Old에 남는 여유가 달라질 수 있습니다. 수집기가 크기를 적응적으로 조절하는 경우 수동 고정이 그 정책에 영향을 주기도 합니다.</p><p><strong>비교:</strong> 처리량이 목표인지 짧은 지연이 목표인지 먼저 정합니다. 동일한 요청량에서 정지 시간 분포, 승격량, 유지량을 비교하고 전체 Heap 내 공간 배분을 봅니다. GC 횟수 하나만 개선 지표로 쓰지 않습니다.</p><p><strong>꼬리질문:</strong> DB 지연 때만 Old가 늘면 메모리 누수인가요? 대기 중인 정상 요청이 데이터를 붙잡는 것일 수 있습니다. 지연 해소 후 유지량이 회복되는지와 요청 수명 이후에도 남는 참조가 있는지를 구분합니다.</p></div></details>
+<ul class="study-points"><li>DB 응답이 늦어 요청이 오랫동안 끝나지 않으면 객체 참조도 오래 유지됩니다. </li><li>이런 경우 GC 옵션을 바꾸기 전에 DB 응답을 얼마까지 기다릴지(타임아웃), 동시에 처리할 요청을 몇 건으로 제한할지, 기다리는 요청을 몇 건까지 받을지 확인해야 합니다. </li><li>백프레셔(backpressure)는 뒤에서 처리할 능력이 부족할 때 앞쪽에서 요청을 더 빨리 보내지 않도록 조절하는 방식입니다. </li><li>GC가 느려서 서비스가 지연된 것인지, DB 때문에 서비스가 느려져 GC 작업량이 늘어난 것인지 구분합니다.</li></ul>
+<details class="question"><summary>확인 문제. Young 영역을 크게 하면 GC가 줄어서 반드시 좋아지나요?</summary><div class="answer"><p><strong>판단:</strong> 횟수는 줄어들 수 있어도 한 번에 처리할 생존 객체와 정지 비용, Old에 남는 여유가 달라질 수 있습니다. 수집기가 크기를 적응적으로 조절하는 경우 수동 고정이 그 정책에 영향을 주기도 합니다.</p><ul class="study-points"><li><strong>비교:</strong> 처리량이 목표인지 짧은 지연이 목표인지 먼저 정합니다. </li><li>동일한 요청량에서 정지 시간 분포, 승격량, 유지량을 비교하고 전체 Heap 내 공간 배분을 봅니다. </li><li>GC 횟수 하나만 개선 지표로 쓰지 않습니다.</li></ul><ul class="study-points"><li><strong>꼬리질문:</strong> DB 지연 때만 Old가 늘면 메모리 누수인가요? </li><li>대기 중인 정상 요청이 데이터를 붙잡는 것일 수 있습니다. </li><li>지연 해소 후 유지량이 회복되는지와 요청 수명 이후에도 남는 참조가 있는지를 구분합니다.</li></ul></div></details>
 
 </section></details><h2 id="section-12">확인 문제</h2>
-<details class="question"><summary>Q1. 객체는 일정 시간이 지나면 Old로 가나요?</summary><div class="answer"><p>벽시계 시간만으로 판단하지 않습니다. Young 수집 생존과 age, 생존 공간, 수집기 정책 등의 조건이 관련됩니다. 오래 머물렀어도 수집을 거의 경험하지 않은 경우와 수집을 여러 번 통과한 경우를 구분해야 합니다.</p><p>age는 벽시계로 몇 초 지났는지와 동일하지 않습니다. 수집 과정의 생존 이력과 적응 정책, 공간 압박 등이 승격에 영향을 줍니다.</p><p>일정 횟수만 외우기보다 해당 수집기의 로그와 정책을 확인해야 합니다.</p></div></details>
-<details class="question"><summary>Q2. Young GC는 Young만 보면 되나요?</summary><div class="answer"><p>Young만 수집하더라도 다른 영역에서 Young을 가리키는 참조는 확인해야 합니다. 그래서 Old→Young 참조를 추적하는 barrier·카드·remembered set 등이 필요합니다. 수집하는 영역과 참조를 찾기 위해 사용하는 정보를 혼동하면 살아 있는 객체를 놓칠 수 있습니다.</p><p>Old 캐시가 Young 객체를 참조한다면 Young 내부만 검사해서는 그 생존 경로를 놓칩니다. 부분 수집은 바깥에서 들어오는 참조를 추적해야 합니다.</p><p>쓰기 장벽은 기록을 남기는 동작이고 remembered set 등은 그 정보를 관리하는 구조라는 점을 나누어 설명하세요.</p></div></details>
+<details class="question"><summary>Q1. 객체는 일정 시간이 지나면 Old로 가나요?</summary><div class="answer"><ul class="study-points"><li>벽시계 시간만으로 판단하지 않습니다. </li><li>Young 수집 생존과 age, 생존 공간, 수집기 정책 등의 조건이 관련됩니다. </li><li>오래 머물렀어도 수집을 거의 경험하지 않은 경우와 수집을 여러 번 통과한 경우를 구분해야 합니다.</li></ul><p>age는 벽시계로 몇 초 지났는지와 동일하지 않습니다. 수집 과정의 생존 이력과 적응 정책, 공간 압박 등이 승격에 영향을 줍니다.</p><p>일정 횟수만 외우기보다 해당 수집기의 로그와 정책을 확인해야 합니다.</p></div></details>
+<details class="question"><summary>Q2. Young GC는 Young만 보면 되나요?</summary><div class="answer"><ul class="study-points"><li>Young만 수집하더라도 다른 영역에서 Young을 가리키는 참조는 확인해야 합니다. </li><li>그래서 Old→Young 참조를 추적하는 barrier·카드·remembered set 등이 필요합니다. </li><li>수집하는 영역과 참조를 찾기 위해 사용하는 정보를 혼동하면 살아 있는 객체를 놓칠 수 있습니다.</li></ul><p>Old 캐시가 Young 객체를 참조한다면 Young 내부만 검사해서는 그 생존 경로를 놓칩니다. 부분 수집은 바깥에서 들어오는 참조를 추적해야 합니다.</p><p>쓰기 장벽은 기록을 남기는 동작이고 remembered set 등은 그 정보를 관리하는 구조라는 점을 나누어 설명하세요.</p></div></details>
 <details class="question"><summary>Q3. Old는 GC가 안 되는 영역인가요?</summary><div class="answer"><p>아닙니다. 수집 빈도와 방법이 다를 수 있을 뿐입니다. G1은 Mixed 수집에서 일부 Old Region을 포함하고 필요하면 Full GC도 수행할 수 있습니다. Old를 영구 보관 영역이나 Metaspace와 같은 것으로 설명하면 안 됩니다.</p><p>Old는 오래 살아남은 객체를 관리하는 역할이지 영구 보관소가 아닙니다. 언제 어떤 범위를 수집하는지는 수집기의 정책에 따라 다릅니다.</p><p>Mixed와 Full을 같은 말로 쓰지 않고 로그의 수집 종류와 대상 범위를 확인해야 합니다.</p></div></details>
-<details class="question"><summary>Q4. Survivor를 무조건 크게 하면 좋은가요?</summary><div class="answer"><p>생존 객체를 더 오래 Young에 둘 수 있지만 다른 공간과 정지 비용에 영향을 줍니다. 생존량·할당률·정지 목표를 모르고 비율만 고정하면 적응형 정책을 방해할 수 있습니다. 기본 설정과 로그를 출발점으로 병목을 확인합니다.</p><p>Survivor에 더 오래 머물게 할 여유가 생길 수 있지만 전체 Heap 내 다른 영역의 예산과 복사 비용이 바뀝니다. 정지 시간과 처리량을 함께 봐야 합니다.</p><p>승격이 줄었다는 지표 하나로 서비스 지연이 좋아졌다고 결론 내리지 않습니다.</p></div></details>
+<details class="question"><summary>Q4. Survivor를 무조건 크게 하면 좋은가요?</summary><div class="answer"><ul class="study-points"><li>생존 객체를 더 오래 Young에 둘 수 있지만 다른 공간과 정지 비용에 영향을 줍니다. </li><li>생존량·할당률·정지 목표를 모르고 비율만 고정하면 적응형 정책을 방해할 수 있습니다. </li><li>기본 설정과 로그를 출발점으로 병목을 확인합니다.</li></ul><p>Survivor에 더 오래 머물게 할 여유가 생길 수 있지만 전체 Heap 내 다른 영역의 예산과 복사 비용이 바뀝니다. 정지 시간과 처리량을 함께 봐야 합니다.</p><p>승격이 줄었다는 지표 하나로 서비스 지연이 좋아졌다고 결론 내리지 않습니다.</p></div></details>
 <details class="question"><summary>Q5. 모든 GC가 같은 세대 구조를 쓰나요?</summary><div class="answer"><p>아닙니다. 세대 구조는 수집기와 JDK 버전에 따라 다릅니다. JDK 21의 ZGC는 세대형 모드를 선택할 수 있고, 자료구조도 G1·Parallel과 다릅니다. 따라서 특정 수집기의 Eden·Survivor 구조를 모든 JVM이 반드시 갖춰야 하는 구조로 설명하면 안 됩니다.</p><p>세대 구분의 유무와 Region 기반 구현, 세대별 수집 정책은 수집기와 버전에 따라 달라집니다. 한 그림을 모든 GC에 적용하지 않습니다.</p><p>java 옵션과 실제 선택된 수집기를 먼저 확인하고 그 버전의 가이드를 기준으로 설명합니다.</p></div></details>
-<details class="question"><summary>Q6. 외부 API가 느린데 GC가 늘어나는 이유는 무엇인가요?</summary><div class="answer"><p>대기 중인 요청이 많아지면 객체가 더 오래 유지되고 동시 생존량이 늘 수 있습니다. 할당률이 같아도 생존 기간이 길어지면 메모리 압박이 커집니다. 객체 수명과 요청 대기를 연결해 조사해야 합니다.</p><p>요청이 외부 응답을 기다리는 동안 DTO·버퍼가 계속 살아남으면 동시에 유지하는 데이터가 늘 수 있습니다. 수집을 여러 번 견디며 승격이 증가할 가능성도 있습니다.</p><p>유입률·처리 시간·동시 요청 수와 타임아웃을 연결해서 보아야 GC 튜닝에만 매달리지 않습니다.</p></div></details>
+<details class="question"><summary>Q6. 외부 API가 느린데 GC가 늘어나는 이유는 무엇인가요?</summary><div class="answer"><ul class="study-points"><li>대기 중인 요청이 많아지면 객체가 더 오래 유지되고 동시 생존량이 늘 수 있습니다. </li><li>할당률이 같아도 생존 기간이 길어지면 메모리 압박이 커집니다. </li><li>객체 수명과 요청 대기를 연결해 조사해야 합니다.</li></ul><p>요청이 외부 응답을 기다리는 동안 DTO·버퍼가 계속 살아남으면 동시에 유지하는 데이터가 늘 수 있습니다. 수집을 여러 번 견디며 승격이 증가할 가능성도 있습니다.</p><p>유입률·처리 시간·동시 요청 수와 타임아웃을 연결해서 보아야 GC 튜닝에만 매달리지 않습니다.</p></div></details>
 
 <details class="topic" id="section-13"><summary>참고 문서와 연습 문제</summary><section>
 <ul>

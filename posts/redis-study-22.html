@@ -1,26 +1,29 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis SLOWLOG와 LATENCY 기록에서 작업 종류, 발생 시각, 지연 시간을 읽고 앱의 실제 응답 시간과 비교하는 방법을 알아본다."><title>Redis 22 · Redis 지연 기록 읽기: 언제, 어떤 작업이 느려졌을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-22.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 22 / 30 · 기초부터 읽기</p><h1>Redis 지연 기록 읽기: 언제, 어떤 작업이 느려졌을까?</h1><p class="lead">Redis SLOWLOG와 LATENCY 기록에서 작업 종류, 발생 시각, 지연 시간을 읽고 앱의 실제 응답 시간과 비교하는 방법을 알아본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">쇼핑몰에서 재고 조회 버튼을 눌렀는데 평소보다 늦게 나온다고 하자. Redis가 느렸는지 확인하려고 <code>LATENCY LATEST</code>를 실행했다. fork라는 작업에 120ms가 걸렸다고 나온다. 그런데 조회가 느렸던 때는 오전 10시 10분, fork가 오래 걸렸던 때는 10시 5분이다. 5분 전 기록을 보고 지금의 원인을 정해도 될까? Redis가 느린 일을 어떻게 기록하는지 알아보자.</p>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis SLOWLOG와 LATENCY 기록에서 작업 종류, 발생 시각, 지연 시간을 읽고 앱의 실제 응답 시간과 비교하는 방법을 알아본다."><title>Redis 22 · Redis 지연 기록 읽기: 언제, 어떤 작업이 느려졌을까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-22.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 22 / 30 · 기초부터 읽기</p><h1>Redis 지연 기록 읽기: 언제, 어떤 작업이 느려졌을까?</h1><p class="lead">Redis SLOWLOG와 LATENCY 기록에서 작업 종류, 발생 시각, 지연 시간을 읽고 앱의 실제 응답 시간과 비교하는 방법을 알아본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">쇼핑몰에서 재고 조회 버튼을 눌렀는데 평소보다 늦게 나온다고 하자. Redis가 느렸는지 확인하려고 <code>LATENCY LATEST</code>를 실행했다. fork라는 작업에 120ms가 걸렸다고 나온다. 그런데 조회가 느렸던 때는 오전 10시 10분, fork가 오래 걸렸던 때는 10시 5분이다. 5분 전 기록을 보고 지금의 원인을 정해도 될까? Redis가 느린 일을 어떻게 기록하는지 알아보자.</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>latency-monitor-threshold는 ms 단위이고 0은 모니터를 끄는 설정이다.</li><li>같은 초의 같은 이벤트가 여러 번 느렸다면 최고값 1개만 HISTORY에 남을 수 있다.</li><li>조회 시간과 실제 사건 발생 시간, 이벤트 이름, Redis 주소를 함께 기록한다.</li></ul></div>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">1. 앱의 응답 시간과 Redis의 명령 실행 시간은 다르다</h2>
-<p>재고 조회에 100ms(0.1초)가 걸렸다. 이 시간에는 앱이 Redis에 연결을 얻고 명령을 보내고 응답을 받기까지의 모든 시간이 들어갈 수 있다. 식당에서 음식이 나오는 시간에는 줄 선 시간도 포함되는 것과 비슷하다. <code>SLOWLOG</code>는 Redis가 명령을 직접 실행하는 데 얼마나 걸렸는지 그중 느린 명령만 기록한다.</p><p>Redis가 RDB 파일을 만들 별도 프로그램을 시작하느라 잠시 주문을 받지 못했다고 하자. 그 작업을 <code>fork</code>라고 한다. GET을 1ms 만에 실행해도 앞의 일이 끝날 때까지 100ms를 기다렸다면 고객은 느리다고 느낀다. GET은 SLOWLOG에 없을 수 있다.</p>
-<p>latency는 요청이나 작업에 걸리는 시간을 뜻한다. Redis의 LATENCY 모니터는 Redis 안의 어떤 작업이 오래 걸렸는지 이름과 시간을 기록한다. 앱이 연결을 얻거나 네트워크에서 기다린 시간까지 남기는 것은 아니다.</p>
-<p><code>latency-monitor-threshold</code>는 몇 ms 이상 걸린 일을 기록할지 정하는 설정이다. Redis 7.2에서 100으로 정하면 120ms 걸린 기록 대상 작업은 남고 20ms 작업은 남지 않는다. 0은 모두 기록하라는 뜻이 아니라 모니터를 끄라는 뜻이다.</p>
+<ul class="study-points"><li>재고 조회에 100ms(0.1초)가 걸렸다. </li><li>이 시간에는 앱이 Redis에 연결을 얻고 명령을 보내고 응답을 받기까지의 모든 시간이 들어갈 수 있다. </li><li>식당에서 음식이 나오는 시간에는 줄 선 시간도 포함되는 것과 비슷하다. <code>SLOWLOG</code>는 Redis가 명령을 직접 실행하는 데 얼마나 걸렸는지 그중 느린 명령만 기록한다.</li></ul><ul class="study-points"><li>Redis가 RDB 파일을 만들 별도 프로그램을 시작하느라 잠시 주문을 받지 못했다고 하자. </li><li>그 작업을 <code>fork</code>라고 한다. </li><li>GET을 1ms 만에 실행해도 앞의 일이 끝날 때까지 100ms를 기다렸다면 고객은 느리다고 느낀다. </li><li>GET은 SLOWLOG에 없을 수 있다.</li></ul>
+<ul class="study-points"><li>latency는 요청이나 작업에 걸리는 시간을 뜻한다. </li><li>Redis의 LATENCY 모니터는 Redis 안의 어떤 작업이 오래 걸렸는지 이름과 시간을 기록한다. </li><li>앱이 연결을 얻거나 네트워크에서 기다린 시간까지 남기는 것은 아니다.</li></ul>
+<ul class="study-points"><li><code>latency-monitor-threshold</code>는 몇 ms 이상 걸린 일을 기록할지 정하는 설정이다. </li><li>Redis 7.2에서 100으로 정하면 120ms 걸린 기록 대상 작업은 남고 20ms 작업은 남지 않는다. </li><li>0은 모두 기록하라는 뜻이 아니라 모니터를 끄라는 뜻이다.</li></ul>
 <h2 id="lesson-2">2. 최근에 느렸던 일을 기록에서 찾아보기</h2>
+<figure class="study-visual sv-compare"><figcaption>LATENCY LATEST의 최근값과 최고값은 더하지 않는다</figcaption><div class="sv-compare"><div class="sv-node"><span class="sv-node-label">fork 최근 발생</span><span class="sv-node-detail">오전 10:05 / 120ms</span></div><div class="sv-node"><span class="sv-node-label">fork 최고 기록</span><span class="sv-node-detail">서버 시작 또는 초기화 이후 300ms</span></div></div><p class="sv-takeaway">이 두 값을 합쳐 현재 GET에 420ms 걸렸다고 생각하면 안 된다.</p></figure>
 <p>아래는 2026년 1월 1일 오전 10시 12분(한국 시간)에 <code>LATENCY LATEST</code>를 실행했다고 가정한 출력이다. 실제 측정값은 아니다.</p>
 <pre><code>127.0.0.1:6379&gt; LATENCY LATEST
 1) 1) "fork"
    2) (integer) 1767229500
    3) (integer) 120
    4) (integer) 300</code></pre>
-<p>첫 값 fork는 오래 걸렸던 일의 이름이다. 둘째 값 1767229500은 UTC 1970년 1월 1일부터 몇 초가 흘렀는지 센 숫자(Unix 시간)로, 한국 시간 오전 10시 5분에 해당한다. 셋째 값 120은 최근 fork에 걸린 120ms다. 넷째 값 300은 서버 시작 또는 기록 초기화 후 지금까지 가장 오래 기록된 fork 시간 300ms다. Redis 7.2에서는 과거에 저장한 가장 오래 걸린 값이라 현재 HISTORY 목록의 최댓값보다 클 수도 있다.</p>
+<ul class="study-points"><li>첫 값 fork는 오래 걸렸던 일의 이름이다. </li><li>둘째 값 1767229500은 UTC 1970년 1월 1일부터 몇 초가 흘렀는지 센 숫자(Unix 시간)로, 한국 시간 오전 10시 5분에 해당한다. </li><li>셋째 값 120은 최근 fork에 걸린 120ms다. </li><li>넷째 값 300은 서버 시작 또는 기록 초기화 후 지금까지 가장 오래 기록된 fork 시간 300ms다. </li><li>Redis 7.2에서는 과거에 저장한 가장 오래 걸린 값이라 현재 HISTORY 목록의 최댓값보다 클 수도 있다.</li></ul>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">10:12에 기록을 읽는 가상 사례</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">10:05</span><span class="redis-diagram-value">fork 작업에 120ms가 걸림</span></li><li><span class="redis-diagram-label">10:10</span><span class="redis-diagram-value">다른 요청을 받은 API가 느려졌다</span></li><li><span class="redis-diagram-label">10:12</span><span class="redis-diagram-value">LATENCY LATEST를 실행해 기록 조회</span></li><li><span class="redis-diagram-label">해석</span><span class="redis-diagram-value">120ms는 10시 5분에 걸린 시간이다. 현재 요청의 시간이 아니다.</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
-<p>120ms는 10시 5분의 fork에 걸린 시간이다. 10시 10분에 조회한 상품의 GET에 걸린 시간이 아니다. 300ms는 과거 최고 기록일 수 있으므로 120+300=420ms로 더해서도 안 된다. 가장 최근 기록이 최고라면 120과 마지막 숫자가 같을 수 있다.</p>
+<ul class="study-points"><li>120ms는 10시 5분의 fork에 걸린 시간이다. </li><li>10시 10분에 조회한 상품의 GET에 걸린 시간이 아니다. </li><li>300ms는 과거 최고 기록일 수 있으므로 120+300=420ms로 더해서도 안 된다. </li><li>가장 최근 기록이 최고라면 120과 마지막 숫자가 같을 수 있다.</li></ul>
 <h2 id="lesson-3">3. 같은 초에 3번 느려져도 기록은 1개일 수 있다</h2>
-<p><code>LATENCY HISTORY fork</code>는 이전에 오래 걸린 fork 기록을 보여 준다. Redis 7.2에서는 같은 종류의 작업이 같은 초에 110ms, 120ms, 105ms 걸렸고 모두 기록할 조건을 넘겼다면 가장 큰 120ms 하나만 남긴다. 종류별로 최근 기록 160개까지만 저장한다.</p>
-<p>이 목록은 언제 어떤 종류의 일이 느렸는지 찾기에는 좋다. 하지만 주문마다 몇 ms 걸렸는지 일일이 써 둔 장부는 아니다. 느린 주문 전체 개수나 평균 응답 시간은 이 기록만으로 계산할 수 없다.</p>
+<ul class="study-points"><li><code>LATENCY HISTORY fork</code>는 이전에 오래 걸린 fork 기록을 보여 준다. </li><li>Redis 7.2에서는 같은 종류의 작업이 같은 초에 110ms, 120ms, 105ms 걸렸고 모두 기록할 조건을 넘겼다면 가장 큰 120ms 하나만 남긴다. </li><li>종류별로 최근 기록 160개까지만 저장한다.</li></ul>
+<ul class="study-points"><li>이 목록은 언제 어떤 종류의 일이 느렸는지 찾기에는 좋다. </li><li>하지만 주문마다 몇 ms 걸렸는지 일일이 써 둔 장부는 아니다. </li><li>느린 주문 전체 개수나 평균 응답 시간은 이 기록만으로 계산할 수 없다.</li></ul>
 <h2 id="lesson-4">4. 앱이 느린 시각과 이벤트가 발생한 시각 비교하기</h2>
-<p>앱에서 Redis 요청의 p99(100개 중 약 99개가 끝나는 데 걸린 시간)를 기록한다고 하자. p99가 높아진 시각에 어느 Redis 서버가 실제 요청을 처리했는지부터 확인한다. 로그마다 UTC와 한국 시간처럼 다른 시간대를 사용한다면 같은 시간대로 바꿔 비교한다.</p>
-<p>앱은 10시 10분에 느렸는데 Redis 기록에는 10시 5분의 fork만 남아 있다면 원인이 그것이라고 확정할 수 없다. 그 뒤 지연 기록 기능이 꺼져 있었는지, 작은 지연은 저장하지 않았는지, 기록이 이미 지워졌는지 살펴본다. 앱에서 Redis 연결 자체를 얻기 위해 기다렸을 수도 있다.</p>
-<p>같은 10시 10분의 SLOWLOG로 느린 명령을 보고, INFO로 파일 저장이나 메모리, 복제 상태도 확인한다. 앱 측에서도 연결을 얻을 때까지, 명령을 보내고 응답을 받을 때까지를 따로 잰다. 같은 초의 이벤트는 원인을 찾는 힌트지 그 자체만으로 원인을 확정하지 못한다.</p>
+<figure class="study-visual sv-timeline"><figcaption>10:10에 느렸다면 10:05 기록이 원인일까?</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">10:05</span><span class="sv-node-detail">fork 120ms가 기록됨</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">10:10</span><span class="sv-node-detail">앱에서 Redis 지연 발생</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">10:12</span><span class="sv-node-detail">LATENCY LATEST 조회</span></div></div><p class="sv-takeaway">10:10의 실제 서버 주소와 같은 시간대 SLOWLOG·앱 대기 시간 등 추가 기록을 확인해야 한다.</p></figure>
+<ul class="study-points"><li>앱에서 Redis 요청의 p99(100개 중 약 99개가 끝나는 데 걸린 시간)를 기록한다고 하자. </li><li>p99가 높아진 시각에 어느 Redis 서버가 실제 요청을 처리했는지부터 확인한다. </li><li>로그마다 UTC와 한국 시간처럼 다른 시간대를 사용한다면 같은 시간대로 바꿔 비교한다.</li></ul>
+<ul class="study-points"><li>앱은 10시 10분에 느렸는데 Redis 기록에는 10시 5분의 fork만 남아 있다면 원인이 그것이라고 확정할 수 없다. </li><li>그 뒤 지연 기록 기능이 꺼져 있었는지, 작은 지연은 저장하지 않았는지, 기록이 이미 지워졌는지 살펴본다. </li><li>앱에서 Redis 연결 자체를 얻기 위해 기다렸을 수도 있다.</li></ul>
+<ul class="study-points"><li>같은 10시 10분의 SLOWLOG로 느린 명령을 보고, INFO로 파일 저장이나 메모리, 복제 상태도 확인한다. </li><li>앱 측에서도 연결을 얻을 때까지, 명령을 보내고 응답을 받을 때까지를 따로 잰다. </li><li>같은 초의 이벤트는 원인을 찾는 힌트지 그 자체만으로 원인을 확정하지 못한다.</li></ul>
 <h2 id="lesson-5">5. 지연 기록이 나오지 않을 때 확인할 것</h2>
 <p>아래 로컬 실습에서 직접 기록을 읽어 보자. 느렸다고 기록할 일이 없었다면 결과가 비어 있어도 된다. 앱의 전체 응답 시간이 빨랐다는 증거는 아니다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">6. 실습: 지연 기록 설정과 실제 출력 조회</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편의 단일 테스트 Redis에서 조회한다. 실제 사건이 없다면 빈 결과가 정상일 수 있다. 운영에서 지연을 유발하지 않는다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>CONFIG GET latency-monitor-threshold</code></div><p class="redis-lab-expected"><strong>예상: </strong>0 또는 설정값 (밀리초)</p><p>현재 설정값이 0이면 기록하지 않는 상태다. 빈 결과를 보더라도 이 값부터 확인한다.</p></li><li><div class="redis-lab-command"><code>LATENCY LATEST</code></div><p class="redis-lab-expected"><strong>예상: </strong>이벤트 이름, 발생 Unix 시각, 지연 ms, 기록 최대값</p><p>무슨 일에서 언제 최근 몇 ms가 걸렸고 최고 기록은 얼마였는지 읽는다.</p></li><li><div class="redis-lab-command"><code>LATENCY HISTORY fork</code></div><p class="redis-lab-expected"><strong>예상: </strong>있다면 fork의 기록 배열</p><p>fork 이벤트가 기록됐다면 발생 Unix 시간과 지연(ms)을 읽는다. 기록이 없으면 빈 배열이 나올 수 있다.</p></li><li><div class="redis-lab-command"><code>SLOWLOG GET 5</code></div><p class="redis-lab-expected"><strong>예상: </strong>최근 느린 명령 기록</p><p>최근 기록된 느린 명령 최대 5개를 보여 준다. 시간은 µs이므로 1,000으로 나누면 ms다.</p></li></ol><div class="redis-lab-conclusion"><p>10시 5분 fork 기록만으로 10시 10분의 느린 앱 요청을 설명할 수는 없다. 요청이 느려진 시각의 기록을 찾자.</p></div><p class="redis-lab-proof"><strong>실제 확인: latency-monitor-threshold와 LATENCY LATEST를 조회했다. 사건이 없었던 기본 테스트 서버에서 빈 출력도 확인했다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
@@ -47,7 +50,7 @@
 <li><a href="#section-15">면접과 복습: 이유까지 설명하기</a></li>
 <li><a href="#section-16">배운 내용으로 직접 조사해 보기</a></li>
 <li><a href="#section-17">공식 문서와 실습 검증 범위</a></li></ol></details></aside><h3>1. 기록이 뜻하는 시간 범위</h3><details class="redis-topic"><summary><h2 id="section-1">최근 지연값과 과거 최대값 구별하기</h2>
-</summary><div class="redis-topic-body"><p>LATENCY LATEST에 fork, 1767229500 같은 시각 숫자, 8, 120이 차례로 나왔다고 하자. 마지막 숫자가 더 크더라도 최근 fork에 걸린 시간은 8ms다. 120ms는 서버 시작 또는 기록 초기화 이후의 최고 기록이다. 각 숫자의 뜻은 아래와 같다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>LATENCY LATEST에 fork, 1767229500 같은 시각 숫자, 8, 120이 차례로 나왔다고 하자. </li><li>마지막 숫자가 더 크더라도 최근 fork에 걸린 시간은 8ms다. </li><li>120ms는 서버 시작 또는 기록 초기화 이후의 최고 기록이다. </li><li>각 숫자의 뜻은 아래와 같다.</li></ul>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>첫째와 둘째 값</td><td>이벤트 이름과 마지막 표본의 시각이다.</td></tr>
 <tr><td>셋째 값 8</td><td>최근 기록한 지연은 8ms다.</td></tr>
 <tr><td>넷째 값 120</td><td>시작 또는 기록 초기화 이후 관찰한 최대 지연은 120ms다.</td></tr></tbody></table>
@@ -71,16 +74,16 @@
 <p>따라서 느린 GET만 찾으려고 하지 말고 그 앞에 Redis가 어떤 명령을 실행 중이었는지도 확인한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-3">요청 시간이 5ms라면 어디부터 어디까지 잰 걸까?</h2>
 </summary><div class="redis-topic-body"><p>Redis 요청이 5ms라고 기록했다면 앱이 연결을 얻기 시작한 때부터 쟀는지, Redis에서 명령을 실제 실행하는 시간만 쟀는지, 받은 값을 Java 객체로 변환하는 시간도 포함했는지 알아보자. 성공한 요청만 재면 실패한 요청은 보이지 않을 수 있다.</p>
-<p>평균은 모두의 시간을 더해 개수로 나눈 값이다. p99는 요청 100개를 짧은 시간부터 정렬했을 때 약 99번째까지의 시간이다. p99가 5ms라는 것은 측정한 요청 약 99%가 5ms 안에 끝났다는 말이지 앞으로 모든 요청을 보장한다는 뜻은 아니다. 요청 수가 적으면 계산값도 작은 변화에 크게 달라질 수 있다.</p>
+<ul class="study-points"><li>평균은 모두의 시간을 더해 개수로 나눈 값이다. </li><li>p99는 요청 100개를 짧은 시간부터 정렬했을 때 약 99번째까지의 시간이다. </li><li>p99가 5ms라는 것은 측정한 요청 약 99%가 5ms 안에 끝났다는 말이지 앞으로 모든 요청을 보장한다는 뜻은 아니다. </li><li>요청 수가 적으면 계산값도 작은 변화에 크게 달라질 수 있다.</li></ul>
 <p>예를 들어 100개는 5ms 이내로 성공했고 20개는 2초를 기다려 실패했는데 실패를 제외하면 성공 요청의 p99는 좋아 보인다. 고객 20명은 응답을 받지 못했다.</p>
-<p>그래서 성공과 실패, 타임아웃(정한 대기 시간 안에 답을 못 받은 경우)을 따로 센다. 타임아웃 뒤 Redis가 실제로 언제 작업을 끝냈는지 확인하지 못했다면 이것도 기록한다. Redis 서버 숫자만으로 앱의 전체 호출 시간을 계산할 수 없다.</p>
+<ul class="study-points"><li>그래서 성공과 실패, 타임아웃(정한 대기 시간 안에 답을 못 받은 경우)을 따로 센다. </li><li>타임아웃 뒤 Redis가 실제로 언제 작업을 끝냈는지 확인하지 못했다면 이것도 기록한다. </li><li>Redis 서버 숫자만으로 앱의 전체 호출 시간을 계산할 수 없다.</li></ul>
 <p>단위도 다르다. LATENCY는 ms, SLOWLOG는 µs(마이크로초), Java System.nanoTime()은 ns(나노초)를 사용한다. 1ms는 1,000µs다. SLOWLOG의 1000은 1ms에 해당하므로 ms 차트에 그대로 1000을 넣으면 1,000배 크게 보인다.</p>
 </div></details><h3>2. 모니터 설정과 저장 방식</h3><details class="redis-topic"><summary><h2 id="section-4">LATENCY 모니터가 Redis 내부 작업을 기록하는 방식</h2>
 </summary><div class="redis-topic-body"><p>Redis 안에는 시간이 얼마나 걸렸는지 재는 코드가 있고 느린 작업을 이름별로 기록한다. LATENCY 명령으로 그 기록을 읽는다.</p>
 <p>주문마다 번호를 붙여 접수부터 완료까지 저장하는 것과는 다르다. Redis가 구분해 둔 작업만 기록 대상으로 삼고 설정한 시간 조건을 충족할 때 남긴다.</p>
-<p>command는 일반 명령 실행, fast-command는 처리할 일이 상대적으로 적은 명령 실행, fork는 파일 저장용 자식 프로그램을 만드는 시간이 오래 걸린 경우다. 키 만료 정리와 메모리 확보, AOF 파일 쓰기에도 별도 이벤트 이름이 있다. 실제 서버 버전에서 어떤 이름을 쓰는지는 문서로 확인한다.</p>
+<ul class="study-points"><li>command는 일반 명령 실행, fast-command는 처리할 일이 상대적으로 적은 명령 실행, fork는 파일 저장용 자식 프로그램을 만드는 시간이 오래 걸린 경우다. </li><li>키 만료 정리와 메모리 확보, AOF 파일 쓰기에도 별도 이벤트 이름이 있다. </li><li>실제 서버 버전에서 어떤 이름을 쓰는지는 문서로 확인한다.</li></ul>
 <p>fork가 느렸다면 RAM의 크기, 주소 정보를 만들던 시간, 운영체제와 다른 프로그램의 CPU 사용량을 살펴본다. aof-write가 느렸다는 기록은 파일 쓰기 일이 오래 걸렸다는 말이지 SSD 자체가 고장 났다는 뜻은 아니다.</p>
-<p>Redis 7.2는 한 종류의 이벤트마다 최근 기록 160개까지 저장한다. 같은 초 안에 여러 번 느리면 그 초의 가장 큰 시간 하나를 기록한다. 개별 명령의 수와 각각 걸린 시간은 이 정보만으로 복원할 수 없다.</p>
+<ul class="study-points"><li>Redis 7.2는 한 종류의 이벤트마다 최근 기록 160개까지 저장한다. </li><li>같은 초 안에 여러 번 느리면 그 초의 가장 큰 시간 하나를 기록한다. </li><li>개별 명령의 수와 각각 걸린 시간은 이 정보만으로 복원할 수 없다.</li></ul>
 <p>기록 방식이나 이벤트 이름이 맞는지 확인하려면 Redis latency monitoring 공식 설명과 실제 서버 버전을 함께 본다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency-monitor/">Redis latency monitoring 공식 문서</a></p>
 </div></details><details class="redis-topic"><summary><h2 id="section-5">기록 160개는 160초가 아니다</h2>
 </summary><div class="redis-topic-body"><p>기록 기준이 2ms라고 가정하자. 같은 종류의 일이 같은 초 안에 2ms로 100번, 40ms로 1번 느리면 그 초의 기록에는 40ms 하나만 남는다.</p>
@@ -90,14 +93,14 @@
 <p>30일 동안의 앱 p99를 알려면 앱 요청을 실제로 재고 시간대별로 몇 ms 구간에 몇 건이 있었는지 집계한 값(히스토그램)을 모은다. LATENCY는 언제 Redis 내부 작업이 오래 걸렸는지 확인하는 용도다.</p>
 <p>어떤 명령이 느리게 실행됐는지와 일부 인자를 보려면 SLOWLOG를 읽는다. 키나 인자에 개인정보 같은 민감한 내용이 있을 수 있으므로 권한과 공유 범위를 먼저 확인한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-6">얼마나 느려졌을 때 기록하도록 할까?</h2>
-</summary><div class="redis-topic-body"><p>쇼핑몰 전체 API의 p99를 100ms 이하로 유지하려는 목표가 있다고 하자. Redis 지연 기록 기준도 100ms면 될까? 앱에서 인증하고 DB를 읽고 다른 API를 호출하는 시간도 100ms 안에 들어가야 한다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>쇼핑몰 전체 API의 p99를 100ms 이하로 유지하려는 목표가 있다고 하자. </li><li>Redis 지연 기록 기준도 100ms면 될까? </li><li>앱에서 인증하고 DB를 읽고 다른 API를 호출하는 시간도 100ms 안에 들어가야 한다.</li></ul>
 <p>Redis 내부 작업에서 이미 80ms를 소비했다면 나머지 과정에 쓸 수 있는 시간은 20ms밖에 되지 않는다. 사용자가 받아들일 전체 목표 응답 시간을 SLO라고 하는데, 내부에서 사용할 시간을 어떻게 나눌지 먼저 본다.</p>
 <p>그렇다고 Redis의 기록 기준을 무조건 1ms로 낮추면 평소에도 생기던 작은 시간 변동이 많아져 정말 문제인 기록을 찾기 어려워질 수도 있다.</p>
 <p>평소 요청이 몇 건 들어오고 각 구간에 얼마나 걸리는지, 어떤 Redis 명령을 보내는지, 서버 상태는 어땠는지 살핀다. 업무에 영향이 있는 지연을 남길 기준을 정해 승인된 곳에서 테스트하고 언제 왜 바꿨는지 기록한다.</p>
 <p><code>latency-monitor-threshold</code>가 0이면 LATENCY 기록 기능을 꺼 둔 것이다.</p>
 <p>결과가 없다면 실제 설정값, 그때 기능이 켜져 있었는지, 기준을 넘긴 이벤트가 있었는지 확인한다. 느린 일이 없었다는 것과 느린 일을 기록하지 않았다는 것은 다르다.</p>
 </div></details><h3>3. 앱과 Redis 지표를 함께 확인</h3><details class="redis-topic"><summary><h2 id="section-7">실제 서버 상태는 읽기 명령부터 확인한다</h2>
-</summary><div class="redis-topic-body"><p>아래는 승인된 서버에서 정보를 읽는 명령이다. Redis 버전과 서비스, 계정 권한에 따라 명령을 지원하지 않을 수 있다. 비밀번호를 명령 기록에 남기지 말고 관리형 서비스에서 막은 CONFIG 명령도 우회하지 않는다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>아래는 승인된 서버에서 정보를 읽는 명령이다. </li><li>Redis 버전과 서비스, 계정 권한에 따라 명령을 지원하지 않을 수 있다. </li><li>비밀번호를 명령 기록에 남기지 말고 관리형 서비스에서 막은 CONFIG 명령도 우회하지 않는다.</li></ul>
 <pre><code class="language-text">INFO server
 INFO clients
 INFO stats
@@ -112,18 +115,18 @@ LATENCY DOCTOR
 SLOWLOG LEN
 SLOWLOG GET 10
 </code></pre>
-<p>문제가 생겼다면 먼저 필요한 값부터 1회 조회한다. INFO도 Redis가 처리할 요청이므로 모든 수집 프로그램이 아주 자주 실행하면 일을 더 만들 수 있다. MONITOR는 실행되는 명령을 구독하므로 운영 서버에서 항상 켜 놓고 성능을 재지 않는다.</p>
+<ul class="study-points"><li>문제가 생겼다면 먼저 필요한 값부터 1회 조회한다. </li><li>INFO도 Redis가 처리할 요청이므로 모든 수집 프로그램이 아주 자주 실행하면 일을 더 만들 수 있다. </li><li>MONITOR는 실행되는 명령을 구독하므로 운영 서버에서 항상 켜 놓고 성능을 재지 않는다.</li></ul>
 <p>SLOWLOG를 읽으면 느린 명령의 이름이나 인자가 보일 수 있다. 상품 번호와 사용자 번호를 키 이름에 넣었다면 화면에 찍힐 수도 있다.</p>
 <p>필요한 로그만 보관하고 다른 곳에 전달할 때는 민감한 값을 가린다. 읽을 권한이 있다고 모든 원본 로그를 밖에 공개할 권한이 생기는 것은 아니다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-8">SLOWLOG, LATENCY, INFO는 각각 무엇을 보여 줄까?</h2>
-</summary><div class="redis-topic-body"><p>예를 들어 재고를 조회하는 데 100ms(0.1초)가 걸렸다고 하자. 실제로 Redis가 재고를 찾는 데는 1ms만 걸렸고 99ms는 다른 명령이 끝나기를 기다리는 데 걸렸을 수도 있다. SLOWLOG는 Redis가 명령 자체를 실행하면서 오래 걸린 경우를 기록한다. 그래서 조회가 느렸더라도 SLOWLOG에 그 명령이 없을 수 있다. <a href="https://redis.io/docs/latest/commands/slowlog-get/">SLOWLOG GET 공식 설명</a>에서 기록 범위를 확인한다.</p>
-<p>LATENCY는 fork나 AOF 파일 쓰기처럼 Redis 내부에서 오래 걸린 작업을 기록한다. GET은 SLOWLOG에 없는데 GET이 늦었던 같은 시각에 fork 기록이 있다면 파일 저장에 무슨 일이 있었는지 살펴볼 수 있다. LATENCY가 비어 있으면 설정이 꺼져 있는지, 기록 기준이 얼마인지 먼저 본다.</p>
-<p>INFO는 지금의 Redis 상태와 Redis 시작 이후 계속 더해 온 숫자(누적 카운터)를 보여 준다. 예를 들어 키 만료 수가 100에서 120으로 늘었다면 그 사이에 20개가 만료됐다. Redis가 재시작하면 숫자가 초기화될 수 있으므로 이때 이전 수를 그냥 빼지 않는다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>예를 들어 재고를 조회하는 데 100ms(0.1초)가 걸렸다고 하자. </li><li>실제로 Redis가 재고를 찾는 데는 1ms만 걸렸고 99ms는 다른 명령이 끝나기를 기다리는 데 걸렸을 수도 있다. </li><li>SLOWLOG는 Redis가 명령 자체를 실행하면서 오래 걸린 경우를 기록한다. </li><li>그래서 조회가 느렸더라도 SLOWLOG에 그 명령이 없을 수 있다. <a href="https://redis.io/docs/latest/commands/slowlog-get/">SLOWLOG GET 공식 설명</a>에서 기록 범위를 확인한다.</li></ul>
+<ul class="study-points"><li>LATENCY는 fork나 AOF 파일 쓰기처럼 Redis 내부에서 오래 걸린 작업을 기록한다. </li><li>GET은 SLOWLOG에 없는데 GET이 늦었던 같은 시각에 fork 기록이 있다면 파일 저장에 무슨 일이 있었는지 살펴볼 수 있다. </li><li>LATENCY가 비어 있으면 설정이 꺼져 있는지, 기록 기준이 얼마인지 먼저 본다.</li></ul>
+<ul class="study-points"><li>INFO는 지금의 Redis 상태와 Redis 시작 이후 계속 더해 온 숫자(누적 카운터)를 보여 준다. </li><li>예를 들어 키 만료 수가 100에서 120으로 늘었다면 그 사이에 20개가 만료됐다. </li><li>Redis가 재시작하면 숫자가 초기화될 수 있으므로 이때 이전 수를 그냥 빼지 않는다.</li></ul>
 <p>CPU 평균이 20%여도 명령을 실행하는 특정 CPU 코어 또는 스레드(프로그램의 작업 흐름)에 일이 몰려 있을 수 있다. RAM에 데이터가 없다가 SSD에서 읽어 와야 하는 경우도 전체 RAM 사용량만 보고는 알 수 없다.</p>
 <p>예를 들어 14시 03분 10초에 앱 p99가 커지고 같은 초에 fork 기록이 남았다. INFO persistence에도 그때 파일 저장이 시작됐다고 나왔다고 하자.</p>
 <p>큰 명령이 SLOWLOG에 없었다면 파일 저장 관련 지연을 조사한다. 이 기록만으로 fork를 원인으로 확정할 수는 없다. 같은 시각의 운영체제 CPU, RAM과 디스크 기록도 확인한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-9">Java 예제: 발생 시각과 걸린 시간 따로 기록하기</h2>
-</summary><div class="redis-topic-body"><p>오후 2시 30분은 달력의 실제 시각이고 120ms는 작업에 걸린 시간이다. Java에서는 시작과 끝에 <code>System.nanoTime()</code>을 호출해 같은 JVM 안에서 두 값의 차이를 계산하면 경과 시간을 잴 수 있다. 여러 서버의 로그를 맞춰 볼 때는 <code>Instant.now()</code> 같은 방법으로 실제 시작 시각을 따로 기록한다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>오후 2시 30분은 달력의 실제 시각이고 120ms는 작업에 걸린 시간이다. </li><li>Java에서는 시작과 끝에 <code>System.nanoTime()</code>을 호출해 같은 JVM 안에서 두 값의 차이를 계산하면 경과 시간을 잴 수 있다. </li><li>여러 서버의 로그를 맞춰 볼 때는 <code>Instant.now()</code> 같은 방법으로 실제 시작 시각을 따로 기록한다.</li></ul>
 <pre><code class="language-java">import java.time.Instant;
 import java.util.concurrent.Callable;
 
@@ -149,13 +152,13 @@ public final class ObservedCall {
     }
 }
 </code></pre>
-<p>아래 Java 코드는 요청이 시작된 시각과 실제 기다린 시간을 따로 적는 예시다. 저장 함수가 실패했다고 원래 업무 요청의 오류가 바뀌면 안 된다. 로그를 보내는 임시 공간이 다 찼을 때 어떻게 할지도 정해야 한다. 매 요청마다 파일이 실제 SSD에 저장될 때까지 기다리면 측정 자체가 Redis 호출을 늦출 수 있다. 집계 이름(태그)에 고객 ID를 넣으면 고객마다 다른 그룹이 생겨 저장할 수치가 너무 많아진다. 이런 문제를 cardinality 증가라고 하며, GET_PRODUCT_CACHE처럼 정해진 업무 이름을 쓴다.</p>
-<p>비동기 Redis 클라이언트에서 call.call()이 Future(나중에 결과를 받을 수 있는 객체)를 곧바로 반환했다면 실제 Redis 요청은 아직 진행 중일 수 있다. 요청 완료 시 실행되는 함수(callback)에서 끝 시간을 기록한다. callback도 실행을 기다릴 수 있으므로 어떤 구간까지 포함됐는지 확인한다.</p>
-<p>기존 로컬 Redis 실습에서 GET/SET, TTL, INCR, 명령을 묶어 보내는 pipeline의 응답 순서, MULTI와 Lua 오류 동작 등을 확인했다. 아래 Java 코드는 측정법 설명용이며 실제 운영 지연 분포나 LATENCY 이벤트를 생성해서 검증한 결과는 아니다. 실제 실행한 시험은 저장소 learning/redis/lab-checks.json을 보면 된다.</p>
+<ul class="study-points"><li>아래 Java 코드는 요청이 시작된 시각과 실제 기다린 시간을 따로 적는 예시다. </li><li>저장 함수가 실패했다고 원래 업무 요청의 오류가 바뀌면 안 된다. </li><li>로그를 보내는 임시 공간이 다 찼을 때 어떻게 할지도 정해야 한다. </li><li>매 요청마다 파일이 실제 SSD에 저장될 때까지 기다리면 측정 자체가 Redis 호출을 늦출 수 있다. </li><li>집계 이름(태그)에 고객 ID를 넣으면 고객마다 다른 그룹이 생겨 저장할 수치가 너무 많아진다. </li><li>이런 문제를 cardinality 증가라고 하며, GET_PRODUCT_CACHE처럼 정해진 업무 이름을 쓴다.</li></ul>
+<ul class="study-points"><li>비동기 Redis 클라이언트에서 call.call()이 Future(나중에 결과를 받을 수 있는 객체)를 곧바로 반환했다면 실제 Redis 요청은 아직 진행 중일 수 있다. </li><li>요청 완료 시 실행되는 함수(callback)에서 끝 시간을 기록한다. </li><li>callback도 실행을 기다릴 수 있으므로 어떤 구간까지 포함됐는지 확인한다.</li></ul>
+<ul class="study-points"><li>기존 로컬 Redis 실습에서 GET/SET, TTL, INCR, 명령을 묶어 보내는 pipeline의 응답 순서, MULTI와 Lua 오류 동작 등을 확인했다. </li><li>아래 Java 코드는 측정법 설명용이며 실제 운영 지연 분포나 LATENCY 이벤트를 생성해서 검증한 결과는 아니다. </li><li>실제 실행한 시험은 저장소 learning/redis/lab-checks.json을 보면 된다.</li></ul>
 </div></details><h3>4. 가상의 지연 사례 따라가기</h3><details class="redis-topic"><summary><h2 id="section-10">예제 A: 일부 요청만 느려졌다면?</h2>
 </summary><div class="redis-topic-body"><p>평소 앱 Redis 호출 p50이 1ms, p99가 4ms였다. p50은 요청 중 약 절반이 끝나는 시간이다. 어느 1분 동안 p50은 여전히 1ms인데 p99가 60ms로 늘었다고 하자. 예시 수치다.</p>
 <p>평소처럼 빠른 요청도 많았지만 일부 고객의 요청은 오래 걸렸다는 뜻이다. 평균만 확인하면 느렸던 고객을 놓칠 수 있다.</p>
-<p>모든 앱 서버가 동시에 느려졌다면 공통 Redis나 네트워크 상태를 살펴본다. Java 앱 1대만 느리다면 앱의 JVM(자바 프로그램의 실행 환경), GC(필요 없는 객체를 치우는 일), CPU 제한, 작업 대기열, 연결 풀(재사용할 연결 모음)을 먼저 본다.</p>
+<ul class="study-points"><li>모든 앱 서버가 동시에 느려졌다면 공통 Redis나 네트워크 상태를 살펴본다. </li><li>Java 앱 1대만 느리다면 앱의 JVM(자바 프로그램의 실행 환경), GC(필요 없는 객체를 치우는 일), CPU 제한, 작업 대기열, 연결 풀(재사용할 연결 모음)을 먼저 본다.</li></ul>
 <p>한 앱만 느렸더라도 Redis와 관련이 아예 없다고 할 수는 없다. 그 앱만 다른 Redis 서버에 접속하거나 아주 큰 상품 데이터를 조회했을 수 있다.</p>
 <p>앱과 Redis 사이 시계가 몇 초 어긋나거나 그래프가 1분 단위로 묶인 경우도 있다. 시간대를 맞추고 원래 로그의 앞뒤를 확인한다.</p>
 <p>조사 시간을 너무 넓히면 전혀 관계 없는 이벤트가 원인처럼 보일 수 있다. 시간을 더 넓혀 본 이유와 시계 차이도 기록한다.</p>
@@ -168,7 +171,7 @@ public final class ObservedCall {
 <p>앱에서 연결을 가져오는 시간, 사용 중인 연결 수, 연결이 돌아오기를 기다리는 요청 수, 대기하다 시간이 초과된 요청 수를 같은 시각에 기록한다.</p>
 <p>명령 종류와 앱 스레드 상태도 확인한다. 연결 풀 설정을 바꾸고 전체 응답 시간과 실패 비율을 비교하되 전후에 요청 수와 종류가 같았는지도 확인한다.</p>
 </div></details><h3>5. 안전한 실습과 조사 기록</h3><details class="redis-topic"><summary><h2 id="section-12">실습: 서버에 억지로 지연을 만들지 않는다</h2>
-</summary><div class="redis-topic-body"><p>운영 Redis가 정말 느려지는지 보려고 오래 걸리는 Lua 스크립트, DEBUG SLEEP, 수많은 키를 찾는 KEYS를 실행하지 않는다. 실제 고객까지 기다릴 수 있다. 저장소의 scripts/check-redis-lab.py는 별도 포트와 비밀번호를 사용해 만든 Redis에서 기본 명령을 검사하고 자신이 만든 프로그램만 종료하는 도구다. 지연을 억지로 만드는 기능이 아니다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>운영 Redis가 정말 느려지는지 보려고 오래 걸리는 Lua 스크립트, DEBUG SLEEP, 수많은 키를 찾는 KEYS를 실행하지 않는다. </li><li>실제 고객까지 기다릴 수 있다. </li><li>저장소의 scripts/check-redis-lab.py는 별도 포트와 비밀번호를 사용해 만든 Redis에서 기본 명령을 검사하고 자신이 만든 프로그램만 종료하는 도구다. </li><li>지연을 억지로 만드는 기능이 아니다.</li></ul>
 <p>LATENCY를 실습하려면 자신만 쓰는 폐기용 Redis를 준비한다. 기록 기준을 낮춰 제한된 수의 일반 명령만 실행하고 지연 기록을 조회한다.</p>
 <p>기준을 넘긴 일이 없으면 빈 출력이 나올 수 있다. 설정이 활성화됐는지와 기준값을 확인하고 빈 출력도 그대로 시험 결과에 적자.</p>
 <pre><code class="language-text"># 아래는 전용 일회성 인스턴스의 설정 예시이며 운영 변경 명령이 아니다.
@@ -188,7 +191,7 @@ LATENCY DOCTOR
 <p>다른 사람이 쓰는 Redis에 SHUTDOWN이나 FLUSHALL을 보내 서버를 끄거나 데이터를 지우면 안 된다. 기록이 안 나온다고 부하를 무한히 늘리지 않고 비밀번호도 남기지 않는다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-13">장애 조사 기록과 개선 전후 비교하기</h2>
 </summary><div class="redis-topic-body"><p>장애를 조사했다면 관찰한 사실부터 적는다. 예를 들어 14시 05분 UTC에 API p99가 커졌다는 것은 그래프로 확인할 수 있는 사실이다.</p>
-<p>같은 순간 파일 저장이 시작해 느렸을 것이라는 말은 추측이다. 비슷한 데이터로 실습을 해 보겠다는 것은 계획이고, 실제 실습에서 같은 기록이 나왔다는 말만 결과다. 이를 구분해 두면 나중에 다른 원인이 나와도 무엇을 조사했는지 다시 확인할 수 있다.</p>
+<ul class="study-points"><li>같은 순간 파일 저장이 시작해 느렸을 것이라는 말은 추측이다. </li><li>비슷한 데이터로 실습을 해 보겠다는 것은 계획이고, 실제 실습에서 같은 기록이 나왔다는 말만 결과다. </li><li>이를 구분해 두면 나중에 다른 원인이 나와도 무엇을 조사했는지 다시 확인할 수 있다.</li></ul>
 <p>LATENCY RESET과 SLOWLOG RESET은 Redis가 지금까지 기록한 지연 자료를 없앤다. 조사 전에 실행하면 기록이 사라져 원인을 찾기 어려워진다.</p>
 <p>필요한 자료를 보관하고 권한과 목적이 명확한 경우에만 초기화를 한다. Redis를 다시 시작하게 됐다면 프로그램 번호(PID), 서버가 켜져 있던 시간(uptime), 설정 변경 시간을 전후로 남긴다.</p>
 <p>변경 전후의 명령 수와 종류를 같게 두고, 성공률과 타임아웃, p50(절반이 끝난 시간), p95(약 95%가 끝난 시간), p99를 비교한다. LATENCY 이벤트도 함께 본다.</p>
@@ -309,11 +312,11 @@ LATENCY DOCTOR
 
 <details class="redis-topic"><summary><h2 id="section-16">배운 내용으로 직접 조사해 보기</h2>
 </summary><div class="redis-topic-body"><p>내가 쓰는 앱에서 Redis 시간을 잴 때 연결을 얻는 시점부터인지, 명령을 보낸 뒤부터인지 확인한다. 비동기 결과가 실제 완료되고 객체로 변환하는 작업까지 포함하는지도 적는다.</p>
-<p>앱 코드를 확인하지 않았으면 추정이라고 적는다. 이어서 LATENCY가 빈 결과인 이유를 3가지 이상 생각해 보자. 기록 기능이 꺼져 있거나 시간이 기준보다 작았거나 과거 기록이 지워졌을 수도 있다.</p>
-<p>가상 상황을 하나 만들어 보자. 10시에 한 Java 앱 서버에서만 p99가 높아졌다. 연결 대기가 늘었고 Redis의 LATENCY에는 기록이 없다. 어떤 정보부터 읽을지 순서대로 5단계를 써 본다.</p>
+<ul class="study-points"><li>앱 코드를 확인하지 않았으면 추정이라고 적는다. </li><li>이어서 LATENCY가 빈 결과인 이유를 3가지 이상 생각해 보자. </li><li>기록 기능이 꺼져 있거나 시간이 기준보다 작았거나 과거 기록이 지워졌을 수도 있다.</li></ul>
+<ul class="study-points"><li>가상 상황을 하나 만들어 보자. </li><li>10시에 한 Java 앱 서버에서만 p99가 높아졌다. </li><li>연결 대기가 늘었고 Redis의 LATENCY에는 기록이 없다. </li><li>어떤 정보부터 읽을지 순서대로 5단계를 써 본다.</li></ul>
 <p>운영 설정을 바꾸기 전에 실제 값을 읽고 어떤 이유로 그렇게 생각했는지 적는다. fork를 의심했는데 그때 파일 저장도 안 했고 네트워크 지연만 늘었다면 네트워크도 조사해야 한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-17">공식 문서와 실습 검증 범위</h2>
-</summary><div class="redis-topic-body"><p>주요 원문은 제공된 22장과 <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency-monitor/">Redis latency monitoring</a> 문서이며 2026-10-21 집필 시 공식 페이지 접근을 확인했다. 보조 자료는 <a href="https://redis.io/docs/latest/commands/latency-latest/">LATENCY LATEST</a>, <a href="https://redis.io/docs/latest/commands/latency-history/">LATENCY HISTORY</a>, <a href="https://redis.io/docs/latest/commands/slowlog/">SLOWLOG</a>, <a href="https://redis.io/docs/latest/commands/info/">INFO</a>다. 실제 사용하는 Redis 버전에서 해당 동작을 지원하는지 확인한다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>주요 원문은 제공된 22장과 <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency-monitor/">Redis latency monitoring</a> 문서이며 2026-10-21 집필 시 공식 페이지 접근을 확인했다. </li><li>보조 자료는 <a href="https://redis.io/docs/latest/commands/latency-latest/">LATENCY LATEST</a>, <a href="https://redis.io/docs/latest/commands/latency-history/">LATENCY HISTORY</a>, <a href="https://redis.io/docs/latest/commands/slowlog/">SLOWLOG</a>, <a href="https://redis.io/docs/latest/commands/info/">INFO</a>다. </li><li>실제 사용하는 Redis 버전에서 해당 동작을 지원하는지 확인한다.</li></ul>
 <p>이 글의 사례와 수치는 설명용이다. 실제 운영 장애나 AOF 지연을 재현한 결과는 아니다. 로컬에서 검증한 범위는 Java 21 및 Redis 7.2.5의 기본 명령과 오류 처리다.</p>
 <p>다음 23편에서는 Redis의 처리량(1초에 몇 개의 명령을 처리하는지)과 응답 시간(명령 하나에 얼마나 걸리는지)을 성능 시험에서 어떻게 읽는지 다룬다.</p>
 </div></details></details><p class="scope">상황과 수치는 이해를 돕기 위한 예시입니다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-21.html">← 21 · Redis는 파일 저장 중 왜 느려지고 메모리도 늘어날까?</a><a href="/posts/redis-study-23.html">23 · Redis 성능 측정: 초당 요청 수가 많으면 더 빠른 서버일까? →</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

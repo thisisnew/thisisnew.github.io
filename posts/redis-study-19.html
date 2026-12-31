@@ -1,30 +1,33 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis A가 고장 난 동안 B가 대신 주문을 처리했다. A를 다시 켜면 어느 서버의 데이터를 기준으로 삼아야 할까?"><title>Redis 19 · Redis Cluster: 고장 났던 서버가 다시 돌아오면 어떻게 될까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-19.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 19 / 30 · 기초부터 읽기</p><h1>Redis Cluster: 고장 났던 서버가 다시 돌아오면 어떻게 될까?</h1><p class="lead">Redis A가 고장 난 동안 B가 대신 주문을 처리했다. A를 다시 켜면 어느 서버의 데이터를 기준으로 삼아야 할까?</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">A는 재고 9개를 기록한 상태에서 꺼졌다. 복제 서버 B가 대신 주문을 받으면서 재고가 8개로 줄었다. 몇 분 후 A를 켰더니 예전에 저장한 재고 9개가 남아 있다. A와 B의 재고가 다르다. 어느 값이 맞을까? Redis는 어떤 기준으로 결정할까?</p>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis A가 고장 난 동안 B가 대신 주문을 처리했다. A를 다시 켜면 어느 서버의 데이터를 기준으로 삼아야 할까?"><title>Redis 19 · Redis Cluster: 고장 났던 서버가 다시 돌아오면 어떻게 될까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-19.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 19 / 30 · 기초부터 읽기</p><h1>Redis Cluster: 고장 났던 서버가 다시 돌아오면 어떻게 될까?</h1><p class="lead">Redis A가 고장 난 동안 B가 대신 주문을 처리했다. A를 다시 켜면 어느 서버의 데이터를 기준으로 삼아야 할까?</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">A는 재고 9개를 기록한 상태에서 꺼졌다. 복제 서버 B가 대신 주문을 받으면서 재고가 8개로 줄었다. 몇 분 후 A를 켰더니 예전에 저장한 재고 9개가 남아 있다. A와 B의 재고가 다르다. 어느 값이 맞을까? Redis는 어떤 기준으로 결정할까?</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>configEpoch는 슬롯 담당자가 바뀐 순서를 나타낸다.</li><li>옛 서버는 새 담당 정보를 받고 기존 슬롯을 모두 잃으면 보통 새 주 서버의 복제본이 된다.</li><li>복구 후 주문 DB와 누락 여부를 비교한다.</li></ul></div>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">1. 슬롯을 맡는 정보와 재고 값은 서로 다르다</h2>
-<p>Redis Cluster는 값을 찾는 이름(키)으로 번호를 계산한다. 이 번호를 슬롯이라 한다. 각 슬롯을 맡는 주 서버 목록을 슬롯 맵이라고 한다. 이외에도 서버마다 붙은 고유 이름(ID), 연결할 주소, 어느 복제 서버가 어느 주 서버의 값을 따라오는지 등의 정보를 기억한다.</p><p>A는 42번 슬롯을 맡던 주 서버였다. A가 고장 나고 B가 대신 42번을 맡게 되는 일을 장애 전환(failover)이라고 한다. A가 돌아왔을 때 자신이 과거에 담당자였다는 사실을 기억할 수 있다. Redis들은 이 정보와 새 담당 정보 중 어느 것이 더 최근인지 숫자로 비교한다. 그 숫자가 구성 버전(configEpoch)이다.</p>
+<ul class="study-points"><li>Redis Cluster는 값을 찾는 이름(키)으로 번호를 계산한다. </li><li>이 번호를 슬롯이라 한다. </li><li>각 슬롯을 맡는 주 서버 목록을 슬롯 맵이라고 한다. </li><li>이외에도 서버마다 붙은 고유 이름(ID), 연결할 주소, 어느 복제 서버가 어느 주 서버의 값을 따라오는지 등의 정보를 기억한다.</li></ul><ul class="study-points"><li>A는 42번 슬롯을 맡던 주 서버였다. </li><li>A가 고장 나고 B가 대신 42번을 맡게 되는 일을 장애 전환(failover)이라고 한다. </li><li>A가 돌아왔을 때 자신이 과거에 담당자였다는 사실을 기억할 수 있다. </li><li>Redis들은 이 정보와 새 담당 정보 중 어느 것이 더 최근인지 숫자로 비교한다. </li><li>그 숫자가 구성 버전(configEpoch)이다.</li></ul>
 <p>42번 슬롯을 원래 A가 맡았고 장애 뒤 B가 맡았다고 하자. 아래 숫자는 예시다.</p>
 <table><thead><tr><th>정보</th><th>A가 멈추기 직전</th><th>B가 새 primary가 된 뒤</th></tr></thead><tbody><tr><td>42번 슬롯 담당</td><td>A</td><td>B</td></tr><tr><td>슬롯 담당 구성 버전</td><td>7</td><td>8</td></tr><tr><td>상품 재고</td><td>9</td><td>8</td></tr></tbody></table>
 <p>표의 위쪽은 누가 42번 슬롯을 맡는지와 그 정보의 버전이고 재고는 앱이 저장한 값이다. 성격이 서로 다르다. A를 다시 켰을 때 디스크에 기록한 자기 역할과 값을 읽었다고, 자신이 꺼져 있던 동안 다른 서버가 어떤 일을 했는지까지 알지는 못한다.</p>
 
 <h2 id="lesson-2">2. A는 B가 새 담당자라는 사실을 어떻게 알까?</h2>
-<p>A와 B가 둘 다 자신이 42번을 맡는다고 주장한다고 하자. A는 지난번 담당 정보의 버전 7을 기억한다. B는 정상적으로 장애 전환을 마쳤기 때문에 8번이라는 더 큰 구성 버전을 가진다. 버전 8이 최근의 담당 정보다.</p>
-<p>Redis끼리는 cluster bus라는 연결에서 PING과 PONG 메시지를 주고받는다. 자신이 아는 다른 Redis의 상태도 일부 전하는 방법을 gossip이라고 한다. A가 다시 연결되면 B가 버전 8로 슬롯을 맡았다는 소식을 듣는다. 예전 정보를 주장하는 서버에게 UPDATE 메시지로 새 정보를 알려 줄 수도 있다. A의 버전 7로 B의 버전 8을 덮어쓰지는 않는다.</p>
-<p>버전 8은 재고가 8개라거나 주문을 8건 받았다는 숫자가 아니다. 둘의 숫자가 우연히 같았을 뿐, 버전은 누가 슬롯을 맡는지 나타낸다. B가 실제 주문 내용을 빠짐없이 복사했는지는 따로 확인해야 한다.</p>
+<figure class="study-visual sv-compare"><figcaption>다시 켠 A와 새 주 서버 B 중 누가 42번 슬롯을 맡을까?</figcaption><div class="sv-compare"><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">돌아온 A</span><span class="sv-node-detail">configEpoch 7 / 옛 재고 9개</span></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">새 주 서버 B</span><span class="sv-node-detail">configEpoch 8 / 현재 재고 8개</span></div></div><p class="sv-takeaway">구성 번호 8이 더 최근이다. 숫자 8은 재고나 주문 수를 표시한 것이 아니다.</p></figure>
+<ul class="study-points"><li>A와 B가 둘 다 자신이 42번을 맡는다고 주장한다고 하자. </li><li>A는 지난번 담당 정보의 버전 7을 기억한다. </li><li>B는 정상적으로 장애 전환을 마쳤기 때문에 8번이라는 더 큰 구성 버전을 가진다. </li><li>버전 8이 최근의 담당 정보다.</li></ul>
+<ul class="study-points"><li>Redis끼리는 cluster bus라는 연결에서 PING과 PONG 메시지를 주고받는다. </li><li>자신이 아는 다른 Redis의 상태도 일부 전하는 방법을 gossip이라고 한다. </li><li>A가 다시 연결되면 B가 버전 8로 슬롯을 맡았다는 소식을 듣는다. </li><li>예전 정보를 주장하는 서버에게 UPDATE 메시지로 새 정보를 알려 줄 수도 있다. </li><li>A의 버전 7로 B의 버전 8을 덮어쓰지는 않는다.</li></ul>
+<ul class="study-points"><li>버전 8은 재고가 8개라거나 주문을 8건 받았다는 숫자가 아니다. </li><li>둘의 숫자가 우연히 같았을 뿐, 버전은 누가 슬롯을 맡는지 나타낸다. </li><li>B가 실제 주문 내용을 빠짐없이 복사했는지는 따로 확인해야 한다.</li></ul>
 
 <h2 id="lesson-3">3. 돌아온 A는 다시 주 서버가 될까, B의 복제 서버가 될까?</h2>
-<p>B가 A의 마지막 슬롯까지 맡았다고 하자. A는 다른 Redis로부터 새 담당 정보를 받은 뒤 일반적으로 B의 복제 서버(replica)가 된다. 그러면 A가 가지고 있던 예전 재고 9를 B에 덮어쓰는 것이 아니라 B의 현재 값 8을 복사해 온다. A와 B에서 각자 받았던 주문을 업무 조건에 맞춰 합쳐 주는 것은 아니다.</p>
+<figure class="study-visual sv-flow"><figcaption>돌아온 A에서 B의 값으로 바뀌는 과정</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">A가 재시작</span><span class="sv-node-detail">자기 옛 역할과 재고 9개</span></div><div class="sv-edge"><span>최신 담당 정보를 알게 됨</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">다른 Redis와 통신</span><span class="sv-node-detail">B가 42번 새 담당임을 확인</span></div><div class="sv-edge"><span>필요한 변경 또는 전체 복제</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">A가 B의 복제 서버</span><span class="sv-node-detail">B의 값 8개를 받아 옴</span></div></div><p class="sv-takeaway">A와 B의 주문을 업무 규칙으로 자동 합쳐 주지는 않는다.</p></figure>
+<ul class="study-points"><li>B가 A의 마지막 슬롯까지 맡았다고 하자. </li><li>A는 다른 Redis로부터 새 담당 정보를 받은 뒤 일반적으로 B의 복제 서버(replica)가 된다. </li><li>그러면 A가 가지고 있던 예전 재고 9를 B에 덮어쓰는 것이 아니라 B의 현재 값 8을 복사해 온다. </li><li>A와 B에서 각자 받았던 주문을 업무 조건에 맞춰 합쳐 주는 것은 아니다.</li></ul>
 <ol><li>A가 다시 통신하면서 B가 최신 슬롯 담당자라는 정보를 받는다.</li><li>A가 더 이상 자신의 슬롯을 갖고 있지 않으면 새로운 복제 관계가 구성된다.</li><li>필요한 변경 기록 또는 전체 데이터를 B로부터 받아 현재 데이터와 맞춘다.</li></ol><figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">A가 꺼졌다가 돌아오는 전체 과정</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">장애 전</span><span class="redis-diagram-value">A가 42번 슬롯을 담당하고 B는 A의 데이터를 복제</span></li><li><span class="redis-diagram-label">장애 기간</span><span class="redis-diagram-value">B가 새 주 서버가 되어 42번 슬롯을 담당</span></li><li><span class="redis-diagram-label">A 복귀</span><span class="redis-diagram-value">다른 Redis를 통해 B가 최신 담당 서버임을 알게 됨</span></li><li><span class="redis-diagram-label">데이터 다시 복제</span><span class="redis-diagram-value">A가 B의 복제 서버가 되어 현재 데이터를 따라감</span></li></ol><p class="redis-diagram-note">서버 이름과 숫자는 가상의 예다.</p></figure>
-<p>B의 변경 기록이 충분히 남아 있고 A가 이전에 어디까지 받았는지 확인할 수 있다면 못 받은 변경만 이어 받는다. 이를 부분 동기화라고 한다. 이어 받을 수 없다면 B의 데이터 전체를 다시 전송한다(전체 동기화). 전에 A에서만 받은 주문은 새로 복제하는 과정에서 사라질 수 있으므로 실제 주문·재고 기록을 MySQL 등에서 비교한다.</p>
+<ul class="study-points"><li>B의 변경 기록이 충분히 남아 있고 A가 이전에 어디까지 받았는지 확인할 수 있다면 못 받은 변경만 이어 받는다. </li><li>이를 부분 동기화라고 한다. </li><li>이어 받을 수 없다면 B의 데이터 전체를 다시 전송한다(전체 동기화). </li><li>전에 A에서만 받은 주문은 새로 복제하는 과정에서 사라질 수 있으므로 실제 주문·재고 기록을 MySQL 등에서 비교한다.</li></ul>
 
 <h2 id="lesson-4">4. 새 주 서버에 복제 서버가 없으면 어떻게 할까?</h2>
-<p>B는 새 주 서버가 되었는데 자신을 복제하던 서버는 없는 상황이 생길 수 있다. 다른 주 서버 C에는 복제 서버가 2대 있다고 하자. 조건이 맞으면 그중 1대가 C 대신 B를 복제할 수 있다. 이를 복제 서버 재배치(replica migration)라고 부른다. 슬롯과 그 안의 키를 새 주 서버로 옮기는 리샤딩과는 다르다.</p>
-<p>C의 복제 서버를 모두 보내면 C가 고장 났을 때 대신할 후보가 없다. 그래서 cluster-migration-barrier 설정으로 원래 주 서버에 남겨 둘 정상 복제 서버 수를 정한다. 예를 들어 C에 2대가 있고 1대만 남겨도 된다면 조건에 맞춰 나머지 1대를 B로 보낼 수 있다. 그 서버가 B의 데이터까지 복사했는지 확인해야 실제 복제가 회복됐다고 말할 수 있다.</p>
+<ul class="study-points"><li>B는 새 주 서버가 되었는데 자신을 복제하던 서버는 없는 상황이 생길 수 있다. </li><li>다른 주 서버 C에는 복제 서버가 2대 있다고 하자. </li><li>조건이 맞으면 그중 1대가 C 대신 B를 복제할 수 있다. </li><li>이를 복제 서버 재배치(replica migration)라고 부른다. </li><li>슬롯과 그 안의 키를 새 주 서버로 옮기는 리샤딩과는 다르다.</li></ul>
+<ul class="study-points"><li>C의 복제 서버를 모두 보내면 C가 고장 났을 때 대신할 후보가 없다. </li><li>그래서 cluster-migration-barrier 설정으로 원래 주 서버에 남겨 둘 정상 복제 서버 수를 정한다. </li><li>예를 들어 C에 2대가 있고 1대만 남겨도 된다면 조건에 맞춰 나머지 1대를 B로 보낼 수 있다. </li><li>그 서버가 B의 데이터까지 복사했는지 확인해야 실제 복제가 회복됐다고 말할 수 있다.</li></ul>
 
 <h2 id="lesson-5">5. 복구가 끝났다고 판단하려면 무엇을 확인할까?</h2>
-<p>돌아온 A에 <code>PING</code>을 보내 응답하는지 본다. 그다음 <code>CLUSTER NODES</code>로 누가 슬롯을 맡는지, <code>ROLE</code>로 A의 현재 역할, <code>INFO replication</code>으로 복제 연결과 진행 상황을 읽는다. 마지막으로 앱에서 실제 키를 읽고 쓸 수 있는지도 확인한다.</p>
+<ul class="study-points"><li>돌아온 A에 <code>PING</code>을 보내 응답하는지 본다. </li><li>그다음 <code>CLUSTER NODES</code>로 누가 슬롯을 맡는지, <code>ROLE</code>로 A의 현재 역할, <code>INFO replication</code>으로 복제 연결과 진행 상황을 읽는다. </li><li>마지막으로 앱에서 실제 키를 읽고 쓸 수 있는지도 확인한다.</li></ul>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">직접 확인: 돌아온 Redis의 역할과 복제 상태 확인하기</h2><p class="redis-lab-link"><a href="/posts/redis-study-13.html#section-8">Cluster 6노드 실습 환경 준비 (13편) →</a></p><p>13편에서 만든 실습 서버에만 접속한다. 구성 정보를 없애는 FORGET, RESET이나 데이터를 지우는 명령을 운영 서버에서 실행하지 않는다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>CLUSTER NODES</code></div><p class="redis-lab-expected">예상: 각 Redis의 ID, 슬롯과 역할</p><p>A에서도 B에서도 42번 슬롯을 맡은 서버가 같은 B로 보이는지 확인한다.</p><p>확인할 Redis의 포트 번호로 redis-cli를 연결하고 위 명령을 입력한다. 이어 나오는 ROLE과 INFO replication도 같은 Redis에 보내자.</p></li><li><div class="redis-lab-command"><code>ROLE</code></div><p class="redis-lab-expected">예상: master(주 서버) 또는 slave(복제 서버)</p><p>A가 원래 주 서버였다면 이제 B를 복제하는 서버로 표시되는지 확인한다.</p></li><li><div class="redis-lab-command"><code>INFO replication</code></div><p class="redis-lab-expected">예상: 복제 연결이 정상인지, 변경 기록을 어디까지 받았는지</p><p>A가 B에 연결해 필요한 데이터를 복사했는지 확인한다.</p></li><li><div class="redis-lab-command"><code>redis-cli -c -p 7000 GET 'cart:{42}:items'</code></div><p class="redis-lab-expected">예상: 실습 키에 저장한 값</p><p>실제로 앱에서 받게 될 데이터가 예상한 값과 같은지 확인한다.</p></li></ol><div class="redis-lab-conclusion"><p>A의 역할이 복제 서버라고 표시되더라도 A가 B에 연결하지 못한다면 아직 B의 데이터를 복사하지 못했을 수 있다. A가 응답하는지, Redis들이 같은 담당자를 기억하는지, A가 B를 복제하는지, 복제를 끝냈는지, 앱 요청이 되는지를 따로 확인한다.</p></div></section>
-<p><code>CLUSTER FORGET</code>은 Redis를 구성원 목록에서 지우는 명령이다. RESET은 자신의 구성 상태를 초기화하는 명령이다. 단순히 A를 다시 켜서 B의 복제 서버로 쓰려는 것이라면 이 명령들로 상태를 지우는 방법과 다르다.</p>
-<p>A가 PING에 답했다고 복구를 끝내지는 않는다. B가 계속 현재 주 서버인지, A가 B 데이터를 복사했는지, 앱에서 재고 8개를 읽는지 확인한다. 고장 전 성공 응답을 받은 주문이 빠지지 않았는지도 업무 기록에서 대조하자.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>A가 기억한 정보  42번 담당 A, 변경 번호 7
+<ul class="study-points"><li><code>CLUSTER FORGET</code>은 Redis를 구성원 목록에서 지우는 명령이다. </li><li>RESET은 자신의 구성 상태를 초기화하는 명령이다. </li><li>단순히 A를 다시 켜서 B의 복제 서버로 쓰려는 것이라면 이 명령들로 상태를 지우는 방법과 다르다.</li></ul>
+<ul class="study-points"><li>A가 PING에 답했다고 복구를 끝내지는 않는다. </li><li>B가 계속 현재 주 서버인지, A가 B 데이터를 복사했는지, 앱에서 재고 8개를 읽는지 확인한다. </li><li>고장 전 성공 응답을 받은 주문이 빠지지 않았는지도 업무 기록에서 대조하자.</li></ul><h2 class="lesson-check-heading">이해 확인</h2><pre><code>A가 기억한 정보  42번 담당 A, 변경 번호 7
 B가 알리는 정보  42번 담당 B, 변경 번호 8</code></pre><section class="try-it" id="lesson-check"><h3>A의 재고가 9이고 B가 8이다. 구성 버전이 더 큰 B는 모든 주문을 확실히 갖고 있을까?</h3><p>답을 골라 이유를 확인하자.</p><details name="choice" class="choice"><summary>구성 버전이 더 크면 모든 주문을 가지고 있다</summary><p>구성 버전 번호는 누가 슬롯을 맡는지 구분하는 숫자다. 주문이 어디까지 복사됐는지를 알려 주지 않는다.</p></details><details name="choice" class="choice"><summary>새 담당 서버와 실제 주문 기록을 따로 확인한다</summary><p>맞다. 새 담당자가 정해져도 실제 주문 기록과 Redis 데이터를 비교해야 한다.</p></details></section><a class="continue" href="/posts/redis-study-20.html">다음 글 · Redis가 느릴 때: 앱은 어디에서 기다리고 있을까? →</a></section><details class="extension" id="lesson-reference"><summary>더 자세히 공부하기: 슬롯 정보, 복제 재합류, 면접 질문</summary><p class="subtitle">예전 주 서버가 돌아오면 그동안 B가 처리한 주문을 덮어쓸까?</p>
 <p>다시 켜진 A는 다른 Redis들과 슬롯 담당 정보를 주고받는다. 그 과정에서 configEpoch 번호를 비교해 어느 담당 정보가 새로운지 판단한다.</p>
 <p class="note">수치와 상황은 설명을 위한 예시다. 실제 시험 범위와 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-13">직접 실습: 다시 시작한 Redis의 슬롯과 역할을 확인하기</a> · <a href="#worked-example">복습: 버전 12인 B에는 버전 8인 A의 주문이 모두 남아 있을까?</a> · <a href="#section-16">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">다시 실행된 A가 예전 역할을 기억하는 이유</a></li>
@@ -76,27 +79,27 @@ B가 알리는 정보  42번 담당 B, 변경 번호 8</code></pre><section clas
 <td>Redis 서버와 앱의 접속 라이브러리</td>
 </tr>
 </tbody></table>
-<p>42번 슬롯 담당자는 B 그대로여도 B를 복제하는 서버가 D에서 E로 바뀔 수 있다. 서버의 고유한 ID는 같고 IP 주소만 달라질 수도 있다. 앱이 새 주소를 배우지 못했다면 예전 IP로 계속 요청할 수 있다.</p>
+<ul class="study-points"><li>42번 슬롯 담당자는 B 그대로여도 B를 복제하는 서버가 D에서 E로 바뀔 수 있다. </li><li>서버의 고유한 ID는 같고 IP 주소만 달라질 수도 있다. </li><li>앱이 새 주소를 배우지 못했다면 예전 IP로 계속 요청할 수 있다.</li></ul>
 <p>CLUSTER INFO가 정상이라고 표시되어도 모든 Redis가 같은 구성 정보를 아는지, 복제가 정상인지, 앱에서 접속할 수 있는지까지 확인한 것은 아니다.</p>
 <p>슬롯 정보로 보관할 데이터의 담당자, 복제 정보로 누구의 데이터를 복사하는지, 주소로 어떻게 접속할지를 알 수 있다. 이 세 정보가 맞아도 장애 기간 동안 따로 처리한 주문이 자동으로 합쳐지지는 않는다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-3">슬롯 담당 정보의 버전을 비교하는 예제</h2>
-</summary><div class="redis-topic-body"><p>Redis Cluster는 0~16383번 슬롯, 총 16,384개의 보관 번호를 사용한다. 처음 연결한 Redis는 모든 슬롯의 담당자를 곧바로 알지 못할 수도 있다. 다른 Redis가 담당 정보를 보내면 알고 있는 목록을 채운다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Redis Cluster는 0~16383번 슬롯, 총 16,384개의 보관 번호를 사용한다. </li><li>처음 연결한 Redis는 모든 슬롯의 담당자를 곧바로 알지 못할 수도 있다. </li><li>다른 Redis가 담당 정보를 보내면 알고 있는 목록을 채운다.</li></ul>
 <p>기존에는 A가 담당한다고 알았는데 B로 바뀌었다는 말을 들으면 어떤 정보가 최신인지 configEpoch로 비교한다.</p>
 <p>다음은 A와 C의 슬롯 담당 정보를 기억하고 있을 때의 예다.</p>
 <pre><code class="language-text">100번 슬롯 → 담당 서버 A, 구성 버전 7
 101번 슬롯 → 담당 서버 A, 구성 버전 7
 102번 슬롯 → 담당 서버 C, 구성 버전 5
 </code></pre>
-<p>이후 B가 버전 12를 가지고 100번과 101번을 맡는다고 하면 기존 버전 7보다 최근이다. 받은 Redis는 100번과 101번을 B로 고친다. 102번은 이번 장애 전환에 해당하지 않으므로 C가 계속 담당한다.</p>
+<ul class="study-points"><li>이후 B가 버전 12를 가지고 100번과 101번을 맡는다고 하면 기존 버전 7보다 최근이다. </li><li>받은 Redis는 100번과 101번을 B로 고친다. </li><li>102번은 이번 장애 전환에 해당하지 않으므로 C가 계속 담당한다.</li></ul>
 <p>A가 돌아와 버전 7로 100번과 101번 슬롯을 맡는다고 주장하더라도 버전 12를 아는 Redis는 A로 담당자를 되돌리지 않는다.</p>
-<p>구성 버전(configEpoch)은 슬롯 담당 정보의 버전이다. 복제 offset은 데이터를 얼마나 받아 왔는지 나타내는 위치다. TTL은 키가 사라지기까지 남은 시간, Unix timestamp는 날짜와 시간을 나타내는 숫자다. 각각 하는 일이 다르므로 숫자가 크다는 이유만으로 데이터가 더 최신이라고 판단하지 않는다.</p>
+<ul class="study-points"><li>구성 버전(configEpoch)은 슬롯 담당 정보의 버전이다. </li><li>복제 offset은 데이터를 얼마나 받아 왔는지 나타내는 위치다. </li><li>TTL은 키가 사라지기까지 남은 시간, Unix timestamp는 날짜와 시간을 나타내는 숫자다. </li><li>각각 하는 일이 다르므로 숫자가 크다는 이유만으로 데이터가 더 최신이라고 판단하지 않는다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-4">Heartbeat와 UPDATE: 새 슬롯 담당자를 알려 주는 메시지</h2>
-</summary><div class="redis-topic-body"><p>Redis끼리 주기적으로 살아 있는지 확인하는 메시지를 heartbeat라고 한다. Redis는 이 메시지에 자신의 역할과 담당 슬롯 정보도 보낸다. 새 주 서버가 되었다는 소식을 다른 Redis들이 이 메시지를 통해 배울 수 있다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Redis끼리 주기적으로 살아 있는지 확인하는 메시지를 heartbeat라고 한다. </li><li>Redis는 이 메시지에 자신의 역할과 담당 슬롯 정보도 보낸다. </li><li>새 주 서버가 되었다는 소식을 다른 Redis들이 이 메시지를 통해 배울 수 있다.</li></ul>
 <p>A가 자신이 버전 7의 100번 슬롯 담당자라고 잘못 주장했다고 하자. B가 버전 12로 100번을 맡았다고 이미 아는 C는 A에게 UPDATE 메시지를 보내 최신 담당 정보를 알려 줄 수 있다.</p>
 <p>A가 B와 직접 연락하지 못하더라도 최신 정보를 아는 C와 통신했다면 B가 새 담당자라는 사실을 알 수 있다.</p>
-<p>모든 Redis가 정확히 동시에 정보를 받는 것까지 보장하는 것은 아니다. 메시지가 늦거나 사라지고 일부 Redis가 계속 연결되지 않을 수 있다. 구성이 더는 바뀌지 않고 서로 통신할 수 있게 되어야 같은 담당 정보를 기억한다.</p>
+<ul class="study-points"><li>모든 Redis가 정확히 동시에 정보를 받는 것까지 보장하는 것은 아니다. </li><li>메시지가 늦거나 사라지고 일부 Redis가 계속 연결되지 않을 수 있다. </li><li>구성이 더는 바뀌지 않고 서로 통신할 수 있게 되어야 같은 담당 정보를 기억한다.</li></ul>
 <p>Redis 사이 통신이 계속 끊겼다면 모든 담당 목록이 자동으로 같아질 것이라고 기대하기 어렵다. 담당 정보가 언제 같아졌는지 각 Redis의 조회 결과와 비교해 기록한다.</p>
-<p>잠시 앱이 A에 요청하면 B로 가라는 답을 받고 다른 Redis는 여전히 A를 가리키는 답을 할 수도 있다. 이처럼 다른 서버로 가라는 응답을 redirect라고 한다. 앱이 슬롯 담당 주소를 다시 확인하되 몇 번까지만 재전송하게 제한한다. 운영자는 여러 Redis의 목록을 비교해 소식이 늦게 퍼지는 것인지 더 큰 문제가 생겼는지 확인한다.</p>
+<ul class="study-points"><li>잠시 앱이 A에 요청하면 B로 가라는 답을 받고 다른 Redis는 여전히 A를 가리키는 답을 할 수도 있다. </li><li>이처럼 다른 서버로 가라는 응답을 redirect라고 한다. </li><li>앱이 슬롯 담당 주소를 다시 확인하되 몇 번까지만 재전송하게 제한한다. </li><li>운영자는 여러 Redis의 목록을 비교해 소식이 늦게 퍼지는 것인지 더 큰 문제가 생겼는지 확인한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-5">이전 primary A가 B의 복제 서버가 되는 순서</h2>
 </summary><div class="redis-topic-body"><p>원래는 A가 주 서버, B가 A를 복제하는 서버였다. A가 멈춘 뒤 B가 모든 슬롯을 맡았다. A를 다시 켜면 예전 구성 파일을 읽기 때문에 자신이 주 서버라고 기억할 수도 있다.</p>
 <ol>
@@ -108,55 +111,55 @@ B가 알리는 정보  42번 담당 B, 변경 번호 8</code></pre><section clas
 <li>A는 B의 새 변경 기록 또는 전체 데이터를 받아 현재 상태를 따라간다.</li>
 <li>복제 상태가 정상으로 돌아왔고 실제 테스트 키를 읽고 쓸 수 있는지 확인한다.</li>
 </ol>
-<p>일반적인 규칙은 A의 마지막 슬롯을 넘겨받은 서버를 A가 복제하도록 바꾸는 것이다. A의 모든 슬롯이 B로 갔다면 A는 B를 복제한다. 그러나 A가 오랫동안 끊겨 있는 사이 슬롯을 또 옮겨 B와 C로 나눴다면 꼭 처음 승격한 B의 복제 서버가 되지는 않는다.</p>
-<p>예전 A를 복제하던 다른 서버들도 A의 마지막 슬롯을 가져간 서버를 복제하도록 바뀔 수 있다. 현재 슬롯 담당자에 맞게 복제 관계를 고치는 기능이다. A에서만 받은 주문과 B에서만 받은 주문을 업무 규칙에 따라 자동으로 합치는 기능은 아니다.</p>
+<ul class="study-points"><li>일반적인 규칙은 A의 마지막 슬롯을 넘겨받은 서버를 A가 복제하도록 바꾸는 것이다. </li><li>A의 모든 슬롯이 B로 갔다면 A는 B를 복제한다. </li><li>그러나 A가 오랫동안 끊겨 있는 사이 슬롯을 또 옮겨 B와 C로 나눴다면 꼭 처음 승격한 B의 복제 서버가 되지는 않는다.</li></ul>
+<ul class="study-points"><li>예전 A를 복제하던 다른 서버들도 A의 마지막 슬롯을 가져간 서버를 복제하도록 바뀔 수 있다. </li><li>현재 슬롯 담당자에 맞게 복제 관계를 고치는 기능이다. </li><li>A에서만 받은 주문과 B에서만 받은 주문을 업무 규칙에 따라 자동으로 합치는 기능은 아니다.</li></ul>
 <p>A가 B의 데이터를 다시 복사하다가 A에만 있었던 값이 없어질 수 있다. 중요한 데이터가 어느 Redis에 남았는지 모르는 경우 강제 승격이나 재복제를 반복하지 말고 먼저 서버 상태와 보관한 파일 등을 보존한 뒤 원본 업무 기록과 비교해 복구 방법을 정한다.</p>
 <p><a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">공식 Cluster 명세</a></p>
 </div></details><h3>2. 복제 동기화와 사본 재배치</h3><details class="redis-topic"><summary><h2 id="section-6">복제 서버로 바뀐 후 데이터까지 받았는지 확인하기</h2>
-</summary><div class="redis-topic-body"><p>A의 ROLE이 복제 서버로 표시됐다고 데이터가 이미 최신이라는 뜻은 아니다. 복제 ID와 변경 기록이 남은 상태 등 조건을 만족하면 A가 못 받은 변경만 이어 복사한다. 아니라면 B의 데이터 전체를 다시 받는다. 많은 데이터라면 네트워크로 보내고 메모리에 올리는 데 시간이 걸리고 디스크 작업이 생길 수 있다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>A의 ROLE이 복제 서버로 표시됐다고 데이터가 이미 최신이라는 뜻은 아니다. </li><li>복제 ID와 변경 기록이 남은 상태 등 조건을 만족하면 A가 못 받은 변경만 이어 복사한다. </li><li>아니라면 B의 데이터 전체를 다시 받는다. </li><li>많은 데이터라면 네트워크로 보내고 메모리에 올리는 데 시간이 걸리고 디스크 작업이 생길 수 있다.</li></ul>
 <p>예를 들어 B에 데이터 12GiB가 있다고 하자. 1GiB는 1,024MiB다. 1초에 150MiB를 전송할 수 있다면 12 × 1,024 ÷ 150 = 약 82초가 걸린다.</p>
-<p>이것은 전송에 걸리는 시간만 계산한 예다. 복사할 데이터 파일 생성, 압축, 통신, 메모리에 로딩, 그 사이 새로 바뀐 값을 적용하는 시간은 빠져 있다. A가 1초 만에 PING에 답한다고 전체 복제 작업도 1초 만에 끝났다는 뜻은 아니다.</p>
-<p>복제 중인 A에서 조회하면 이전 값을 읽거나 데이터를 준비하는 중이라 조회를 거절할 수도 있다. 예전 값 읽기를 허용하는 설정과 현재 복제 상태에 따라 다르다. B가 새 주 서버가 된 직후 한동안 최신 사본이 없을 수 있다.</p>
+<ul class="study-points"><li>이것은 전송에 걸리는 시간만 계산한 예다. </li><li>복사할 데이터 파일 생성, 압축, 통신, 메모리에 로딩, 그 사이 새로 바뀐 값을 적용하는 시간은 빠져 있다. </li><li>A가 1초 만에 PING에 답한다고 전체 복제 작업도 1초 만에 끝났다는 뜻은 아니다.</li></ul>
+<ul class="study-points"><li>복제 중인 A에서 조회하면 이전 값을 읽거나 데이터를 준비하는 중이라 조회를 거절할 수도 있다. </li><li>예전 값 읽기를 허용하는 설정과 현재 복제 상태에 따라 다르다. </li><li>B가 새 주 서버가 된 직후 한동안 최신 사본이 없을 수 있다.</li></ul>
 <p>각 주 서버에 최신 데이터를 충분히 복사한 사본이 몇 개 있는지, 복제 연결이 정상인지, 변경 기록을 따라오는 속도와 지연이 어느 정도인지 확인하자.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-7">replica migration: 복제 서버가 다른 primary를 복제하도록 바꾸기</h2>
-</summary><div class="redis-topic-body"><p>migration이라는 말은 2가지 용어에서 나온다. 슬롯 migration은 데이터와 슬롯 담당 서버를 옮기는 리샤딩이다. replica migration은 복제 서버가 누구의 데이터를 복사할지 바꾸는 것이다. 예를 들어 복제 서버가 하나도 없는 주 서버에 다른 주 서버의 여분 복제 서버를 보낼 수 있다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>migration이라는 말은 2가지 용어에서 나온다. </li><li>슬롯 migration은 데이터와 슬롯 담당 서버를 옮기는 리샤딩이다. </li><li>replica migration은 복제 서버가 누구의 데이터를 복사할지 바꾸는 것이다. </li><li>예를 들어 복제 서버가 하나도 없는 주 서버에 다른 주 서버의 여분 복제 서버를 보낼 수 있다.</li></ul>
 <p>아래 그림은 Redis A, B, C에 각각 어떤 복제 서버가 있는지 보여 준다. 화살표는 왼쪽 주 서버가 오른쪽 복제 서버로 값을 보내는 방향이다.</p>
 <pre><code class="language-text">주 서버 A → 복제 서버 A1
 주 서버 B → 복제 서버 B1
 주 서버 C → 복제 서버 C1, C2
 </code></pre>
-<p>A가 고장 나고 A1이 새 주 서버가 됐다. A1은 아직 자신을 복제하는 서버가 없다. C에는 C1, C2라는 복제 서버가 2대 있다. 조건에 맞으면 C2가 A1의 데이터를 복제하도록 바뀔 수 있다.</p>
+<ul class="study-points"><li>A가 고장 나고 A1이 새 주 서버가 됐다. </li><li>A1은 아직 자신을 복제하는 서버가 없다. </li><li>C에는 C1, C2라는 복제 서버가 2대 있다. </li><li>조건에 맞으면 C2가 A1의 데이터를 복제하도록 바뀔 수 있다.</li></ul>
 <p>C는 C1을 그대로 두고 A1은 C2를 새 복제 서버로 사용한다. C2가 A1의 데이터를 따라잡으면 A1의 다음 장애 때 새 주 서버가 될 후보가 생긴다.</p>
 <p>이 기능은 빈 컴퓨터에 Redis를 자동 설치해서 새 사본을 만드는 것이 아니다. 다른 주 서버에 남는 정상 복제 서버가 없거나 이동 조건이 맞지 않으면 복제 서버 없는 주 서버가 계속 있을 수 있다.</p>
 <p>C2가 A1을 복제하도록 바뀌어도 처음에는 데이터를 다 못 받았을 수 있다. 새 주 서버마다 정상 사본이 있는 상태는 복제 서버 수와 이동 조건이 맞고 데이터 복사가 완료되어야 가능하다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-8">cluster-migration-barrier는 원래 primary의 복제 서버도 남겨 둔다</h2>
 </summary><div class="redis-topic-body"><p>cluster-migration-barrier가 2라면 복제 서버가 1대 떠난 뒤에도 C에 정상 복제 서버가 최소 2대 남아야 한다는 뜻이다. B에 복제 서버 2대를 만들어 준다는 뜻도, Cluster 전체에 복제 서버 2대만 두어도 된다는 뜻도 아니다.</p>
-<p>Redis는 복제 서버가 가장 많은 주 서버와 서버의 ID 같은 정해진 규칙으로 이동할 후보를 고른다. 필요 없는 이동을 한꺼번에 여러 대가 하지 않도록 하기 위한 규칙이다. 새 주 서버를 고르는 선거처럼 매번 주 서버 과반수의 표를 받는 것은 아니다.</p>
+<ul class="study-points"><li>Redis는 복제 서버가 가장 많은 주 서버와 서버의 ID 같은 정해진 규칙으로 이동할 후보를 고른다. </li><li>필요 없는 이동을 한꺼번에 여러 대가 하지 않도록 하기 위한 규칙이다. </li><li>새 주 서버를 고르는 선거처럼 매번 주 서버 과반수의 표를 받는 것은 아니다.</li></ul>
 <p>Redis들 사이에서 구성 정보가 서로 다른 짧은 동안 복제 서버가 여러 대 동시에 이동할 수도 있다. 정보가 같아지면 이동 조건에 맞게 배치를 조정한다.</p>
-<p>주 서버와 복제 서버가 같은 물리 컴퓨터에 있으면 컴퓨터가 고장 날 때 둘 다 사라질 수 있다. 다른 가용 영역에 있는지도 중요하다. Redis가 어느 서버를 복제할지 바꾸는 것만으로 물리적 장애 위치까지 자동으로 확인하는 것은 아니다.</p>
+<ul class="study-points"><li>주 서버와 복제 서버가 같은 물리 컴퓨터에 있으면 컴퓨터가 고장 날 때 둘 다 사라질 수 있다. </li><li>다른 가용 영역에 있는지도 중요하다. </li><li>Redis가 어느 서버를 복제할지 바꾸는 것만으로 물리적 장애 위치까지 자동으로 확인하는 것은 아니다.</li></ul>
 <p>복제 서버 재배치 설정을 확인하는 것과 서버가 서로 다른 고장 범위에 배치되도록 운영하는 것은 별도다. 클라우드에서 관리하는 Redis는 오픈소스 Redis와 배치 제어 방식이 다를 수 있으므로 서비스 설명을 확인한다.</p>
 </div></details><h3>3. 서버의 영구 제거와 초기화</h3><details class="redis-topic"><summary><h2 id="section-9">두 primary에서 같은 configEpoch가 나타나면 어떻게 될까?</h2>
 </summary><div class="redis-topic-body"><p>보통 새 주 서버를 정하는 선거에서는 새 회차 번호(epoch)를 사용한다. 하지만 운영자가 과반수 선거 없이 담당을 이어받도록 강제하는 CLUSTER FAILOVER TAKEOVER나, 슬롯 이동 도구가 직접 버전 번호를 올리는 방법도 있다.</p>
-<p>A가 버전 11로 100번 슬롯을 맡고 B도 버전 11로 200번을 맡을 수 있는 상황이 있다. 같은 버전이라고 같은 키를 관리한다는 뜻은 아니다. 다만 어떤 구성이 더 최신인지 비교하기 어려워지므로 이 번호 충돌을 해소하는 규칙이 필요하다.</p>
+<ul class="study-points"><li>A가 버전 11로 100번 슬롯을 맡고 B도 버전 11로 200번을 맡을 수 있는 상황이 있다. </li><li>같은 버전이라고 같은 키를 관리한다는 뜻은 아니다. </li><li>다만 어떤 구성이 더 최신인지 비교하기 어려워지므로 이 번호 충돌을 해소하는 규칙이 필요하다.</li></ul>
 <p>공식 설명에 따르면 같은 구성 번호를 알려 온 주 서버의 ID를 비교해 정해진 조건의 Redis가 번호를 증가시킨다. ID가 어느 서버가 더 중요하다는 업무 의미를 가진 것은 아니다.</p>
-<p>숫자가 크면 최신 정보로 받아들여진다고 운영자가 억지로 숫자를 올려 담당 정보를 덮지 말자. TAKEOVER는 정상적인 과반수 승인 절차를 건너뛸 수 있다. 다른 네트워크에 있는 예전 주 서버가 아직 주문을 받고 있는지도 확인해야 한다.</p>
+<ul class="study-points"><li>숫자가 크면 최신 정보로 받아들여진다고 운영자가 억지로 숫자를 올려 담당 정보를 덮지 말자. </li><li>TAKEOVER는 정상적인 과반수 승인 절차를 건너뛸 수 있다. </li><li>다른 네트워크에 있는 예전 주 서버가 아직 주문을 받고 있는지도 확인해야 한다.</li></ul>
 <p>실제 주문 기록의 기준이 되는 저장소와 복구 후 주문 값 차이를 처리할 방법을 확인한다. 이 글에서는 TAKEOVER를 직접 실행하지 않는다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-10">Redis 서버 1대를 영구히 제거하는 3단계</h2>
-</summary><div class="redis-topic-body"><p>주 서버 D를 영구적으로 없애려면 먼저 D에 있던 슬롯과 데이터를 다른 주 서버에 옮긴다. 그다음 Cluster의 다른 Redis에게 D를 구성원 목록에서 빼라고 알린다. 마지막으로 D를 폐기할지 다른 용도로 초기화할지 정한다. 프로세스만 종료한다고 이 작업들이 끝나는 것은 아니다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>주 서버 D를 영구적으로 없애려면 먼저 D에 있던 슬롯과 데이터를 다른 주 서버에 옮긴다. </li><li>그다음 Cluster의 다른 Redis에게 D를 구성원 목록에서 빼라고 알린다. </li><li>마지막으로 D를 폐기할지 다른 용도로 초기화할지 정한다. </li><li>프로세스만 종료한다고 이 작업들이 끝나는 것은 아니다.</li></ul>
 <ul>
 <li><strong>데이터·슬롯 이전:</strong> D의 키를 옮기고 모든 슬롯에 접근할 수 있도록 담당 Redis가 비는 구간을 만들지 않는다.</li>
 <li><strong>멤버십 정리:</strong> 다른 노드의 구성원 목록에서 D를 제외하고 계속 발견하거나 연결하지 않도록 한다.</li>
 <li><strong>인스턴스 처리:</strong> 버릴 것인지 다시 쓸 것인지에 따라 로컬 파일과 Redis의 역할, 노드 ID를 관리한다.</li>
 </ul>
-<p>CLUSTER FORGET은 다른 Redis의 ID를 구성원 목록에서 지우는 명령이지 키를 옮기는 명령이 아니다. D가 맡던 슬롯과 복제 관계를 먼저 정리해야 한다. 자신의 ID나 현재 자신이 복제하는 주 서버를 FORGET하는 요청은 허용되지 않을 수 있다. 실패한다는 이유로 RESET을 바로 실행하지 않는다.</p>
+<ul class="study-points"><li>CLUSTER FORGET은 다른 Redis의 ID를 구성원 목록에서 지우는 명령이지 키를 옮기는 명령이 아니다. </li><li>D가 맡던 슬롯과 복제 관계를 먼저 정리해야 한다. </li><li>자신의 ID나 현재 자신이 복제하는 주 서버를 FORGET하는 요청은 허용되지 않을 수 있다. </li><li>실패한다는 이유로 RESET을 바로 실행하지 않는다.</li></ul>
 <h3>FORGET의 삭제 정보가 퍼지는 방식은 Redis 버전에 따라 다르다</h3>
-<p>이전 Redis 버전은 FORGET을 나머지 Redis에게 각각 보내고 60초 동안 대상 ID를 다시 구성원으로 기억하지 못하게 했다. Redis 7.2부터는 새로 제거한 ID의 임시 목록(ban list)을 PING과 PONG 메시지로 다른 서버에도 전달해 대부분 한 번 명령으로 소식이 퍼질 수 있다.</p>
+<ul class="study-points"><li>이전 Redis 버전은 FORGET을 나머지 Redis에게 각각 보내고 60초 동안 대상 ID를 다시 구성원으로 기억하지 못하게 했다. </li><li>Redis 7.2부터는 새로 제거한 ID의 임시 목록(ban list)을 PING과 PONG 메시지로 다른 서버에도 전달해 대부분 한 번 명령으로 소식이 퍼질 수 있다.</li></ul>
 <p>하지만 일부 Redis가 계속 연결되지 않거나 버전이 서로 다르면 삭제 정보가 늦게 전해질 수 있다. 명령이 성공해도 모든 Redis의 구성원 목록에서 D의 ID가 사라졌는지 확인한다. <a href="https://redis.io/docs/latest/commands/cluster-forget/">CLUSTER FORGET 버전 이력</a></p>
-<p>ban list는 삭제한 서버를 잠시 구성원으로 다시 기억하지 못하게 하는 목록이다. 이후 D가 네트워크에 접속하지 못하게 영구 차단하는 보안 기능은 아니다. 권한 제거, 네트워크 통제, 장비 폐기는 별도로 해야 한다.</p>
+<ul class="study-points"><li>ban list는 삭제한 서버를 잠시 구성원으로 다시 기억하지 못하게 하는 목록이다. </li><li>이후 D가 네트워크에 접속하지 못하게 영구 차단하는 보안 기능은 아니다. </li><li>권한 제거, 네트워크 통제, 장비 폐기는 별도로 해야 한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-11">RESET SOFT와 HARD: 초기화할 때 어떤 정보가 없어질까?</h2>
-</summary><div class="redis-topic-body"><p>CLUSTER RESET은 현재 Redis의 Cluster 상태를 초기화해 새 구성을 준비하는 명령이다. SOFT와 HARD는 모두 슬롯과 다른 Redis 정보 등을 정리한다. 복제 서버는 주 서버로 바뀌며 기존 복제 데이터가 지워질 수 있다. 데이터가 들어 있는 주 서버는 RESET을 거절한다. 앱이 새 주소를 다시 조회하게 하는 기능과는 다르다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>CLUSTER RESET은 현재 Redis의 Cluster 상태를 초기화해 새 구성을 준비하는 명령이다. </li><li>SOFT와 HARD는 모두 슬롯과 다른 Redis 정보 등을 정리한다. </li><li>복제 서버는 주 서버로 바뀌며 기존 복제 데이터가 지워질 수 있다. </li><li>데이터가 들어 있는 주 서버는 RESET을 거절한다. </li><li>앱이 새 주소를 다시 조회하게 하는 기능과는 다르다.</li></ul>
 <p>HARD는 SOFT에서 정리하는 정보에 더해 epoch 숫자 관련 상태도 초기화하고 새로운 노드 ID를 만든다. 같은 Redis로 사용할지 새 서버로 사용할지, 남겨야 할 데이터가 있는지 확인한 뒤 선택해야 한다.</p>
-<p>RESET이 실패한다고 <code>FLUSHALL</code>을 실행해 모든 Redis 데이터를 없애는 것은 위험하다. 그 서버에만 남은 주문 데이터도 없어질 수 있다. 장애 복구의 일반 절차로 초기화나 전체 삭제를 생각하지 않는다.</p>
+<ul class="study-points"><li>RESET이 실패한다고 <code>FLUSHALL</code>을 실행해 모든 Redis 데이터를 없애는 것은 위험하다. </li><li>그 서버에만 남은 주문 데이터도 없어질 수 있다. </li><li>장애 복구의 일반 절차로 초기화나 전체 삭제를 생각하지 않는다.</li></ul>
 <p>이런 초기화가 필요한 경우 대상 서버가 폐기용인지, 어떤 ID의 Redis인지, 보존해야 할 업무 데이터를 다른 곳에서 복구할 수 있는지 확인한다. 승인된 작업 절차를 따르자.</p>
 </div></details><h3>4. Spring 설정과 복귀 실습</h3><details class="redis-topic"><summary><h2 id="section-12">Spring 앱에서 고객번호별 Redis 주소를 따로 기억하면 왜 문제일까?</h2>
 </summary><div class="redis-topic-body"><p>앱의 DB에 42번 고객 세션이 redis-1:6379에 있다고 적어 두었다면 Redis가 장애 전환을 거친 뒤 주소가 틀릴 수 있다. 현재 Redis 대수로 키마다 직접 나머지를 계산해 주소를 고르는 표도 슬롯 이동 뒤 올바르지 않을 수 있다.</p>
@@ -183,12 +186,12 @@ B가 알리는 정보  42번 담당 B, 변경 번호 8</code></pre><section clas
     }
 }
 </code></pre>
-<p>이 예제는 로그인 권한 정보를 Redis에만 보관하라는 제안이 아니다. 일정 시간이 지나면 사라지는 세션 값의 예다. 로그아웃이나 권한 회수 직후 복제가 늦어져 예전 세션을 읽으면 보안 문제가 될 수 있다. 어떤 서버에서 읽어야 하는지와 조회 실패 때 어떻게 할지를 따로 결정해야 한다.</p>
+<ul class="study-points"><li>이 예제는 로그인 권한 정보를 Redis에만 보관하라는 제안이 아니다. </li><li>일정 시간이 지나면 사라지는 세션 값의 예다. </li><li>로그아웃이나 권한 회수 직후 복제가 늦어져 예전 세션을 읽으면 보안 문제가 될 수 있다. </li><li>어떤 서버에서 읽어야 하는지와 조회 실패 때 어떻게 할지를 따로 결정해야 한다.</li></ul>
 <p>오래된 상품 설명을 잠시 보여 주는 것과 권한을 잃은 사용자가 아직 접근할 수 있는 것은 심각도가 다르다. 조회 정보의 성격에 따라 오래된 값을 얼마나 허용할지 정한다.</p>
-<p>운영 지표를 기록할 때 데이터 담당 그룹(주 서버와 복제 서버를 묶은 shard), 접속 주소, 연결 성공 여부를 구분한다. 장애 뒤 주소나 ID가 달라지면 기존 그래프가 끝나고 새 그래프가 시작될 수 있다. 그 때문에 실제 요청이 사라진 것인지 잘못 판단하지 않는다.</p>
-<p>반대로 모든 고객의 Redis 키 전체를 지표의 구분 이름으로 쓰면 고객 수만큼 다른 이름이 생긴다. 구분 값 종류가 너무 많아지는 문제(cardinality)가 생기고 고객 정보도 노출될 수 있다. 필요한 지표는 모아서 기록하고 개인 추적 정보는 승인된 시스템에서 제한적으로 본다.</p>
+<ul class="study-points"><li>운영 지표를 기록할 때 데이터 담당 그룹(주 서버와 복제 서버를 묶은 shard), 접속 주소, 연결 성공 여부를 구분한다. </li><li>장애 뒤 주소나 ID가 달라지면 기존 그래프가 끝나고 새 그래프가 시작될 수 있다. </li><li>그 때문에 실제 요청이 사라진 것인지 잘못 판단하지 않는다.</li></ul>
+<ul class="study-points"><li>반대로 모든 고객의 Redis 키 전체를 지표의 구분 이름으로 쓰면 고객 수만큼 다른 이름이 생긴다. </li><li>구분 값 종류가 너무 많아지는 문제(cardinality)가 생기고 고객 정보도 노출될 수 있다. </li><li>필요한 지표는 모아서 기록하고 개인 추적 정보는 승인된 시스템에서 제한적으로 본다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-13">직접 실습: 다시 시작한 Redis의 슬롯과 역할을 확인하기</h2>
-</summary><div class="redis-topic-body"><p>아래는 실제로 실행한 결과가 아니라 실습 과정과 예상 의미다. 13편에서 만든 로컬 Redis만 사용한다. 실습 전용 도구로만 해당 서버를 시작하고 중지한다. 운영 Cluster에서 FORGET, RESET, TAKEOVER를 시험하지 않는다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>아래는 실제로 실행한 결과가 아니라 실습 과정과 예상 의미다. </li><li>13편에서 만든 로컬 Redis만 사용한다. </li><li>실습 전용 도구로만 해당 서버를 시작하고 중지한다. </li><li>운영 Cluster에서 FORGET, RESET, TAKEOVER를 시험하지 않는다.</li></ul>
 <pre><code class="language-bash"># 최소 두 primary에서 독립적으로 관찰한다.
 redis-cli -p 7000 CLUSTER NODES
 redis-cli -p 7001 CLUSTER NODES
@@ -199,27 +202,27 @@ redis-cli -p 7000 CLUSTER INFO
 redis-cli -p 7003 ROLE
 redis-cli -p 7003 INFO replication
 </code></pre>
-<p>각 Redis의 ID와 현재 주소를 적는다. 주 서버의 담당 슬롯과 configEpoch도 확인한다. 복제 서버가 어느 Redis를 복제 중인지, 연결과 복제가 정상인지 확인한다. 여러 Redis에 같은 명령을 보내 담당 정보가 일치하는지도 살핀다.</p>
+<ul class="study-points"><li>각 Redis의 ID와 현재 주소를 적는다. </li><li>주 서버의 담당 슬롯과 configEpoch도 확인한다. </li><li>복제 서버가 어느 Redis를 복제 중인지, 연결과 복제가 정상인지 확인한다. </li><li>여러 Redis에 같은 명령을 보내 담당 정보가 일치하는지도 살핀다.</li></ul>
 <p>18편에서 멈췄던 주 서버를 다시 시작했다면 위 상태 조회 명령을 반복한다. 장애 전환이 단순히 A에서 B로 한 번 일어났다면 A가 B를 복제하도록 바뀌는 모습을 확인할 수 있을 것이다.</p>
 <p>하지만 A가 없던 동안 여러 장애나 슬롯 이동이 있었다면 A의 마지막 슬롯을 어느 Redis가 가져갔는지와 구성 버전을 살펴본다. A가 예상했던 B 대신 다른 Redis를 복제한다고 강제로 역할을 되돌리지 않는다.</p>
 <p>여러 Redis에서 슬롯 담당 서버가 같은지, 이전 주 서버의 역할이 현재 구성에 맞게 바뀌었는지, 부분 복제 또는 전체 복사가 끝나 정상적으로 변경 기록을 받는지 확인한다.</p>
-<p>마지막으로 앱에서 실제 키를 읽고 쓰며 성공하는지 확인한다. 계속 다른 서버 주소가 안내되거나 timeout이 발생하면 원인을 찾는다. 업무 데이터가 다르게 보인다면 추가 조치를 하기 전 상태를 보존하고 어떤 값이 빠졌는지 조사한다.</p>
+<ul class="study-points"><li>마지막으로 앱에서 실제 키를 읽고 쓰며 성공하는지 확인한다. </li><li>계속 다른 서버 주소가 안내되거나 timeout이 발생하면 원인을 찾는다. </li><li>업무 데이터가 다르게 보인다면 추가 조치를 하기 전 상태를 보존하고 어떤 값이 빠졌는지 조사한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-14">A가 복귀하자마자 두 번째 장애가 나면 어떻게 될까?</h2>
 </summary><div class="redis-topic-body"><p>02:00에 A가 꺼지고 02:00:08에 B가 새 주 서버가 되었다고 가정하자. 02:05에 A가 다시 켜져 PING에 답했다.</p>
 <p>담당자가 A의 답만 보고 복구가 끝났다고 판단했다. 그러나 A는 이제 B의 복제 서버가 되어 데이터 전체를 다시 받는 중이다. 아직 B를 최신 상태로 복제한 서버가 준비되지 않았다.</p>
-<p>02:06에 B도 메모리 부족으로 멈추면 어떻게 될까? A의 복제가 끝나지 않아 새 주 서버로 쓸 충분히 최신인 사본이 없을 수도 있다. A가 다시 연결된 시간과 복제 데이터를 모두 받은 시간은 다르다.</p>
+<ul class="study-points"><li>02:06에 B도 메모리 부족으로 멈추면 어떻게 될까? </li><li>A의 복제가 끝나지 않아 새 주 서버로 쓸 충분히 최신인 사본이 없을 수도 있다. </li><li>A가 다시 연결된 시간과 복제 데이터를 모두 받은 시간은 다르다.</li></ul>
 <p>이 경우 A를 빨리 켜는 것만으로 해결하지 말고 전체 복제가 끝난 시간과 정상 복제 서버 수를 복구 조건에 넣어야 한다. B가 데이터를 전송하면서 메모리나 디스크, 네트워크가 부족해지지는 않는지도 확인한다.</p>
 <p>A에게 데이터를 보내는 동안 B는 추가로 일을 한다. 02:05에 A가 돌아온 시점 이후 B의 CPU, 메모리, 네트워크 사용량이나 응답 시간이 평소보다 늘어났는지를 비교한다.</p>
-<p>영구 제거한 D가 다시 Cluster 명단에 나타날 수도 있다. 이전 버전에서 일부 Redis에게만 FORGET을 보냈거나, 연결이 끊겼던 Redis가 D를 기억한 채 복귀했을 수 있다. D를 계속 꺼도 다른 서버가 그 ID를 기억하는 문제는 남는다.</p>
+<ul class="study-points"><li>영구 제거한 D가 다시 Cluster 명단에 나타날 수도 있다. </li><li>이전 버전에서 일부 Redis에게만 FORGET을 보냈거나, 연결이 끊겼던 Redis가 D를 기억한 채 복귀했을 수 있다. </li><li>D를 계속 꺼도 다른 서버가 그 ID를 기억하는 문제는 남는다.</li></ul>
 <p>사용 중인 Redis 버전, 삭제 목록이 제대로 전달됐는지, 모든 Redis의 구성원 목록이 맞는지 확인한다. 자동 시작 기능이 D를 다시 실행하는지도 살핀다.</p>
 </div></details><h3>5. 메시지 구독의 재연결</h3><details class="redis-topic"><summary><h2 id="section-15">메시지를 발행하고 구독하는 Pub/Sub은 재합류 뒤 어떻게 될까?</h2>
-</summary><div class="redis-topic-body"><p>Redis Pub/Sub은 방송처럼 이름이 정해진 채널에 메시지를 보내고 구독 중인 앱들이 받아보는 기능이다. 일반 Pub/Sub 메시지는 Cluster의 여러 Redis로 전달되어 다른 Redis에 연결한 앱도 받아 볼 수 있다. 그러나 메시지를 파일처럼 영구 저장했다가 나중에 다시 읽는 기능은 아니다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Redis Pub/Sub은 방송처럼 이름이 정해진 채널에 메시지를 보내고 구독 중인 앱들이 받아보는 기능이다. </li><li>일반 Pub/Sub 메시지는 Cluster의 여러 Redis로 전달되어 다른 Redis에 연결한 앱도 받아 볼 수 있다. </li><li>그러나 메시지를 파일처럼 영구 저장했다가 나중에 다시 읽는 기능은 아니다.</li></ul>
 <p>장애 중 앱의 주문 메시지 구독 연결이 끊겨 있으면 그동안 발행된 메시지는 못 받는다. Redis에 다시 연결하고 구독한다고 놓친 메시지가 자동으로 재생되지는 않는다.</p>
-<p>Redis 7.0부터 별도로 sharded Pub/Sub을 제공한다. 채널 이름으로 슬롯 번호를 계산하고 해당 슬롯의 주 서버와 복제 서버 그룹(shard) 안에서 메시지를 전달한다. 앱의 Redis 라이브러리가 서버 이동 뒤 새로운 담당 서버와 채널 구독에 다시 연결하는지도 확인한다.</p>
+<ul class="study-points"><li>Redis 7.0부터 별도로 sharded Pub/Sub을 제공한다. </li><li>채널 이름으로 슬롯 번호를 계산하고 해당 슬롯의 주 서버와 복제 서버 그룹(shard) 안에서 메시지를 전달한다. </li><li>앱의 Redis 라이브러리가 서버 이동 뒤 새로운 담당 서버와 채널 구독에 다시 연결하는지도 확인한다.</li></ul>
 <p>키 이름과 슬롯 담당 정보 관계를 알면 sharded Pub/Sub의 채널이 어느 서버 그룹에 있는지 이해하기 쉽다. 일반 채널의 PUBLISH와 sharded Pub/Sub의 SPUBLISH는 서로 다른 명령이므로 아무 때나 바꿔 쓰면 안 된다.</p>
-<p>Spring에서 Pub/Sub으로 주문 이벤트를 전달한다면 장애 이후 재구독할 때까지 일부 메시지를 놓쳐도 괜찮은지 먼저 정한다. 반드시 재처리해야 하는 이벤트는 메시지 저장소나 DB 기록 등에서 다시 읽을 수 있어야 한다. Redis의 슬롯 구성, 데이터 복제, 앱의 구독 연결, 빠진 업무 이벤트의 처리는 각각 따로 확인하자.</p>
+<ul class="study-points"><li>Spring에서 Pub/Sub으로 주문 이벤트를 전달한다면 장애 이후 재구독할 때까지 일부 메시지를 놓쳐도 괜찮은지 먼저 정한다. </li><li>반드시 재처리해야 하는 이벤트는 메시지 저장소나 DB 기록 등에서 다시 읽을 수 있어야 한다. </li><li>Redis의 슬롯 구성, 데이터 복제, 앱의 구독 연결, 빠진 업무 이벤트의 처리는 각각 따로 확인하자.</li></ul>
 </div></details><h2 id="worked-example">복습: 버전 12인 B에는 버전 8인 A의 주문이 모두 남아 있을까?</h2>
-<details class="question"><summary>풀이 보기</summary><div class="answer"><p>버전 12와 8은 어떤 Redis가 슬롯 담당인지 정하는 숫자다. 사용자 데이터가 실제로 어디까지 복사됐는지는 복제 상태와 offset으로 확인한다. A에서만 주문 성공이 남아 있을 수 있으니 실제 업무 기록도 비교한다.</p></div></details>
+<details class="question"><summary>풀이 보기</summary><div class="answer"><ul class="study-points"><li>버전 12와 8은 어떤 Redis가 슬롯 담당인지 정하는 숫자다. </li><li>사용자 데이터가 실제로 어디까지 복사됐는지는 복제 상태와 offset으로 확인한다. </li><li>A에서만 주문 성공이 남아 있을 수 있으니 실제 업무 기록도 비교한다.</li></ul></div></details>
 <h3>6. 면접 질문으로 복습하기</h3><h2 id="section-16">면접 질문과 답변</h2>
 <details class="question"><summary>예전 primary가 복귀하면 자기 데이터를 새 primary에 합치나요?</summary><div class="answer">
 
@@ -235,7 +238,7 @@ redis-cli -p 7003 INFO replication
 
 <details class="question"><summary>UPDATE 메시지만 있으면 heartbeat로 구성 정보를 퍼뜨리지 않아도 되나요?</summary><div class="answer">
 
-<p>heartbeat는 Redis들이 주기적으로 주고받는 상태 확인 메시지다. 역할과 슬롯 담당 정보도 함께 보낸다. UPDATE는 상대가 예전 슬롯 정보를 보내 왔을 때 최신 내용을 알려 주는 메시지다.</p>
+<ul class="study-points"><li>heartbeat는 Redis들이 주기적으로 주고받는 상태 확인 메시지다. </li><li>역할과 슬롯 담당 정보도 함께 보낸다. </li><li>UPDATE는 상대가 예전 슬롯 정보를 보내 왔을 때 최신 내용을 알려 주는 메시지다.</li></ul>
 <p>이 방식으로 돌아온 A도 B가 새 담당자라는 내용을 배울 수 있다. 메시지가 모든 Redis에 한 번에 도착하는 것은 아니다.</p>
 </div></details>
 
@@ -253,7 +256,7 @@ redis-cli -p 7003 INFO replication
 
 <details class="question"><summary>CLUSTER FORGET은 Redis마다 모두 전송해야 하나요?</summary><div class="answer">
 
-<p>Redis 버전에 따라 다르다. 이전 버전은 나머지 Redis에 명령을 따로 보내고 60초 동안 대상 ID를 다시 받아들이지 않는 방식을 쓴다. Redis 7.2.0부터는 임시 삭제 대상 목록(ban list)을 다른 Redis에 전파하므로 대부분 한 번 명령으로 전달할 수 있다.</p>
+<ul class="study-points"><li>Redis 버전에 따라 다르다. </li><li>이전 버전은 나머지 Redis에 명령을 따로 보내고 60초 동안 대상 ID를 다시 받아들이지 않는 방식을 쓴다. </li><li>Redis 7.2.0부터는 임시 삭제 대상 목록(ban list)을 다른 Redis에 전파하므로 대부분 한 번 명령으로 전달할 수 있다.</li></ul>
 <p>한 번 명령했더라도 끊겨 있는 Redis나 다른 버전 Redis에는 바로 전달되지 않을 수 있다. 서버마다 구성원 목록을 조회해서 대상 ID가 사라졌는지 확인한다.</p>
 </div></details>
 
@@ -270,7 +273,7 @@ redis-cli -p 7003 INFO replication
 </div></details>
 
 <details class="redis-topic"><summary><h2 id="section-17">정리와 참고 자료</h2>
-</summary><div class="redis-topic-body"><p>예전 주 서버 A가 돌아오면 더 최신 슬롯 담당 정보를 받는다. 현재 구성에서 B가 A의 슬롯을 모두 맡았다면 A는 보통 B를 복제한다. 역할이 바뀌는 것과 데이터 복사가 끝나는 것은 별개다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>예전 주 서버 A가 돌아오면 더 최신 슬롯 담당 정보를 받는다. </li><li>현재 구성에서 B가 A의 슬롯을 모두 맡았다면 A는 보통 B를 복제한다. </li><li>역할이 바뀌는 것과 데이터 복사가 끝나는 것은 별개다.</li></ul>
 <p>복제 서버 재배치는 남는 복제 서버를 필요한 주 서버에게 옮기는 기능이지 새 Redis를 만들어 주는 것이 아니다. Redis를 영구 제거할 때는 슬롯과 키를 옮긴 뒤 구성원 명단에서 빼고 자신의 상태도 처리한다.</p>
 <ul>
 <li>제공된 원문 19장: 슬롯 담당 정보 전파, UPDATE, 재합류, 복제 서버 이동, 구성 버전 충돌, RESET과 FORGET, Pub/Sub.</li>
