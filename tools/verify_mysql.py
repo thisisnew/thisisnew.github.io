@@ -10,16 +10,23 @@ from urllib.parse import urlsplit,unquote
 ROOT=Path(__file__).resolve().parents[1]
 class Page(HTMLParser):
  def __init__(self):
-  super().__init__();self.links=[];self.ids=[];self.details=0;self.summary=0;self.blocks=[];self.in_pre=False;self.current='';self.text=[]
+  super().__init__();self.links=[];self.ids=[];self.details=0;self.summary=0;self.optional=0;self.optional_summary=0;self.detail_stack=[];self.blocks=[];self.in_pre=False;self.current='';self.text=[]
  def handle_starttag(self,tag,attrs):
   a=dict(attrs)
   if 'id' in a:self.ids.append(a['id'])
   if tag in ('a','link') and a.get('href'):self.links.append(a['href'])
   if tag=='script' and a.get('src'):self.links.append(a['src'])
-  if tag=='details':self.details+=1
-  if tag=='summary':self.summary+=1
+  if tag=='details':
+   optional='mysql-optional' in a.get('class','').split()
+   self.detail_stack.append(optional)
+   if optional:self.optional+=1
+   else:self.details+=1
+  if tag=='summary':
+   if self.detail_stack and self.detail_stack[-1]:self.optional_summary+=1
+   else:self.summary+=1
   if tag=='pre':self.in_pre=True;self.current=''
  def handle_endtag(self,tag):
+  if tag=='details' and self.detail_stack:self.detail_stack.pop()
   if tag=='pre':self.blocks.append(self.current);self.in_pre=False
  def handle_data(self,data):
   self.text.append(data)
@@ -36,6 +43,7 @@ def static():
   if len(x.ids)!=len(set(x.ids)):errors.append(f'{p.name}: duplicate ids')
   if p.name.startswith('mysql-study'):
    if x.details!=12 or x.summary!=12:errors.append(f'{p.name}: Q&A count')
+   if x.optional<1 or x.optional_summary!=x.optional:errors.append(f'{p.name}: optional reading sections')
    if len(''.join(x.text))<8500:errors.append(f'{p.name}: incomplete text')
    if not any('/assets/pixel-quest.css'==u for u in x.links):errors.append(f'{p.name}: skin')
   for link in x.links:

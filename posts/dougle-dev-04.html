@@ -6,24 +6,16 @@
 <a class="series-home" href="/?category=project#archive">DOUGLE 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLE 개발기 04 / 06</p><h1>0건과 조회 실패를 구분하기</h1></header>
 <article>
-<p>‘오늘 아직 입하 확정 안 된 게 몇 건이야?’라고 물었는데 AI가 ‘0건입니다’라고 답했다고 해 보자. </p>
-<p>물류센터에서 실제로 입하 처리를 확정하지 못한 건이 없다면 올바른 답이다. </p>
-<p>그런데 AI가 업무 데이터를 확인하지 못했으면서 0건이라고 답한 거라면, 남은 일을 모두 끝냈다고 잘못 생각할 수 있다.</p>
-<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>미리 검토한 SQL은 테이블, 날짜, 업무 상태에 관한 조건을 고정한다.</li><li>조회가 성공하고 정상 숫자를 받았을 때만 건수를 답한다.</li><li>현재 숫자는 바뀔 수 있어 건수 질문은 매번 조회한다.</li></ul></div>
-<h2>조회에 성공해서 0건이 나온 것인지 먼저 확인한다</h2>
+<p>'오늘 아직 입하 확정 안 된 게 몇 건이야?'라고 물었더니 더글이 0건이라고 답했다고 해 보자. 실제로 남은 일이 없다면 맞는 답이다. 조회에 실패했는데도 0건이라고 하면 직원은 입하가 모두 끝났다고 오해할 수 있다.</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">이 글에서 다룬 내용</p><ul><li>0건은 조회를 마친 뒤 실제로 받은 숫자여야 한다.</li><li>테이블, 날짜, 업무 상태를 미리 검토한 SQL로 건수를 조회한다.</li><li>현재 건수 질문은 이전 답을 재사용하지 않고 다시 조회한다.</li></ul></div>
+<h2>0이라는 결과와 조회 오류</h2>
+<p>업무 데이터는 DB(데이터베이스)에 저장된다. SQL은 원하는 조건으로 데이터를 조회하는 데 사용하는 언어다. 조건에 맞는 데이터가 없으면 SQL 실행 결과가 0일 수 있다. 반면 DB에 접속하지 못하거나 권한이 없거나 잘못된 SQL을 실행하면 조회에 실패한다.</p>
 <figure class="study-visual sv-branch"><figcaption>입하 미확정 건수를 조회한 결과는 어떻게 구분할까?</figcaption><div class="sv-branch"><div class="sv-node"><span class="sv-node-label">검토된 COUNT 조회</span><span class="sv-node-detail">조건과 조회 성공 여부 확인</span></div><div class="sv-branch-children" style="--sv-cols:3"><div class="sv-branch-lane"><div class="sv-edge"><span>숫자 0</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">정상 결과 0</span><span class="sv-node-detail">미확정 0건이라고 답함</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>숫자 5(예시)</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">정상 결과 5</span><span class="sv-node-detail">미확정 5건이라고 답함</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>숫자 없음</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">접근/실행 실패</span><span class="sv-node-detail">확인하지 못했습니다</span></div></div></div></div><p class="sv-takeaway">값을 받지 못한 조회 실패를 숫자 0으로 처리하면 안 된다.</p></figure>
-<p>업무 데이터는 보통 DB(데이터베이스)에 저장한다. </p>
-<p>표처럼 행과 열로 데이터를 관리하는 DB에서는 원하는 조건을 써서 데이터를 조회할 수 있다. </p>
-<p>이를 위해 작성하는 명령을 쿼리라고 부르고, 이런 명령을 작성하는 언어 중 하나가 SQL이다.</p>
-<p>SQL을 실행한 결과 조건에 맞는 데이터가 없어서 숫자 0을 받는 경우가 있다. </p>
-<p>반면 DB에 접근할 권한이 없거나 SQL에 오류가 있어 실행하지 못하면 결과 자체를 받지 못한다. </p>
-<p>0이라는 정상적인 결과와 오류는 다르다. </p>
-<p>SQL을 실행하는 데 성공했더라도 조회 조건을 잘못 썼다면 엉뚱한 숫자를 얻을 수 있다.</p>
-<p>그래서 <a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.30-skills-preview.1">0.8.30</a> 버전부터 자주 묻는 건수의 조회 방법을 미리 검토해 정리해 두었다. 어떤 테이블(데이터를 저장한 표)을 사용할지, 어느 날짜의 데이터를 셀지, ‘확정 안 된 것’이라고 할 때 어떤 업무 상태를 포함해야 할지 등을 먼저 정한다.</p>
-<ul class="study-points"><li>건수를 묻는 질문이 들어오면 정해 둔 방법으로 <code>COUNT</code>를 실행한다. </li><li>COUNT는 조건에 맞는 데이터의 개수를 세는 SQL 기능이다. </li><li>조회에 성공해 정상적으로 숫자를 받았을 때만 그 건수를 답한다. </li><li>오류가 나거나 조회 조건에 문제가 있거나 숫자를 받지 못했다면 0건이라고 추측하지 않는다.</li></ul>
-<h2>현재 건수를 물으면 매번 새로 조회한다</h2>
-<ul class="study-points"><li>아침에 미확정 업무가 0건이었다고 오후에도 0건인 것은 아니다. </li><li>새 업무가 생겼을 수 있기 때문이다. </li><li>정리해 둔 업무 규칙과 조회 방법은 다시 활용할 수 있지만, 현재 건수를 묻는 질문은 매번 새로 조회하도록 했다.</li></ul>
-<p>그래서 더글은 때때로 ‘확인하지 못했습니다’라고 답한다. 답을 얻지 못하면 직접 확인해야 해서 번거롭다. 그래도 조회 실패를 0건으로 오해하는 것보다는 낫다고 생각했다.</p>
+<p>SQL 실행에 성공했더라도 업무 상태나 날짜 조건을 틀리게 쓰면 숫자가 잘못될 수 있다. 그래서 <a href="https://github.com/thisisnew/dougle/releases/tag/v0.8.30-skills-preview.1">0.8.30</a> 버전부터 자주 묻는 건수 질문은 어떤 테이블과 날짜, 업무 상태를 조회할지 미리 검토해 정리했다.</p>
+<p>건수 질문이 들어오면 정해 둔 방법으로 <code>COUNT</code>를 실행한다. COUNT는 조건에 맞는 데이터의 개수를 세는 SQL 기능이다. 조회가 성공하고 정상적인 숫자를 받았을 때만 건수를 답한다. 오류가 나거나 조회 조건에 문제가 있거나 숫자를 받지 못했다면 0으로 추측하지 않는다.</p>
+<h2>매번 현재 숫자를 확인한다</h2>
+<p>아침에 미확정 업무가 0건이었다가 오후에 새 업무가 생길 수도 있다. 조회 방법과 업무 규칙은 다시 사용할 수 있지만 건수는 질문할 때마다 조회한다.</p>
+<p>그래서 더글은 때때로 '확인하지 못했습니다'라고 답한다. 이런 답을 받으면 다시 직접 확인해야 하지만, 남은 일이 없다고 잘못 알려 주는 것보다는 낫다고 생각했다.</p>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLE 개발기 연재 이동"><a rel="prev" href="/posts/dougle-dev-03.html">← 03. 예외 조건을 빼지 않고 토큰 줄이기</a><a href="/?category=project#archive">연재 목록</a><a rel="next" href="/posts/dougle-dev-05.html">05. 브라우저와 Slack에서 더글 쓰기 →</a></nav>
 </main>

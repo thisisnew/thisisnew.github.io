@@ -1,13 +1,29 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MySQL 옵티마이저: SQL을 실행할 방법은 어떻게 고를까? | thisisnew</title><meta name="description" content="MySQL이 테이블을 전부 읽을지 인덱스를 사용할지 판단하는 과정과 통계의 역할을 설명합니다."><style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.95}main{max-width:960px;margin:auto;padding:36px 24px 100px}h1{font-size:clamp(30px,5vw,48px);line-height:1.4}h2{margin-top:64px;line-height:1.5}p,li{font-size:17px}a{color:inherit}pre{padding:18px;line-height:1.65;overflow:auto}table{border-collapse:collapse;width:100%}td,th{padding:12px;border:1px solid #a69c80;vertical-align:top}details{border:2px solid #a69c80;margin:16px 0;padding:16px}summary{font-weight:700;cursor:pointer}details p{margin-bottom:0}.meta{font-size:13px}.lesson-nav{display:flex;flex-wrap:wrap;gap:18px;margin-top:50px}.callout{border:2px solid #a69c80;padding:18px;margin:24px 0}.series-grid{display:grid;gap:18px}.series-card{border:2px solid #a69c80;padding:20px}.series-card h2{margin:0;font-size:22px}</style><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-reading.css"><link rel="stylesheet" href="/assets/study-visual.css"></head><body><main><a href="/">thisisnew / Engineering Notes</a><p class="meta">MYSQL DEEP STUDY · 09 / 12 · 2026-10-20</p><h1>MySQL 옵티마이저: SQL을 실행할 방법은 어떻게 고를까?</h1><div class="callout"><strong>실습 환경</strong><ul class="study-points"><li>설명과 SQL 예제는 MySQL 8.0.36 및 InnoDB 기준입니다. </li><li>이해를 위한 수치 예시는 실제 운영 측정값이 아닙니다. </li><li>DB를 처음 준비한다면 <a href="/posts/mysql-study-01.html">1편 실습 서버 준비</a>를 먼저 확인하세요.</li></ul><p><a href="/learning/mysql/">전체 학습 지도·검증 범위</a></p></div><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>옵티마이저는 SQL을 처리할 방법을 통계와 예상 비용으로 비교한다.</li><li>추정 비용 수치는 실제 ms 단위 시간과 다르다.</li><li>조인에서 한 번의 조회가 빠르더라도 반복 횟수가 많으면 전체가 느려진다.</li></ul></div>
-<h2 id="section-0">1. SQL과 실행 계획</h2>
+<section class="mysql-first-reading" aria-label="먼저 읽는 본문">
+<h2>같은 주문을 찾는 데 왜 여러 경로가 생길까?</h2><p>입고 담당자가 창고 3번의 미완료 주문을 찾습니다. 주문이 100만 건이라면 어떤 순서로 데이터를 읽어야 할까요? 창고 번호 인덱스로 창고 3번을 먼저 고를 수도 있고, 상태 인덱스로 WAITING을 먼저 고를 수도 있습니다. 테이블을 전체 스캔하는 방법도 있습니다.</p>
 <figure class="study-visual sv-branch"><figcaption>창고 3번의 미완료 주문을 찾을 때</figcaption><div class="sv-branch"><div class="sv-node"><span class="sv-node-label">SQL 조건</span><span class="sv-node-detail">warehouse=3 AND 미완료 상태</span></div><div class="sv-branch-children" style="--sv-cols:3"><div class="sv-branch-lane"><div class="sv-edge"><span>가능한 경로 비교</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">창고 인덱스</span><span class="sv-node-detail">창고 3번 주문부터 좁혀 검사</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>가능한 경로 비교</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">상태 인덱스</span><span class="sv-node-detail">미완료인 주문부터 좁혀 검사</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>가능한 경로 비교</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">전체 스캔</span><span class="sv-node-detail">조건과 비용에 따라 전체 행 검사</span></div></div></div></div><p class="sv-takeaway">옵티마이저는 통계로 비용을 예상해 실행 경로를 고른다.</p></figure>
-<ul class="study-points"><li>SQL은 DB에서 원하는 결과를 요청하는 언어입니다. </li><li>예를 들어 창고 3번의 미완료 주문을 찾는 SQL을 작성했다고 합시다. </li><li>이 SQL은 어떤 주문이 필요한지는 알려 주지만 실제 파일의 어느 위치부터 읽을지까지 지정하지는 않습니다.</li></ul><ul class="study-points"><li>MySQL은 여러 가지 방법을 선택할 수 있습니다. </li><li>창고 번호 인덱스를 사용해 창고 3번의 주문을 먼저 찾을 수도 있고, 주문 상태 인덱스로 미완료 주문을 먼저 찾을 수도 있습니다. </li><li>테이블을 전부 읽는 편이 더 빠른 경우도 있습니다. </li><li>이런 후보를 비교해 어떤 순서로 어디를 읽을지 결정하는 기능이 옵티마이저(optimizer), 그 결과가 실행 계획(execution plan)입니다.</li></ul><p>모든 후보를 실제로 다 실행한 뒤 가장 빠른 것을 고르면 SQL 1건을 실행하는 데 훨씬 오래 걸립니다. 옵티마이저는 보관하고 있는 통계 정보와 비용 계산 방식으로 예상 작업량을 비교합니다.</p><ul class="study-points"><li>예를 들어 미완료 주문이 100만 개 중 몇 개뿐이라고 예상하면 상태 인덱스가 좋은 선택일 수 있습니다. </li><li>실제로 90만 개나 있다면 인덱스로 각 주문의 내용을 다시 찾는 방식이 더 느릴 수도 있습니다. </li><li>예상과 실제 데이터 분포가 달라지면 계획이 달라지는 이유입니다.</li></ul><h2 id="section-1">2. 옵티마이저의 비용 추정</h2>
-<p>EXPLAIN에서 cost라고 표시하는 값은 옵티마이저의 비용 모델에서 추정한 작업량을 비교하는 값입니다. cost=100이 실제 실행 시간 100ms를 뜻하는 것은 아닙니다.</p><p>페이지 접근, 행 평가와 같은 예상 작업의 비용이 반영됩니다. 실제 저장장치와 캐시 상태, 동시 부하 등에 따라 차이가 생기므로 추정 rows와 실제 처리 행 수가 크게 다른 단계를 찾아봅니다.</p><ul class="study-points"><li>통계의 카디널리티는 구분되는 값의 개수 추정과 관련됩니다. </li><li>예를 들어 상태가 2종류라고 해서 두 상태가 50%씩 있다는 뜻은 아닙니다. </li><li>DONE 99.9%, WAITING 0.1%일 수 있습니다.</li></ul>
-<p>또 창고와 상태가 강하게 연관되면 열 하나씩의 분포만으로 조합의 선택도를 정확히 알기 어렵습니다. 히스토그램이 모든 열 간 상관관계를 해결한다고 생각하면 안 됩니다.</p><h2 id="section-2">3. 어떤 테이블부터 읽느냐에 따라 반복 작업이 달라진다</h2>
-<p>창고 테이블에 100행이고 주문 테이블에 1천만 행이 있다고 가정합니다. 특정 창고 하나의 주문을 찾는 조건이라면 창고에서 먼저 1행을 얻은 뒤 해당 창고의 주문을 인덱스로 찾는 방식이 유리할 수 있습니다.</p><p>매우 희귀한 주문 조건을 적용해 주문이 5행만 남는 경우에는 주문을 먼저 읽는 접근 방법이 더 유리할 수 있습니다. 원래의 테이블 크기뿐 아니라 조건 적용 후 남는 행 수와 이어지는 접근 비용을 비교해야 합니다.</p><ul class="study-points"><li>Nested loop는 바깥 결과 행 1개마다 안쪽을 찾는 구조입니다. </li><li>바깥이 10행이고 안쪽 인덱스 조회가 한 번에 3행이면 작은 작업일 수 있습니다. </li><li>바깥이 100만 행이고 매번 안쪽 전체를 스캔하면 폭발적으로 커집니다.</li></ul>
-<p>코드의 이중 for문을 떠올리되 안쪽에서 전체 순회하는지 인덱스로 좁히는지 구분하세요.</p><ul class="study-points"><li>Hash join은 한 입력으로 해시 구조를 만들고 다른 입력을 대조하는 방식입니다. </li><li>적절한 동등 조인에서 인덱스 없이도 반복 전체 스캔을 줄일 수 있습니다. </li><li>메모리 사용과 메모리에 담지 못한 데이터를 디스크에 쓰는 비용(spill)이 있고 언제나 더 빠른 것은 아닙니다.</li></ul>
-<p>MySQL 8.0.18에 도입됐고 8.0.20 전후로 지원하는 실행 경로가 확장됐습니다. 따라서 오래된 ‘MySQL은 nested loop만 있다’는 설명을 그대로 사용하면 안 됩니다.</p><h2 id="section-3">4. 실습: 조건에 따라 조인 순서 확인</h2>
+
+<h2>MySQL은 어떻게 후보를 비교할까?</h2><p>SQL을 보내면 MySQL은 통계와 예상 비용으로 읽을 경로와 순서를 결정합니다. 이 기능을 <strong>옵티마이저(optimizer)</strong>라고 하고, 결정한 작업 순서를 실행 계획이라고 합니다. 모든 후보 SQL을 실제로 끝까지 실행한 뒤 고르는 것은 아닙니다.</p><p>예를 들어 DONE과 WAITING이라는 상태가 2개라도 비율이 절반씩인 것은 아닙니다. WAITING이 100만 건 중 1,000건인 경우(0.1%)라면 상태 조건이 많은 데이터를 줄입니다. 실제 비율을 잘못 예상하면 원본 행을 너무 많이 찾는 경로를 고를 수 있습니다.</p>
+<h2>조인을 20번 할지 20만 번 할지</h2><p>창고 이름도 함께 보여 주려면 주문과 창고 테이블을 연결하는 조인이 필요합니다. 먼저 주문 조건을 적용해 20건을 찾고, 주문마다 창고를 기본 키로 조회한다고 합시다. 이런 반복 방식이 nested loop입니다.</p><p>안쪽 조회에 한 번당 0.05ms가 걸린다는 단순 가정이면 20번은 1ms입니다. 그러나 앞 단계에서 200,000건을 남기면 같은 조회가 약 10초로 늘어납니다.</p>
+<figure class="study-visual sv-bars"><figcaption>안쪽 조회는 0.05ms인데 반복 수가 다르면</figcaption><div class="sv-bars"><div class="sv-bar-row"><div class="sv-bar-info"><span class="sv-node-label">20번 반복</span><span class="sv-node-detail">20 × 0.05ms = 1ms</span></div><div class="sv-bar-track" aria-hidden="true"><div class="sv-bar-fill" style="--sv-value:0.01%"></div></div></div><div class="sv-bar-row"><div class="sv-bar-info"><span class="sv-node-label">200000번 반복</span><span class="sv-node-detail">200000 × 0.05ms = 10000ms</span></div><div class="sv-bar-track" aria-hidden="true"><div class="sv-bar-fill" style="--sv-value:100.00%"></div></div></div></div><p class="sv-takeaway">본문의 단순 가정이다. 실제 실행 시간은 메모리와 동시 부하 등의 영향을 받는다.</p></figure>
+
+<h2>추정과 실제가 다르면?</h2><p>EXPLAIN의 rows는 읽을 것으로 예상한 행 수이며 cost는 경로를 비교하기 위한 숫자입니다. cost=100이라고 실제 100ms가 걸린다는 뜻은 아닙니다.</p><p>창고와 상태가 서로 관련돼 있다면 각 열의 종류 수만으로 조합을 정확히 추정하기 어렵습니다. 값의 비율을 더 자세히 알려 주는 히스토그램도 여러 열 사이의 관계를 모두 알려 주지는 않습니다.</p><p>검증 환경에서 EXPLAIN ANALYZE로 실행해 추정 행과 실제 행, 안쪽 반복 횟수를 비교합니다. 처음 오차가 크게 벌어지는 단계가 어디인지 찾는 것이 중요합니다.</p>
+<h2>어떻게 개선할까?</h2><p>먼저 필요한 결과와 SQL을 그대로 기록합니다. 창고를 한 번만 반환하려면 주문마다 창고가 반복되는 JOIN과 주문 존재만 묻는 EXISTS를 구분해야 합니다. 바뀐 SQL이 같은 결과를 내야 개선입니다.</p><ul class="study-points"><li>작은 창고와 주문이 많은 창고를 각각 조회해 봅니다.</li><li>통계나 인덱스, 조건 표현을 한 번에 하나씩 바꾸고 작업량을 비교합니다.</li><li>힌트를 썼다면 실제 계획에 적용됐는지 확인하고, 분포가 달라진 후 재검토합니다.</li></ul><p>아래에서 로컬 SQL과 다른 조인 방식, 통계 갱신 조건을 확인할 수 있습니다.</p>
+</section>
+<details class="mysql-optional"><summary>실습과 기본 개념 자세히 보기</summary>
+<h2 id="section-0">1. SQL과 실행 계획</h2>
+
+<p>옵티마이저는 후보를 모두 실행하지 않고 통계와 비용 모델을 이용해 접근·조인 등의 경로를 정합니다. 미완료가 일부인지 전체 대부분인지에 따라서 선택이 달라집니다.</p>
+<h2 id="section-1">2. 옵티마이저의 비용 추정</h2>
+
+<p>cost는 작업 추정 비교값이지 실제 ms가 아닙니다. 페이지 접근·행 평가 같은 비용이 반영되며 실제는 캐시와 동시 부하에도 영향을 받습니다. 카디널리티는 값 종류 수 추정이며 분포와는 다릅니다.</p>
+<h2 id="section-2">3. 어떤 테이블부터 읽느냐에 따라 반복 작업이 달라진다</h2>
+
+<p>조인 시작점은 원본 테이블 크기뿐 아니라 필터 후 입력 행과 후속 접근을 비교합니다. nested loop는 바깥 1행마다 안쪽을 찾습니다. Hash join은 한 입력으로 해시 구조를 만들어 다른 입력과 대조합니다. 메모리 부족 시 spill 비용이 생길 수 있습니다. MySQL 8.0.18부터 hash join이 도입됐고 8.0.20 전후 적용 범위가 확대되었습니다.</p>
+<h2 id="section-3">4. 실습: 조건에 따라 조인 순서 확인</h2>
+
+<p>실습의 WAITING은 id가 100의 배수인 10행, warehouse_id=1인 4행(id 100,400,700,1000)입니다. 결과는 확인할 수 있지만 실행 시간과 계획 표현은 환경별로 다릅니다. 상태 또는 창고 조건을 바꾸고 rows, loops를 비교합니다.</p>
 <pre><code>CREATE DATABASE IF NOT EXISTS mysql_school;
 USE mysql_school;
 DROP TABLE IF EXISTS join_order_demo;
@@ -31,8 +47,10 @@ EXPLAIN ANALYZE
 SELECT w.name,o.id FROM join_wh_demo w
 JOIN join_order_demo o ON o.warehouse_id=w.id
 WHERE w.id=1 AND o.status='WAITING';</code></pre>
-<ul class="study-points"><li>WAITING은 id가 100의 배수인 10행입니다. </li><li>그중 warehouse_id=1인 것은 100,400,700,1000으로 행 4개입니다. </li><li>결과 개수는 4로 검증할 수 있지만 실행 계획의 시간·비용·표현은 버전과 환경에 따라 달라집니다.</li></ul>
-<p>이제 w.id 조건을 제거하거나 status를 DONE으로 바꾸고 읽은 행 수와 loops를 비교합니다. 이것이 대표 조건 값가 중요한 이유입니다.</p><h2 id="section-4">5. 인덱스 통계와 히스토그램</h2>
+
+<h2 id="section-4">5. 인덱스 통계와 히스토그램</h2>
+
+<p>ANALYZE TABLE은 통계 갱신, 히스토그램은 열별 분포 추정에 사용됩니다. 실제 검색 경로를 만드는 인덱스는 아니며 추정 경로에 따라 계획이 그대로일 수도 있습니다. 운영에서 일괄 실행하기 전에 비용, 잠금 영향, 버전을 확인합니다.</p>
 <pre><code>ANALYZE TABLE join_order_demo;
 ANALYZE TABLE join_order_demo
   UPDATE HISTOGRAM ON status WITH 16 BUCKETS;
@@ -42,59 +60,61 @@ WHERE SCHEMA_NAME='mysql_school'
   AND TABLE_NAME='join_order_demo';
 -- 실습 후 히스토그램만 제거
 ANALYZE TABLE join_order_demo DROP HISTOGRAM ON status;</code></pre>
-<ul class="study-points"><li>ANALYZE TABLE은 테이블의 통계 정보를 갱신할 때 사용할 수 있는 명령입니다. </li><li>히스토그램(histogram)은 해당 열의 값들이 어느 범위에 얼마나 모여 있는지 구간별로 정리한 통계 정보입니다. </li><li>미완료 주문이 1%인지 90%인지 추정하는 데 도움을 주지만 인덱스처럼 특정 주문이 실제 저장된 위치를 곧바로 찾게 하는 구조는 아닙니다.</li></ul>
-<p>추정에 도움을 주는 정보입니다. 인덱스 통계 등 다른 추정 경로가 우선 사용되어 계획이 그대로일 수도 있습니다.</p><ul class="study-points"><li>대량 적재나 삭제 후 계획이 바뀌었다면 통계가 원인 후보입니다. </li><li>하지만 운영에서 모든 테이블에 ANALYZE를 일괄 실행하기 전에 비용과 잠금 영향, 대상 버전, 변경될 계획을 확인합니다. </li><li>통계를 최신으로 만드는 것이 언제나 모든 쿼리를 더 빠르게 한다는 보장도 없습니다.</li></ul>
+
 <h2 id="section-5">6. 서브쿼리와 CTE 처리 방법</h2>
-<ul class="study-points"><li>CTE는 WITH로 이름을 붙인 쿼리 표현입니다. </li><li>읽기 좋게 작성할 수 있지만 문법만으로 실행 방식이 고정되지 않습니다. </li><li>옵티마이저는 조건에 따라 바깥 쿼리에 합치거나(materialization 없이 merge), 중간 결과를 별도 임시 구조에 만들어 보관할 수 있습니다(materialization).</li></ul>
-<p>서브쿼리도 semijoin 등으로 바뀔 수 있습니다. ‘WITH는 항상 빠르다’나 ‘서브쿼리는 무조건 느리다’는 규칙을 버리고 실제 계획을 봅니다.</p><p>예를 들어 주문이 하나라도 있는 창고를 찾는 질문은 주문의 모든 행을 반환하는 조인과 의미가 다릅니다. EXISTS로 존재 여부를 표현하면 최적화 기회도 달라질 수 있습니다.</p>
-<p>먼저 동일한 결과를 요구하는 SQL끼리 비교해야 합니다. 중복 행을 없애는 비용이나 NULL 의미가 바뀌었다면 같은 문제를 비교한 것이 아닙니다.</p><h2 id="section-6">7. 옵티마이저 힌트 사용 시 주의점</h2>
+
+<p>WITH는 읽기 편한 이름을 붙이는 문법입니다. merge(바깥 쿼리에 합침), materialization(중간 결과 저장) 등 처리 방식은 계획에 따릅니다. 서브쿼리에도 semijoin 등의 최적화가 가능합니다. 결과 중복 및 NULL 의미가 같은 쿼리끼리 비교합니다.</p>
+<h2 id="section-6">7. 옵티마이저 힌트 사용 시 주의점</h2>
+
+<p>힌트는 무시될 수 있어 SHOW WARNINGS와 실제 계획을 확인합니다. 적용 이유, 대표 바인딩 값, 성능 증거, 재검토 시기를 남깁니다.</p>
 <pre><code>EXPLAIN
 SELECT /*+ JOIN_ORDER(w,o) */ w.name,o.id
 FROM join_wh_demo w
 JOIN join_order_demo o ON o.warehouse_id=w.id
 WHERE o.status='WAITING';
 SHOW WARNINGS;</code></pre>
-<p>힌트는 인식되지 않거나 적용할 수 없으면 무시될 수 있습니다. SQL이 성공했다고 힌트가 반영된 것은 아닙니다. 바로 SHOW WARNINGS와 계획을 확인합니다.</p>
-<p>적용되더라도 데이터가 늘거나 분포가 바뀌면 과거의 좋은 선택이 나쁜 선택이 될 수 있습니다. 힌트를 넣을 때는 이유·대표 조건 값·성능 증거·재검토 조건을 남깁니다.</p><h2 id="deep-0">실행 계획의 비용 비교</h2>
-<ul class="study-points"><li>MySQL이 창고 3번의 주문을 찾을 때 후보 계획마다 읽어야 할 페이지와 행 수가 다릅니다. </li><li>주문 전체를 읽는 방식과 창고 인덱스로 소수 행을 찾는 방식의 예상 작업량을 비교합니다. </li><li>특히 결과가 테이블 대부분이라면 인덱스에서 행의 위치를 하나씩 찾는 것보다 전체를 읽는 방법이 빠를 수도 있습니다.</li></ul>
-<p>후보 행 수, 본문 접근, 정렬, 조인 반복, 중간 결과 같은 비용을 추정해 비교합니다. 실제 실행 전에 판단하므로 예상과 실제가 다를 수 있습니다.</p><ul class="study-points"><li>비용 값은 일반적으로 밀리초를 그대로 의미하지 않습니다. </li><li>옵티마이저 내부 모델로 경로를 비교하기 위한 단위입니다. </li><li>cost=100이 cost=50보다 정확히 2배 오래 걸린다는 뜻은 아닙니다.</li></ul>
-<p>서버의 캐시 상태와 동시 부하까지 완벽히 반영한 예언도 아닙니다. 계획의 이유를 설명할 단서로 사용하고 실측으로 확인합니다.</p><h2 id="deep-1">값의 종류와 실제 검색할 데이터의 비율은 다르다</h2>
-<ul class="study-points"><li>카디널리티(cardinality)는 서로 다른 값이 얼마나 있는지를 나타낼 때 사용하는 용어입니다. </li><li>주문 상태가 WAITING과 DONE뿐이면 값의 종류는 2개입니다. </li><li>하지만 WAITING이 100만 행 중 1,000개뿐이라면 해당 조건은 전체의 0.1%만 선택합니다. </li><li>값 종류가 적다고 그 열의 모든 조건이 많은 행을 찾는 것은 아닙니다.</li></ul>
-<p>DONE은 99.9%를 남깁니다. 값 종류가 2개라는 사실만으로 각 값이 절반씩 있다고 판단하면 큰 오차가 생깁니다.</p><ul class="study-points"><li>인덱스 통계는 데이터를 매번 전부 세지 않고 표본을 사용해 추정할 수 있습니다. </li><li>표본과 실제 분포가 다르면 추정이 틀릴 수 있습니다. </li><li>히스토그램은 해당 열의 값 분포를 더 자세히 표현할 수 있지만 새 검색 경로를 만드는 인덱스는 아닙니다.</li></ul>
-<p>또한 단일 열 히스토그램이 여러 열의 상관관계를 완벽히 알려 주는 것도 아닙니다.</p><p>예를 들어 창고=0이 20%, WAITING이 10%라면 조건 2개를 독립이라고 가정할 때 2%를 예상할 수 있습니다. 하지만 WAITING이 전부 창고 0에 있으면 실제로는 10%입니다.</p>
-<p>“각 열의 통계를 다 가지고 있으니 조합도 정확하다”는 생각이 틀리는 사례입니다. 앞의 복합 인덱스 실습이 이 편향을 의도적으로 포함한 이유입니다.</p><h2 id="deep-2">조인 순서에 따른 작업량 계산</h2>
-<figure class="study-visual sv-bars"><figcaption>안쪽 조회는 0.05ms인데 반복 수가 다르면</figcaption><div class="sv-bars"><div class="sv-bar-row"><div class="sv-bar-info"><span class="sv-node-label">20번 반복</span><span class="sv-node-detail">20 × 0.05ms = 1ms</span></div><div class="sv-bar-track" aria-hidden="true"><div class="sv-bar-fill" style="--sv-value:0.01%"></div></div></div><div class="sv-bar-row"><div class="sv-bar-info"><span class="sv-node-label">200000번 반복</span><span class="sv-node-detail">200000 × 0.05ms = 10000ms</span></div><div class="sv-bar-track" aria-hidden="true"><div class="sv-bar-fill" style="--sv-value:100.00%"></div></div></div></div><p class="sv-takeaway">본문의 단순 가정이다. 실제 실행 시간은 메모리와 동시 부하 등의 영향을 받는다.</p></figure>
-<p>입고 요청 100만 건과 창고 10개가 있다고 합시다. 요청 테이블에서 조건으로 20건을 먼저 줄이고 각 요청의 창고 PK를 찾으면 약 20번의 작은 조회로 창고 정보를 붙일 수 있습니다.</p>
-<p>반대로 창고 10개를 먼저 읽는다고 항상 더 싼 것은 아닙니다. 각 창고의 많은 요청을 읽은 뒤 상태를 걸러야 한다면 총 후보가 매우 클 수 있습니다.</p><p>중첩 루프 조인의 개념은 바깥 결과 1건마다 안쪽을 조회하는 것입니다. 바깥이 20행이고 안쪽 조회가 평균 0.05ms라면 안쪽 작업만 단순 계산으로 약 1ms입니다.</p>
-<p>바깥이 실제 200,000행이라면 같은 작은 조회가 누적되어 약 10초가 됩니다. 이 수치는 설명용이며 실제 시간은 캐시·겹치는 작업·계측 방식에 따라 달라집니다.</p><ul class="study-points"><li>따라서 안쪽 한 번이 빠르다는 말만으로 좋은 조인이라고 평가할 수 없습니다. </li><li>바깥 입력 수와 안쪽 반복 수를 함께 봅니다. </li><li>추정상 20행이었던 바깥이 실제 200,000행이면 원인은 안쪽 인덱스보다 앞단의 추정·필터·조인 순서일 수 있습니다.</li></ul>
-<h2 id="deep-3">Hash join의 실행 방식</h2>
-<ul class="study-points"><li>Hash join(해시 조인)은 두 목록에서 같은 값을 기준으로 데이터를 연결할 때 사용하는 조인 방법입니다. </li><li>예를 들어 한 목록의 주문 번호로 행을 바로 찾을 수 있는 해시 테이블이라는 검색 구조를 메모리 등에 만들고 다른 목록의 주문 번호를 하나씩 확인합니다. </li><li>매번 첫 목록 전체를 뒤지는 일을 줄일 수 있지만 검색 구조를 만드는 시간과 메모리가 필요합니다.</li></ul>
-<p>입력이 크고 메모리가 부족하면 디스크로 나눠 처리하는 spill 비용이 생길 수 있습니다. 반대로 바깥이 몇 행뿐이고 안쪽 PK 조회가 매우 빠르면 중첩 루프가 유리할 수 있습니다.</p>
-<p>MySQL 8.0의 hash join 지원과 적용 범위는 마이너 버전별 변화가 있으므로 5.7의 실행 방식에 그대로 적용하지 않습니다. 이 시리즈는 8.0.36 재현 환경을 기준으로 봅니다.</p><h2 id="deep-4">EXISTS, JOIN, LEFT JOIN의 결과 차이</h2>
-<p>“입고 요청이 있는 창고 목록”을 구하는 경우 창고 하나에 요청이 100개여도 창고를 한 번만 원할 수 있습니다. 일반 JOIN은 요청마다 창고 행을 반복해서 반환할 수 있습니다.</p>
-<p>EXISTS는 존재 여부를 표현하므로 같은 결과 문제인지부터 확인해야 합니다. JOIN 뒤 DISTINCT로 중복을 없애는 방식과 비교할 때도 중복 제거 비용이 포함됩니다.</p><p>LEFT JOIN에서는 일치하지 않는 행을 NULL로 확장해 남깁니다. 그런데 오른쪽 테이블의 조건을 WHERE에 잘못 두면 NULL 확장 행이 탈락해 의도한 외부 조인 의미가 사라질 수 있습니다.</p>
-<p>옵티마이저가 순서를 바꾸는 것도 SQL의 의미를 유지할 수 있는 범위에서 일어납니다. 빠른 계획을 얻기 위해 결과 의미를 바꾸면 안 됩니다.</p><h2 id="deep-5">WITH로 나눈 SQL을 MySQL이 실행하는 2가지 방식</h2>
-<ul class="study-points"><li>CTE는 <code>WITH</code>로 일부 SQL에 이름을 붙여 뒤에서 참조하는 문법입니다. </li><li>예를 들어 최근 주문을 recent_orders라는 이름으로 지정한 뒤 그 결과를 조회할 수 있습니다. </li><li>옵티마이저가 해당 SQL을 바깥 SQL에 펼쳐 합쳐 실행하는 방식(merge)도 있고, 실제 중간 결과를 임시 구조에 만들어 두었다가 읽는 방식(materialization, 물질화)도 있습니다.</li></ul>
-<p>물질화는 중간 저장 비용이 있지만 같은 결과를 재사용하거나 크기를 줄여 유리할 수 있습니다.</p><p>집계·DISTINCT·LIMIT 등 특정 구성은 merge 가능성에 영향을 줍니다. 그래서 WITH로 바꿨다는 사실만으로 “메모리 임시 테이블 생성”이나 “무조건 빨라짐”을 예측하지 않습니다.</p>
-<p>계획에서 물질화 노드와 입력·출력 크기, 반복을 확인합니다. 이름이 더 읽기 좋아졌다는 코드 품질 개선과 실행 비용 개선은 각각 평가합니다.</p><h2 id="deep-6">나쁜 실행 계획 조사 순서</h2>
-<ol><li>같은 SQL인지, 바인딩 타입과 조건 값가 같은지 확인합니다.</li><li>변경 전후 테이블 행 수와 값 분포, 인덱스 정의를 비교합니다.</li><li>추정 행과 실제 행이 처음 크게 벌어지는 노드를 찾습니다.</li><li>통계 갱신·인덱스 설계·조건 표현 중 그 오차와 작업량에 직접 관련된 것을 하나씩 검토합니다.</li><li>힌트를 사용한다면 적용 여부와 대표 조건 값별 회귀를 확인합니다.</li></ol>
-<ul class="study-points"><li>한 조건 값를 빠르게 만든 힌트가 다른 조건 값에는 손해일 수 있습니다. </li><li>월초에 10건, 월말에 100만 건이 나오는 조회라면 모두 확인해야 합니다. </li><li>SQL 튜닝은 하나의 스크린샷에 좋은 계획을 만드는 일이 아니라 실제 입력 범위에서 올바른 결과를 유지하면서 걸리는 시간을 줄이는 일입니다.</li></ul>
 
+</details>
+<details class="mysql-optional"><summary>원리를 더 자세히 보기</summary>
+<h2 id="deep-0">실행 계획의 비용 비교</h2>
+
+<p>인덱스 전체 스캔과 특정 인덱스 조회, 정렬, 조인 반복, 중간 결과의 예상 비용을 비교합니다. 많은 원본 행이 필요할 때 전체 스캔도 합리적입니다. cost 100이 cost 50보다 반드시 2배 오래 걸리는 것은 아닙니다.</p>
+<h2 id="deep-1">값의 종류와 실제 검색할 데이터의 비율은 다르다</h2>
+
+<p>WAITING 0.1%, DONE 99.9%처럼 종류 2개라도 편향이 큽니다. 통계 표본이 실제 분포와 다를 수 있고, 창고=0의 20%와 WAITING 10%가 독립이면 2%지만 모두 창고 0에 몰리면 실제 10%입니다. 단일 열 히스토그램이 이 관계를 항상 알지는 못합니다.</p>
+<h2 id="deep-2">조인 순서에 따른 작업량 계산</h2>
+
+<p>바깥 20행인지 200,000행인지에 따라 같은 0.05ms 안쪽 조회도 크게 달라집니다. 1ms와 10초는 설명용입니다. 앞단의 필터와 추정 오차가 안쪽 반복 횟수를 늘리는지 확인합니다.</p>
+<h2 id="deep-3">Hash join의 실행 방식</h2>
+
+<p>적절한 동등 조인에서 hash join은 해시 구조를 만든 뒤 대조하여 반복 스캔을 줄일 수 있습니다. 메모리와 저장장치 분할 비용이 중요합니다. 작은 바깥 결과와 빠른 PK 조회에는 nested loop가 유리할 수 있습니다. 이 연재는 MySQL 8.0.36 기준입니다.</p>
+<h2 id="deep-4">EXISTS, JOIN, LEFT JOIN의 결과 차이</h2>
+
+<p>창고에 주문이 100개라도 창고를 한 번만 원하면 EXISTS로 존재를 묻는 것이 자연스럽습니다. JOIN은 중복을 반환할 수 있고 DISTINCT 제거에도 비용이 듭니다. LEFT JOIN의 오른쪽 조건을 WHERE에 두면 NULL 확장 행이 탈락할 수 있습니다.</p>
+<h2 id="deep-5">WITH로 나눈 SQL을 MySQL이 실행하는 2가지 방식</h2>
+
+<p>CTE의 집계, DISTINCT, LIMIT 등 구성에 따라 merge 가능성이 달라집니다. 물질화는 중간 저장 비용과 재사용 이득을 함께 봅니다. 코드 가독성 개선과 실행 비용 개선은 별개입니다.</p>
+<ul class="study-points"><li>CTE는 <code>WITH</code>로 일부 SQL에 이름을 붙여 뒤에서 참조하는 문법입니다. </li><li>예를 들어 최근 주문을 recent_orders라는 이름으로 지정한 뒤 그 결과를 조회할 수 있습니다. </li><li>옵티마이저가 해당 SQL을 바깥 SQL에 펼쳐 합쳐 실행하는 방식(merge)도 있고, 실제 중간 결과를 임시 구조에 만들어 두었다가 읽는 방식(materialization, 물질화)도 있습니다.</li></ul>
+
+<h2 id="deep-6">나쁜 실행 계획 조사 순서</h2>
+
+<p>같은 SQL·바인딩 타입·조건 값에서 테이블 규모, 분포, 인덱스를 비교합니다. 추정과 실제가 처음 벌어지는 단계부터 확인하고 한 번에 한 조건을 바꿉니다. 힌트로 개선한 경우 대표 입력별 회귀를 검사합니다.</p>
+</details>
+<details class="mysql-optional"><summary>실무 사례와 검증 자세히 보기</summary>
 <h2 id="case-09-search">SQL을 실행하기 전 결정해야 할 내용</h2>
-<ul class="study-points"><li>SQL은 “어떤 결과를 원하는가”를 표현하지만 보통 읽는 순서와 방법을 전부 지정하지는 않습니다. </li><li>옵티마이저는 사용할 인덱스, 테이블 접근 순서, 조인 방식, 조건을 적용할 위치, 파생 결과 처리 등을 검토합니다. </li><li>각 후보를 실제로 끝까지 실행해 가장 빠른 것을 고르는 대신 통계와 비용 모델로 예상합니다.</li></ul>
-<ul class="study-points"><li>내비게이션이 모든 도로를 직접 주행한 뒤 경로를 고를 수 없는 것과 같습니다. </li><li>통계는 과거에 수집한 교통 정보, 인덱스는 이용 가능한 도로, 비용 모델은 거리와 혼잡을 점수로 바꾸는 규칙에 비유할 수 있습니다. </li><li>실제 지연과 cost 숫자가 같은 단위가 아니며, 통계에 없는 데이터 상관관계와 순간적인 부하는 예측 오차를 만들 수 있습니다.</li></ul>
-<ul class="study-points"><li>쿼리의 형태도 후보를 제한합니다. </li><li>외부 조인의 보존해야 하는 행, 집계의 의미, 중복 제거와 LIMIT 등이 아무 순서로나 바꿀 수 없는 조건을 만듭니다. </li><li>“옵티마이저가 알아서 하니 SQL 의미는 중요하지 않다”가 아니라, 정확한 의미를 표현해야 올바른 최적화가 가능하다는 뜻입니다.</li></ul>
+
+<p>후보에는 접근 경로, 테이블 순서, 조인 방법, 조건 적용 위치, 파생 결과 처리가 있습니다. 외부 조인의 행 보존, 중복, 집계, LIMIT 의미 때문에 가능한 순서는 제한됩니다.</p>
 <h2 id="case-09-multiplication">행 수 추정 오차가 조인에 미치는 영향</h2>
-<ul class="study-points"><li>창고 조건에 맞는 주문을 10건으로 예상했는데 실제로는 1,000건이라고 합시다. </li><li>주문 1건마다 상세 인덱스 조회가 한 번 수행되는 nested loop 계획이라면 내부 조회도 예상보다 약 100배 많아질 수 있습니다. </li><li>“내부 조회 한 번이 빠르다”는 사실만으로 전체가 빠르다고 결론 내릴 수 없습니다.</li></ul>
+
+<p>바깥 주문을 10건으로 추정했으나 실제 1,000건이면 주문당 상세 조회도 약 100배로 늘 수 있습니다. 주문당 상세 수까지 달라지면 오차가 전파됩니다. hash join은 조건 후 입력과 해시 구축·탐색 비용을 별도로 확인합니다.</p>
 <table><thead><tr><th>항목</th><th>예상</th><th>실제 설명용 사례</th></tr></thead><tbody><tr><td>바깥쪽 통과 주문</td><td>10</td><td>1,000</td></tr><tr><td>주문당 상세 수</td><td>3</td><td>3</td></tr><tr><td>내부 조회 횟수</td><td>약 10</td><td>약 1,000</td></tr><tr><td>내부에서 낸 전체 행</td><td>약 30</td><td>약 3,000</td></tr></tbody></table>
-<ul class="study-points"><li>여기에 주문당 상세 수도 평균 3이 아니라 50이라면 오차가 더 커집니다. </li><li>따라서 계획을 볼 때 맨 위 최종 결과의 오차만 보지 말고 어느 단계에서 처음 큰 차이가 생겼는지 찾습니다. </li><li>잘못 추정한 필터가 조인 앞단에 있다면 그 영향이 뒤로 전파됩니다.</li></ul>
-<ul class="study-points"><li>이 계산은 nested loop를 설명하기 위한 것입니다. </li><li>hash join에서는 해시 테이블을 만드는 입력과 탐색하는 입력의 크기, 메모리와 디스크 분할 비용이 중요합니다. </li><li>어떤 알고리즘이든 한쪽이 작다는 말은 원본 테이블의 총행 수가 아니라 해당 단계까지 조건을 적용한 입력 크기를 뜻하는지 확인해야 합니다.</li></ul>
+
 <h2 id="case-09-correlation">히스토그램의 추정 한계</h2>
-<ul class="study-points"><li>테이블의 10%가 창고 1, 10%가 WAITING이라고 합시다. </li><li>조건 2개가 독립적이라고 단순 계산하면 둘 다 만족할 비율은 1%입니다. </li><li>그런데 WAITING 주문이 전부 창고 1에 몰려 있다면 실제는 10%입니다.</li></ul>
-<p>각 열의 분포를 잘 알아도 열 2개의 관계를 모르면 오차가 생길 수 있습니다.</p><ul class="study-points"><li>이것은 상관관계를 이해하기 위한 예시이며 MySQL이 모든 조건을 무조건 이 공식으로 계산한다는 설명은 아닙니다. </li><li>단일 열 히스토그램은 특정 값이 얼마나 흔한지 표현하는 데 도움이 되지만 임의의 다중 열 상관관계를 전부 해결하지는 않습니다. </li><li>인덱스 통계와 범위 추정 등 다른 정보가 사용될 수도 있습니다.</li></ul>
-<ul class="study-points"><li>통계를 갱신한 뒤 계획이 바뀌지 않았다고 실패는 아닙니다. </li><li>다른 후보도 비싸거나, 작은 테이블에서는 차이가 작거나, 추정 개선이 접근 방식 변경으로 이어지지 않을 수 있습니다. </li><li>ANALYZE TABLE 자체도 운영 작업이므로 반복 실행을 만능 치료제로 쓰지 말고 변경 전후 통계·예상 행·실제 행을 기록하세요.</li></ul>
+
+<p>창고 1과 WAITING이 각각 10%인 데이터에서 전부 창고 1에 몰리면 조합은 1%가 아니라 10%입니다. 이는 관계 이해용이며 MySQL이 항상 단순 곱셈을 한다는 뜻은 아닙니다. 통계 갱신 자체와 계획 변경은 별개입니다.</p>
 <h2 id="case-09-semantics">JOIN과 EXISTS의 결과 비교</h2>
-<ul class="study-points"><li>주문이 하나라도 있는 창고를 구하려고 JOIN을 쓰면 주문이 여러 건인 창고가 여러 번 나올 수 있습니다. </li><li>EXISTS는 존재 여부를 표현하므로 창고 데이터를 주문 수만큼 중복해서 반환하지 않습니다. </li><li>아래 독립 실습에서 창고 1은 주문이 2개이고 창고 2는 없습니다.</li></ul>
+
+<p>창고 1에 주문이 2개이고 2에는 없다는 독립 실습입니다. EXISTS와 JOIN 결과, LEFT JOIN의 ON/WHERE에 조건을 둘 때의 NULL 행 의미를 확인합니다. SQL을 바꾸기 전후 중복, NULL, 정렬, 동률과 LIMIT을 비교합니다.</p>
 <pre><code>CREATE DATABASE IF NOT EXISTS mysql_school;
 USE mysql_school;
 DROP TABLE IF EXISTS semantic_order;
@@ -113,8 +133,8 @@ SELECT w.id FROM semantic_wh w
 WHERE EXISTS (SELECT 1 FROM semantic_order o
               WHERE o.warehouse_id=w.id)
 ORDER BY w.id; -- 1</code></pre>
-<ul class="study-points"><li>LEFT JOIN에서도 오른쪽 테이블에 대한 조건을 WHERE에 넣으면 NULL로 확장된 행을 제거하여 바깥 행 보존의 의미가 바뀔 수 있습니다. </li><li>조건을 ON으로 옮기는 것은 단순 튜닝 팁이 아니라 결과 의미를 바꾸는 작업일 수 있습니다. </li><li>SQL 재작성은 중복, NULL, 정렬, 동률, LIMIT까지 비교한 뒤 성능을 평가해야 합니다.</li></ul>
 
+</details>
 <h2 id="section-7">면접 질문과 답변</h2>
 <details><summary>옵티마이저가 고른 계획이면 항상 최선인가요?</summary><ul class="study-points"><li>추정 정보와 비용 모델 안에서 선택한 계획입니다. </li><li>실제 캐시·상관관계·분포·동시 부하를 완벽히 알지 못합니다. </li><li>추정 rows와 실제 rows가 벌어진 지점을 확인해 통계, 쿼리 형태, 인덱스, 제한적으로 힌트를 검토합니다.</li></ul></details>
 <details><summary>작은 테이블부터 조인하면 되나요?</summary><ul class="study-points"><li>원본 행 수만 보면 안 됩니다. </li><li>필터 적용 후 남는 행과 안쪽 접근 비용이 중요합니다. </li><li>큰 테이블에서 유니크 조건으로 행 1개만 남는다면 그쪽이 좋은 시작점일 수 있습니다. </li><li>외부 조인 등의 의미 제약도 조인 순서를 제한합니다.</li></ul></details>

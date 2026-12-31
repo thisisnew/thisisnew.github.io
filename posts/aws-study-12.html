@@ -1,10 +1,14 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 조회 이벤트를 받아 실시간 집계하고 S3에 보관한 기록을 나중에 다시 분석하는 방법을 비교합니다."><title>AWS 12 · AWS 데이터 분석: 스트림 처리와 SQL 집계 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 12 / 22 · 기초부터 읽기</p><h1>AWS 데이터 분석: 스트림 처리와 SQL 집계</h1><p class="lead">상품 조회 이벤트를 받아 실시간 집계하고 S3에 보관한 기록을 나중에 다시 분석하는 방법을 비교합니다.</p></header><article><section class="walk beginner"><pre><code>10시 01분  상품 A 조회
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="상품 조회 이벤트를 받아 실시간 집계하고 S3에 보관한 기록을 나중에 다시 분석하는 방법을 비교합니다."><title>AWS 12 · AWS 데이터 분석: 스트림 처리와 SQL 집계 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-12.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 12 / 22 · 기초부터 읽기</p><h1>AWS 데이터 분석: 스트림 처리와 SQL 집계</h1><p class="lead">상품 조회 이벤트를 받아 실시간 집계하고 S3에 보관한 기록을 나중에 다시 분석하는 방법을 비교합니다.</p></header><article><section class="walk beginner">
+<p>고객이 오전 10시 01분과 03분에 A 상품을, 02분에는 B 상품을 봤습니다. 최근 5분간 가장 많이 조회된 상품을 보여 주고, 지난달 순위도 다시 계산하려면 기록을 어떻게 보관할까요?</p><pre><code>10시 01분  상품 A 조회
 10시 02분  상품 B 조회
-10시 03분  상품 A 조회</code></pre><h3><span class="seq">1</span> 조회 이벤트를 계속 받기</h3><ul class="study-points"><li>쇼핑몰에서 고객이 상품을 볼 때마다 상품 번호와 조회한 시각을 담은 기록이 생깁니다. </li><li>시간순으로 계속 생겨나는 기록의 흐름을 스트림(stream)이라고 부릅니다. </li><li>Kinesis Data Streams는 이런 상품 조회 기록을 받아 보관하고, 인기 상품 순위를 계산하는 프로그램이나 조회 이력을 남기는 프로그램 등이 각각 읽을 수 있게 해 주는 서비스입니다.</li></ul><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>Kinesis Data Streams는 계속 발생하는 이벤트를 여러 프로그램이 읽도록 보관한다.</li><li>Flink는 시간 범위를 정해 이벤트를 집계한다.</li><li>S3에 원본 기록이 있으면 Athena의 SQL 등으로 다시 분석할 수 있다.</li></ul></div>
-<figure class="study-visual sv-branch"><figcaption>상품 조회 기록으로 실시간 순위와 보고서를 만드는 방법</figcaption><div class="sv-branch"><div class="sv-node"><span class="sv-node-label">Kinesis Data Streams</span><span class="sv-node-detail">상품 번호와 조회 시각을 계속 수신</span></div><div class="sv-branch-children" style="--sv-cols:2"><div class="sv-branch-lane"><div class="sv-edge"><span>스트림에서 집계</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Flink</span><span class="sv-node-detail">최근 5분간 조회 횟수 계산</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>원본 기록 전달</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Firehose→S3</span><span class="sv-node-detail">원본 조회 기록을 모아 파일 저장</span></div></div></div></div><p class="sv-takeaway">실시간 집계와 원본 보관은 목적이 다르다. 원본을 모아 지난 기간의 순위를 다시 계산할 수 있다.</p></figure>
-<ul class="study-points"><li>Kafka는 상품 조회 같은 기록을 계속 받아 보관하고 여러 프로그램이 각자 읽도록 하는 시스템입니다. </li><li>회사의 프로그램이 이미 Kafka를 사용한다면 새 시스템으로 바꾸지 않고 AWS에서 Kafka 운영 작업 일부를 맡길 수 있는 MSK도 고려할 수 있습니다.</li></ul><h3><span class="seq">2</span> 최근 5분간의 상품 순위 계산하기</h3><ul class="study-points"><li>10시 04분에는 최근 5분 동안 A가 2번, B가 1번 조회됐다고 합시다. </li><li>10시 07분 30초에는 10시 02분 30초보다 오래된 기록을 집계에서 뺍니다. </li><li>예시에서는 A의 조회 기록 1건만 집계에 남습니다.</li></ul><p>Flink는 이런 시간 범위에 속하는 이벤트를 집계할 수 있습니다. 기록이 발생한 시각과 처리 서버에 들어온 시각이 다를 수도 있다는 점을 뒤에서 다룹니다.</p><h3><span class="seq">3</span> 원본 기록을 보관하고 다시 분석하기</h3><ul class="study-points"><li>Firehose는 계속 들어오는 원본 조회 기록을 일정하게 모아 S3에 파일로 저장할 수 있는 서비스입니다. </li><li>Glue Data Catalog는 파일이 어디에 있고 그 안에 어떤 열이 있는지 기록해 둡니다. </li><li>그러면 Athena에서 데이터 조회 언어인 SQL을 사용해 S3의 파일 데이터를 읽고 날짜별 상품 조회 수를 계산할 수 있습니다.</li></ul><p>같은 대형 보고서를 반복 조회하는 경우에는 Redshift에 분석용 데이터를 저장하고 조회하는 방식의 비용과 처리 시간도 함께 고려합니다.</p><section class="try-it"><h3>최근 5분의 합계만 계속 덮어쓰면 지난달 순위를 다시 계산할 수 있을까요?</h3><details name="choice" class="choice"><summary>과거 기록이나 기간별 집계를 보관해야 한다</summary><p><strong>맞습니다.</strong> 지나간 조회는 최신 5분에서 빠집니다. 나중에 계산 기준을 바꾸려면 원본이 유용합니다.</p></details><details name="choice" class="choice"><summary>최신 합계 하나면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 최신 값에서는 어제 어떤 상품을 몇 번 눌렀는지 복원할 수 없습니다.</p></details></section><a class="continue" href="/posts/aws-study-13.html">다음 글 · AWS Well-Architected: 6가지 아키텍처 검토 기준 →</a></section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>센서 온도를 지금 경고하고 내일 다시 집계하려면 어떻게 나눌까?</strong></p>
-<p>경고를 내는 경로와 나중에 다시 계산할 원본 보관 경로를 나눕니다. 경로 2개가 같은 이벤트를 가리키도록 센서 번호와 측정 시각을 남기세요.</p>
+10시 03분  상품 A 조회</code></pre>
+<h3>조회할 때마다 생기는 기록은 어디에 둘까요?</h3><p>상품 번호와 조회 시각이 담긴 기록이 계속 들어옵니다. 이런 흐름을 스트림(stream)이라고 합니다.</p><p>Kinesis Data Streams는 조회 기록을 일정 기간 보관하고 인기 상품 집계 프로그램과 이력 보관 프로그램 등이 각자 읽게 합니다. 이미 Kafka를 사용한다면 AWS의 관리형 Kafka 서비스인 MSK도 검토할 수 있습니다.</p><figure class="study-visual sv-branch"><figcaption>상품 조회 기록으로 실시간 순위와 보고서를 만드는 방법</figcaption><div class="sv-branch"><div class="sv-node"><span class="sv-node-label">Kinesis Data Streams</span><span class="sv-node-detail">상품 번호와 조회 시각을 계속 수신</span></div><div class="sv-branch-children" style="--sv-cols:2"><div class="sv-branch-lane"><div class="sv-edge"><span>스트림에서 집계</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Flink</span><span class="sv-node-detail">최근 5분간 조회 횟수 계산</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>원본 기록 전달</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Firehose→S3</span><span class="sv-node-detail">원본 조회 기록을 모아 파일 저장</span></div></div></div></div><p class="sv-takeaway">실시간 집계와 원본 보관은 목적이 다르다. 원본을 모아 지난 기간의 순위를 다시 계산할 수 있다.</p></figure>
+<h3>최근 5분간 순위는 어떻게 계산할까요?</h3><p>10시 04분에는 A가 2번, B가 1번입니다. 10시 07분 30초가 되면 10시 02분 30초보다 오래된 기록을 빼므로 A의 03분 기록 1건만 남습니다.</p><p>Flink는 이렇게 일정한 시간 범위의 이벤트를 집계합니다. 실제 데이터를 계산할 때는 기록이 발생한 시각과 서버에 도착한 시각을 구별합니다.</p><h3>지금 순위만 저장하면 지난달 순위를 다시 구할까요?</h3><p>최근 5분의 집계에서 빠진 조회 기록도 따로 보관합니다. Firehose로 원본 기록을 모아 S3에 파일로 저장할 수 있습니다.</p><p>Glue Data Catalog에 파일 위치와 열 정보를 등록하면 Athena가 SQL로 파일을 읽고 날짜별 조회 수를 계산할 수 있습니다. 대규모 보고서를 자주 조회한다면 Redshift를 포함해 비용과 처리 시간을 비교합니다.</p><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">기억할 것</p><ul><li>Kinesis Data Streams: 여러 프로그램이 조회 기록을 각각 읽습니다.</li><li>Flink: 일정 시간 범위에서 기록을 집계합니다.</li><li>S3에 원본을 보관하면 필요할 때 다시 계산할 수 있습니다.</li></ul></div>
+<section class="try-it"><h3>최근 5분의 합계만 계속 덮어쓰면 지난달 순위를 다시 계산할 수 있을까요?</h3><details name="choice" class="choice"><summary>과거 기록이나 기간별 집계를 보관해야 한다</summary><p><strong>맞습니다.</strong> 지나간 조회는 최신 5분에서 빠집니다. 나중에 계산 기준을 바꾸려면 원본이 유용합니다.</p></details><details name="choice" class="choice"><summary>최신 합계 하나면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> 최신 값에서는 어제 어떤 상품을 몇 번 눌렀는지 복원할 수 없습니다.</p></details></section>
+<a class="continue" href="/posts/aws-study-13.html">다음 글 · AWS Well-Architected: 6가지 아키텍처 검토 기준 →</a>
+</section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>센서 온도를 지금 경고하고 내일 다시 집계하려면 어떻게 나눌까?</strong></p>
+<p>경고와 원본 보관 경로를 나누고, 두 경로에서 같은 이벤트임을 확인할 센서 번호와 측정 시각을 남깁니다.</p>
 <aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">실시간 집계와 배치 분석 구성</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">이벤트가 발생한 시각과 도착한 시각</a></li>
 <li><a href="#section-2">스트림과 큐의 차이</a></li>
 <li><a href="#section-3">Firehose의 전달과 Flink의 계산</a></li>
@@ -18,27 +22,27 @@
 <li><a href="#section-10">집계 결과의 정확성</a></li>
 <li><a href="#section-11">늦게 도착한 이벤트 처리</a></li>
 <li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">이벤트가 발생한 시각과 도착한 시각</h2>
-<ul class="study-points"><li>센서가 밤 11시 59분에 온도를 측정했습니다. </li><li>잠시 통신이 끊겨 이 기록이 다음 날 0시 2분에 분석 서버로 들어왔다고 가정합니다. </li><li>도착 날짜만 기준으로 삼으면 어제의 최고 온도 집계에서 이 기록이 빠집니다.</li></ul><p>측정한 시각을 기준으로 날짜별 통계에 포함하고, 도착한 시각은 경고 지연을 조사할 때 사용합니다. 물류센터의 업무 날짜 기준과 데이터를 기록한 시간대도 확인합니다.</p><h2 id="section-2">스트림과 큐의 차이</h2>
+<ul class="study-points"><li>센서가 밤 11시 59분에 온도를 측정했습니다. </li><li>잠시 통신이 끊겨 이 기록이 다음 날 0시 2분에 분석 서버로 들어왔다고 가정합니다. </li><li>도착 날짜만 기준으로 삼으면 어제의 최고 온도 집계에서 이 기록이 빠집니다.</li></ul><p>측정한 시각을 기준으로 날짜별 통계에 포함하고, 도착한 시각은 경고 지연을 조사할 때 사용합니다. 물류센터의 업무 날짜 기준과 데이터를 기록한 시간대도 확인합니다.</p><details class="topic aws-optional"><summary>스트림과 큐의 차이</summary><h2 id="section-2">스트림과 큐의 차이</h2>
 <p>큐는 메시지를 소비한 프로그램이 처리를 끝내면 해당 메시지를 제거하는 모델을 많이 사용합니다. 여러 소비자가 같은 대기열의 일을 나눠 처리할 때 편리합니다.</p><ul class="study-points"><li>로그 기반 스트림은 일정 기간 보존하는 기록을 각 소비자가 자신의 읽기 위치부터 읽는 모델입니다. </li><li>여러 프로그램이 같은 기록을 독립적으로 읽거나 과거 기록을 다시 처리할 수 있습니다. </li><li>작업을 나눠 처리할지, 보존된 기록을 여러 곳에서 읽을지에 따라 선택합니다.</li></ul><p>Kinesis Data Streams는 partition key와 shard 기반의 스트림 처리 개념을 제공합니다. 같은 키의 부하가 집중되면 전체 용량이 남아도 hot shard 문제가 생길 수 있습니다.</p>
-<p>소비자는 자신의 처리 위치와 지연을 관리하고 보존 기간 안에서 재처리를 계획합니다. 전역 순서와 키·shard 안의 순서는 다르므로 “스트림이면 모든 사건이 한 줄로 정렬된다”고 가정하지 않습니다.</p>
+<p>소비자는 자신이 읽은 위치와 지연을 기록하며 보존 기간 내 재처리를 계획합니다. 전체 순서와 키·shard 내부 순서를 구분합니다.</p>
 <ul class="study-points"><li>MSK는 Apache Kafka의 관리형 운영 선택지입니다. </li><li>관리형 서비스를 쓰면 브로커 운영의 일부를 맡길 수 있습니다. </li><li>그래도 partition key와 consumer group, offset, retention은 애플리케이션에서 정해야 합니다.</li></ul>
-<p>중복 처리와 스키마 호환성도 애플리케이션의 책임입니다. Kafka를 쓴 경험과 생태계가 중요한 요구라면 MSK를, 다른 관리형 스트림 선택이 운영 요구에 더 맞으면 해당 서비스를 비교합니다.</p>
-<h2 id="section-3">Firehose의 전달과 Flink의 계산</h2>
+<p>중복 처리와 스키마 호환성은 앱이 관리합니다. 기존 Kafka 생태계를 유지할지, 관리형 스트림이 운영 요구에 더 맞을지 비교합니다.</p>
+</details><details class="topic aws-optional"><summary>Firehose의 전달과 Flink의 계산</summary><h2 id="section-3">Firehose의 전달과 Flink의 계산</h2>
 <ul class="study-points"><li>Data Firehose는 계속 들어오는 조회 기록을 받아 정해 둔 저장소로 옮기는 작업을 AWS가 관리해 주는 서비스입니다. </li><li>기록을 일정량이나 일정 시간 모아 파일로 만들거나 일부 형식을 변환하는 기능을 사용할 수 있습니다. </li><li>이런 임시 수집 과정(버퍼링)에는 시간이 걸릴 수 있으므로 모든 조회 기록을 들어오는 즉시 1건씩 곧바로 전달해야 하는 상황에 항상 맞는 것은 아닙니다.</li></ul>
-<p>버퍼 크기·시간·목적지·오류 레코드 처리에 따라 지연과 비용이 달라집니다. “S3로 안정적으로 적재하고 나중에 분석”하는 요구와 잘 연결됩니다.</p>
+<p>버퍼의 크기·대기 시간·목적지·오류 처리 방식이 전달 지연과 비용을 정합니다.</p>
 <p>Managed Service for Apache Flink는 상태를 가진 스트림 계산에 사용합니다. 최근 5분의 창고별 평균 온도처럼 시간 창과 상태가 필요할 때 중요합니다.</p>
-<p>이벤트가 발생한 시간(event time)과 시스템이 처리한 시간(processing time)은 다릅니다. 늦게 온 데이터까지 어떻게 집계할지 watermark·허용 지연·상태 복구 전략을 정해야 합니다.</p>
+<p>이벤트 발생 시간(event time)과 처리 시간(processing time)을 구별한 뒤 watermark, 허용 지연, 상태 복구 방식을 정합니다.</p>
 <p>checkpoint가 있어도 외부 sink의 보장과 함께 검토해야 end-to-end 결과를 설명할 수 있습니다.</p>
-<h2 id="section-4">S3, Glue, Lake Formation 역할</h2>
+</details><details class="topic aws-optional"><summary>S3, Glue, Lake Formation 역할</summary><h2 id="section-4">S3, Glue, Lake Formation 역할</h2>
 <ul class="study-points"><li>S3에 상품 조회 이력, 센서 정보, 주문 기록처럼 여러 종류의 분석용 원본 데이터를 파일로 저장할 수 있습니다. </li><li>이렇게 다양한 데이터를 한 곳에 모아 여러 방식으로 분석하는 저장소를 데이터 레이크라고 합니다. </li><li>Glue Data Catalog는 각 데이터 파일이 어디에 있고 열 이름과 자료형은 무엇인지 설명하는 정보(메타데이터)를 관리합니다. </li><li>예를 들어 12월 조회 기록의 파일 경로와 productId 열을 등록할 수 있습니다. </li><li>Glue 카탈로그가 원본 파일 자체를 복사해 보관하는 DB는 아닙니다.</li></ul>
-<p>crawler는 데이터를 관찰해 메타데이터를 추론하는 데 도움을 주지만 모든 의미적 타입과 변경을 완벽히 판단하지는 않습니다. 스키마 변화가 소비 쿼리를 깨뜨리지 않도록 계약을 관리합니다.</p>
+<p>Crawler가 메타데이터를 추론해도 데이터 의미나 타입 변경을 완전히 알 수는 없습니다. 소비 쿼리가 깨지지 않도록 스키마 계약을 관리합니다.</p>
 <p>Glue ETL은 데이터를 추출·변환·적재하는 작업을 지원합니다. CSV 로그를 날짜·창고 기준으로 정리하고 Parquet 같은 열 지향 파일로 변환하면 분석 스캔을 줄일 수 있습니다.</p>
-<p>Lake Formation은 데이터 레이크 권한과 거버넌스에 관련됩니다. IAM·S3·KMS와의 관계를 함께 이해해야 “카탈로그에서 보이니 데이터도 읽힌다”는 오해를 피할 수 있습니다.</p>
-<h2 id="section-5">Athena와 Redshift의 차이</h2>
+<p>Lake Formation은 레이크의 데이터 권한·관리 체계와 관련됩니다. Catalog에서 보여도 IAM·S3·KMS 정책에 따라 실제 읽기가 거부될 수 있습니다.</p>
+</details><details class="topic aws-optional"><summary>Athena와 Redshift의 차이</summary><h2 id="section-5">Athena와 Redshift의 차이</h2>
 <p>Athena는 S3 등의 지원 데이터 소스에 SQL로 분석하는 서버리스 쿼리 서비스입니다. S3에 JSON을 쌓아 두었다고 자동으로 최적의 분석 구조가 되는 것은 아닙니다.</p>
-<p>날짜 파티션을 만들고 쿼리에 해당 조건을 넣으며 필요한 열만 읽도록 포맷을 개선하면 읽는 데이터량을 줄일 수 있습니다. 작은 파일이 지나치게 많으면 파일 목록·계획·요청 오버헤드가 커질 수 있어 파일 크기도 관리합니다.</p>
+<p>날짜 파티션 조건과 필요한 열을 읽는 파일 포맷으로 스캔량을 줄입니다. 작은 파일이 너무 많으면 목록·계획·요청 비용이 늘므로 파일 크기도 관리합니다.</p>
 <p>Redshift는 데이터 웨어하우스 분석 목적의 선택지입니다. 대규모 분석과 반복적인 BI 질의, 분산 처리·열 저장·데이터 배치와 최적화라는 관점을 가집니다.</p>
-<p>Serverless 선택지에서도 비용·용량·쿼리 패턴 검토가 없어지는 것은 아닙니다. Athena와 Redshift를 “작으면 Athena, 크면 Redshift”로만 구분하지 말고 반복성·동시성·지연·운영·데이터 모델을 비교하세요.</p>
+<p>Serverless에서도 비용, 용량, 질의 패턴을 확인합니다. Athena와 Redshift는 질의 반복성, 동시성, 지연, 운영 비용, 데이터 모델로 비교합니다.</p>
 <table>
 <thead>
 <tr>
@@ -73,19 +77,19 @@
 <td>상태 크기·지연·checkpoint</td>
 </tr>
 </tbody></table>
-<h2 id="section-6">그 밖의 분석 서비스</h2>
+</details><details class="topic aws-optional"><summary>그 밖의 분석 서비스</summary><h2 id="section-6">그 밖의 분석 서비스</h2>
 <p>Kinesis Video Streams는 영상 스트림이라는 별도 입력 특성을 다룹니다. OpenSearch Serverless는 운영 용량 관리의 추상화가 다르지만 인덱스와 접근 정책·비용을 이해해야 합니다.</p>
 <p>Amazon Quick 계열은 분석·시각화와 사용자 소비 맥락, DataZone은 데이터 발견·공유·거버넌스, Clean Rooms는 여러 주체의 제한된 협업 분석이라는 목적입니다.</p>
 <p>Data Exchange는 외부 데이터 구독과 공유, Entity Resolution은 서로 다른 기록이 같은 실체인지 연결하는 작업입니다. CloudSearch는 현재 신규 고객을 받지 않는 유지보수 단계입니다.</p>
 <p>Data Pipeline은 원문에서 데이터 이동·처리 의존성을 정의하는 오케스트레이션 서비스로 소개되며, 실제 신규 구성에서는 현재 이용 조건과 Glue·Step Functions·MWAA 같은 대안의 적합성을 확인합니다.</p>
 <p><a href="https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html">CloudSearch 상태</a> FinSpace는 공식 문서상 2026-10-07 지원 종료가 안내되어 있으므로 이 연재의 작성일에는 신규 시스템 추천으로 다루지 않습니다. 제품 소개를 보존하는 것과 오늘 도입할 도구를 추천하는 것은 분리해야 합니다.</p>
-<h2 id="section-7">예시: 분석 비용이 증가한 이유</h2>
+</details><details class="topic aws-optional"><summary>예시: 분석 비용이 증가한 이유</summary><h2 id="section-7">예시: 분석 비용이 증가한 이유</h2>
 <ul class="study-points"><li>원본 JSON을 날짜 구분 없이 저장하고 <code>SELECT *</code>로 전체 기간을 매번 읽었습니다. </li><li>데이터가 늘면서 스캔량과 시간이 함께 커졌습니다. </li><li>먼저 쿼리의 필터와 실제 스캔량을 확인합니다. </li><li>필요한 열만 읽도록 열 지향 포맷을 검토하고 날짜 파티션과 적절한 파일 크기를 설계합니다. </li><li>파티션을 만들기만 하고 쿼리가 그 조건을 사용하지 않으면 기대한 pruning 효과가 없을 수 있습니다.</li></ul>
 <p>실습으로 총 1TB 중 하루치 10GB만 필요한 상황을 계산해 보세요. 날짜로 읽는 범위를 줄이고 열 선택으로 추가 절감할 수 있지만 압축률·파일 통계·실제 쿼리 엔진 동작에 따라 결과가 달라집니다.</p>
 <p>임의 수치를 제품 성능 보장처럼 쓰지 말고 실제 scanned bytes로 검증합니다.</p>
-<h2 id="worked-example">실시간 집계와 배치 분석 구성</h2>
-<p>Kinesis Data Streams나 MSK로 받은 기록을 스트림 처리기가 읽어 최근 온도를 계산합니다. 별도로 원본을 S3에 보관하면 집계 규칙이 바뀐 날에도 Athena로 다시 조회할 수 있습니다.</p>
-<p>Firehose는 목적지에 데이터를 모아 전달하는 데, Glue Data Catalog는 테이블 정보를 관리하는 데 쓸 수 있습니다.</p>
+</details><h2 id="worked-example">실시간 집계와 배치 분석 구성</h2>
+<p>Kinesis Data Streams 또는 MSK의 기록을 Flink 등으로 집계하고, S3 원본을 Athena로 다시 분석할 수 있습니다.</p>
+<p>원본 전달은 Firehose, 테이블 정보는 Glue Data Catalog가 담당할 수 있습니다.</p>
 <table><thead><tr><th scope="col">보고서가 묻는 것</th><th scope="col">기준으로 삼을 값</th></tr></thead><tbody><tr><td>어제 센터의 최고 온도</td><td>센터 시간대로 바꾼 측정 시각</td></tr>
 <tr><td>오늘 수신한 데이터 양</td><td>수신 시각과 수신 바이트</td></tr>
 <tr><td>경고가 늦은 이유</td><td>측정, 수신, 경고 발송 시각의 차이</td></tr></tbody></table>
@@ -96,11 +100,11 @@
 <details class="question"><summary>MSK를 쓰면 Kafka 운영 지식이 필요 없나요?</summary><div class="answer"><ul class="study-points"><li>인프라 관리 부담은 줄지만 파티션·키·소비자 병렬성·오프셋·보존·재시도는 남습니다. </li><li>특정 키에 부하가 집중되거나 소비자 처리가 느려지는 문제는 관리형이라는 이유로 해결되지 않습니다. </li><li>운영 책임이 줄어드는 범위를 정확히 확인해야 합니다.</li></ul></div></details>
 <details class="question"><summary>실시간 분석은 언제 필요한가요?</summary><div class="answer"><ul class="study-points"><li>의사결정이 늦어져 발생하는 손실과 필요한 지연을 먼저 정합니다. </li><li>냉장 온도 이상에 즉시 대응하는 요구와 다음 날 보고서는 다릅니다. </li><li>실시간 상태·재처리·늦은 이벤트 처리 복잡성에 비해 얻는 가치가 있는지 판단합니다.</li></ul></div></details>
 
-<h2 id="section-9">수집, 저장, 집계 과정</h2>
+<details class="topic aws-optional"><summary>수집, 저장, 집계 과정</summary><h2 id="section-9">수집, 저장, 집계 과정</h2>
 <figure class="study-visual sv-timeline"><figcaption>최근 5분 집계에서 오래된 조회가 빠지는 과정</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">10:04 집계</span><span class="sv-node-detail">A 2번, B 1번 조회</span></div><div class="sv-edge"><span>시간 범위 이동</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">10:07:30 집계 기준</span><span class="sv-node-detail">10:02:30보다 오래된 기록 제외</span></div><div class="sv-edge"><span>오래된 이벤트 제외</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">갱신된 순위</span><span class="sv-node-detail">A 1건만 남음</span></div></div><p class="sv-takeaway">본문의 가상 이벤트 예시다. 실제 기록 발생 시간과 처리 시간도 구분해야 한다.</p></figure>
 <h3>지난주 검수 기록을 다시 읽어야 할 때</h3>
 <p>‘이 사진을 분석해 달라’는 요청은 담당 작업자가 처리하면 끝납니다. 반면 ‘검수가 완료됐다’는 기록은 재고와 통계가 각각 읽고 다음 주에 새 집계 기준으로 다시 읽을 수도 있습니다.</p>
-<p>이미 처리한 기록을 언제까지 다시 읽어야 하는지 정해야 큐에 남길 일과 스트림이나 원본 저장소에 보관할 기록을 나눌 수 있습니다.</p>
+<p>재처리할 기간과 소비 방식을 정해 큐에 맡길 작업과 스트림이나 원본 저장소에 둘 기록을 나눕니다.</p>
 <ul class="study-points"><li>실시간 대시보드와 일별 정산도 요구가 다릅니다. </li><li>대시보드는 몇 초 늦은 근사값을 허용할 수 있지만 정산은 늦게 들어온 취소까지 반영해야 할 수 있습니다. </li><li>같은 스트림을 써도 소비자의 상태와 완료 기준은 다르게 설계합니다.</li></ul>
 <p>“실시간”이라는 말 대신 허용 지연과 수정 가능 기간을 숫자로 정의합니다.</p><h3>이벤트 시간과 처리 시간</h3>
 <p>PDA가 10시 00분에 검수한 사건을 통신 장애로 10시 05분에 보냈다고 합시다. 이벤트 시간은 10시 00분, 시스템이 받은 시간은 10시 05분입니다.</p>
@@ -108,10 +112,10 @@
 <p>Window는 일정 구간의 사건을 모아 계산하는 단위입니다. Watermark는 이벤트 시간이 어느 정도 진행됐다고 판단하는 기준으로 이해할 수 있지만 모든 미래 지연 데이터가 절대 오지 않는다는 보장은 아닙니다.</p>
 <p>허용 지연을 넘긴 사건을 버릴지, 별도 경로에 저장할지, 기존 결과를 수정할지 정합니다. 상태 저장과 checkpoint가 있어도 외부 sink에 결과를 쓰는 계약까지 맞아야 원하는 중복·복구 의미를 얻습니다.</p>
 <h3>S3 데이터 레이크의 세 요소</h3>
-<p>원본 파일은 데이터이고, 테이블의 열·타입·위치 설명은 메타데이터이며 누가 어떤 데이터를 볼 수 있는지는 접근 제어입니다. Glue Data Catalog에 테이블을 등록했다고 데이터가 DB 엔진 내부로 모두 옮겨진 것은 아닙니다.</p>
-<p>Athena 같은 엔진은 메타데이터를 참고해 S3 데이터를 읽습니다. 실제 S3·KMS 접근과 Lake Formation 등 적용된 권한 체계도 맞아야 합니다.</p>
-<p>Crawler가 구조를 발견해 준다고 잘못된 원본 의미를 정정해 주지는 않습니다. 숫자 코드와 문자열 코드, 타임존이 없는 시각, 필드 의미 변경은 데이터 계약으로 관리해야 합니다.</p>
-<p>같은 이름의 열이 어느 날부터 다른 단위를 뜻하면 쿼리는 성공해도 결과는 틀릴 수 있습니다. 데이터 품질은 문법 오류보다 넓습니다.</p>
+<p>원본은 데이터, 열·타입·파일 위치는 메타데이터입니다. Catalog에 등록해도 DB 내부로 데이터가 복사되는 것은 아닙니다.</p>
+<p>Athena는 Catalog 정보를 보고 S3 파일을 읽습니다. S3·KMS·Lake Formation 접근 권한도 확인합니다.</p>
+<p>Crawler가 원본의 의미를 바꾸어 주지는 않습니다. 숫자와 문자열 타입, 타임존 없는 시각, 필드 의미 변경을 데이터 계약으로 관리합니다.</p>
+<p>같은 열의 단위가 바뀌면 SQL이 성공해도 결과가 틀릴 수 있습니다.</p>
 <h3>열 기반 파일과 partition pruning</h3>
 <ul class="study-points"><li>행 기반 표현은 한 주문의 모든 열을 가까이 두는 그림이고, 열 기반 파일은 같은 열의 값을 모아 읽기 쉽게 정리하는 그림입니다. </li><li>분석에서 수십 개 열 중 금액과 날짜만 필요하다면 Parquet·ORC 같은 형식이 불필요한 읽기를 줄이는 데 도움이 됩니다. </li><li>압축과 통계 정보, 실제 쿼리·데이터 타입에 따라 효과가 달라집니다.</li></ul>
 <p>날짜별로 partition을 나누고 쿼리가 해당 partition 조건을 사용하면 읽을 범위를 줄일 수 있습니다. 365일 데이터에서 하루만 읽는다면 큰 차이가 날 수 있지만 실제 스캔 감소가 정확히 365배라고 보장할 수는 없습니다.</p>
@@ -119,7 +123,7 @@
 <h3>작은 파일이 많으면 왜 불리할까</h3>
 <p>상자 하나를 열 때마다 운송장 확인과 포장 해체 시간이 든다고 생각해 보세요. 데이터가 작아도 파일마다 목록 확인·요청·메타데이터·읽기 준비 비용이 발생할 수 있습니다.</p>
 <ul class="study-points"><li>적절한 크기로 묶는 compaction은 이를 줄이지만 작업 비용과 데이터 신선도 지연을 가져옵니다. </li><li>“파일은 클수록 좋다”도 아닙니다. </li><li>병렬 읽기와 압축 형식, partition 요구를 함께 고려합니다.</li></ul>
-<h2 id="section-10">집계 결과의 정확성</h2>
+</details><h2 id="section-10">집계 결과의 정확성</h2>
 <details class="question"><summary>스트림 처리에서 exactly-once라고 하면 집계 결과는 절대 중복되지 않나요?</summary><div class="answer"><p>어떤 범위에서 제공하는 보장인지 확인해야 합니다. 처리 엔진의 상태와 checkpoint가 일관되어도 외부 DB·API에 쓰는 효과가 같은 계약에 참여하지 않으면 중복될 수 있습니다.</p><p><strong>설계:</strong> 이벤트 ID, sink의 트랜잭션·멱등 쓰기 지원, 장애 후 재생 범위를 확인합니다. 내부 처리 보장과 업무 전체 보장을 같은 말로 사용하지 않습니다.</p></div></details>
 <details class="question"><summary>Athena 쿼리에 LIMIT을 붙이면 스캔 비용이 항상 작아지나요?</summary><div class="answer"><ul class="study-points"><li>반환 행 수를 제한하는 것과 읽어야 할 데이터를 줄이는 것은 별개입니다. </li><li>쿼리 형태와 엔진 동작에 따라 다르므로 LIMIT만으로 스캔량 감소를 보장해서는 안 됩니다. </li><li>partition 조건, 필요한 열 선택, 파일 형식과 실제 scanned bytes를 확인합니다.</li></ul><p><strong>연습:</strong> 같은 결과를 만드는 쿼리 2개의 실행 계획·스캔량·시간을 비교합니다. 결과 행 수가 같다는 사실만으로 비용이 같거나 적다고 판단하지 않습니다.</p></div></details>
 <details class="question"><summary>늦게 도착한 데이터를 무시하면 안 되나요?</summary><div class="answer"><ul class="study-points"><li>업무가 허용하면 가능하지만 손실 범위와 영향이 명확해야 합니다. </li><li>실시간 모니터링의 임시 숫자와 정산·감사 기록은 허용 기준이 다릅니다. </li><li>원본을 남기고 최종 집계에서 보정하는 방법도 있습니다.</li></ul><p><strong>꼬리 질문:</strong> 수정된 결과를 이미 소비한 다른 시스템에 어떻게 알릴지도 필요합니다. 한 번 만든 대시보드 숫자를 바꾸는 것과 이미 지급한 금액을 정정하는 것은 난도가 다릅니다.</p></div></details>

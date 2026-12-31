@@ -99,3 +99,12 @@ body[data-series="sre"]>main article>section>figure.study-visual{
  body[data-series="sre"]>main article>figure.study-visual,
  body[data-series="sre"]>main article>section>figure.study-visual{padding:12px!important}
 }
+
+/* MySQL: first-read examples and the independently folded configuration/SQL reference. */
+body[data-series="mysql"]>main h2:not(details h2){margin:38px 0 12px!important;font-size:clamp(21px,3.2vw,24px)!important}
+body[data-series="mysql"]>main .study-summary{background:none!important;border-radius:0!important;padding:8px 14px!important}
+body[data-series="mysql"]>main figure.study-visual:not(details figure){margin:18px 0 24px!important;padding:14px!important}
+@media(max-width:600px){
+ body[data-series="mysql"]>main h2:not(details h2){margin-top:32px!important}
+ body[data-series="mysql"]>main figure.study-visual:not(details figure){padding:12px!important}
+}

@@ -7,7 +7,7 @@
   bar.className = 'study-actions';
   for (const [label, open] of [['답변 모두 펼치기', true], ['답변 모두 접기', false]]) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-    b.addEventListener('click', () => main.querySelectorAll('details:not(.study-toc)').forEach(d => {d.open = open;}));
+    b.addEventListener('click', () => main.querySelectorAll('details:not(.study-toc):not(.mysql-optional)').forEach(d => {d.open = open;}));
     bar.appendChild(b);
   }
   const toc = document.createElement('details');toc.className='study-toc';
@@ -18,6 +18,23 @@
     const a=document.createElement('a');a.href='#'+h.id;a.textContent=h.textContent;links.append(a);
   });
   const title = main.querySelector('h1');
-  title.after(bar);
-  if (!main.querySelector('.toc')) bar.after(toc); // 글에 이미 목차가 있으면 또 만들지 않는다
+  const firstAnswer = main.querySelector('details:not(.study-toc):not(.mysql-optional)');
+  if (firstAnswer) firstAnswer.before(bar); else title.after(bar);
+  if (!main.querySelector('.toc')) title.after(toc); // 글에 이미 목차가 있으면 또 만들지 않는다
+  function revealOptional(){
+    let target;
+    try{target=document.getElementById(decodeURIComponent(location.hash.slice(1)))}catch{return}
+    if(!target||!main.contains(target))return;
+    let opened=false;
+    for(let el=target;el&&el!==main;el=el.parentElement){
+      if(el.tagName==='DETAILS'&&!el.open){el.open=true;opened=true}
+    }
+    if(opened) requestAnimationFrame(()=>target.scrollIntoView({block:'start'}));
+  }
+  window.addEventListener('hashchange',revealOptional);
+  main.addEventListener('click',e=>{
+    const a=e.target.closest('a[href^="#"]');
+    if(a&&a.hash===location.hash)revealOptional();
+  });
+  revealOptional();
 })();

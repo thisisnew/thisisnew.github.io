@@ -1,13 +1,35 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>느린 SQL을 찾는 방법: EXPLAIN과 EXPLAIN ANALYZE | thisisnew</title><meta name="description" content="실행 계획에서 예상과 실제 읽은 행 수, 걸린 시간, 반복 횟수를 비교해 느린 SQL을 조사합니다."><style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.95}main{max-width:960px;margin:auto;padding:36px 24px 100px}h1{font-size:clamp(30px,5vw,48px);line-height:1.4}h2{margin-top:64px;line-height:1.5}p,li{font-size:17px}a{color:inherit}pre{padding:18px;line-height:1.65;overflow:auto}table{border-collapse:collapse;width:100%}td,th{padding:12px;border:1px solid #a69c80;vertical-align:top}details{border:2px solid #a69c80;margin:16px 0;padding:16px}summary{font-weight:700;cursor:pointer}details p{margin-bottom:0}.meta{font-size:13px}.lesson-nav{display:flex;flex-wrap:wrap;gap:18px;margin-top:50px}.callout{border:2px solid #a69c80;padding:18px;margin:24px 0}.series-grid{display:grid;gap:18px}.series-card{border:2px solid #a69c80;padding:20px}.series-card h2{margin:0;font-size:22px}</style><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-reading.css"><link rel="stylesheet" href="/assets/study-visual.css"></head><body><main><a href="/">thisisnew / Engineering Notes</a><p class="meta">MYSQL DEEP STUDY · 10 / 12 · 2026-10-20</p><h1>느린 SQL을 찾는 방법: EXPLAIN과 EXPLAIN ANALYZE</h1><div class="callout"><strong>실습 환경</strong><ul class="study-points"><li>설명과 SQL 예제는 MySQL 8.0.36 및 InnoDB 기준입니다. </li><li>이해를 위한 수치 예시는 실제 운영 측정값이 아닙니다. </li><li>DB를 처음 준비한다면 <a href="/posts/mysql-study-01.html">1편 실습 서버 준비</a>를 먼저 확인하세요.</li></ul><p><a href="/learning/mysql/">전체 학습 지도·검증 범위</a></p></div><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>EXPLAIN은 예측이고 EXPLAIN ANALYZE는 지원되는 쿼리를 실제 실행한다.</li><li>rows와 loops가 나타내는 단위를 각각 확인한다.</li><li>인덱스 적용 전후에 같은 결과가 나오는지와 실제 작업량을 비교한다.</li></ul></div>
-<h2 id="section-0">1. EXPLAIN과 EXPLAIN ANALYZE</h2>
+<section class="mysql-first-reading" aria-label="먼저 읽는 본문">
+<h2>결과가 10행이면 10행만 읽었을까?</h2><p>입고 목록에서 창고 1번의 날짜가 빠른 주문 10건을 보여 주는 SQL이 느립니다. 결과가 10행이라고 실제 10행만 읽은 것은 아닙니다. 가상의 테이블에 1,000행이 있고 해당 창고의 주문이 100행이라면 전체를 읽고 100행을 골라 정렬한 뒤 앞의 10행만 반환했을 수도 있습니다.</p><p>MySQL이 정한 조회 경로와 작업 순서를 보여 주는 명령이 <strong>EXPLAIN</strong>입니다.</p>
 <figure class="study-visual sv-compare"><figcaption>실행 방법을 예상할까, 실제로 실행할까?</figcaption><div class="sv-compare"><div class="sv-node"><span class="sv-node-label">EXPLAIN</span><span class="sv-node-detail">선택한 경로·예상 행 수·비용</span></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">EXPLAIN ANALYZE</span><span class="sv-node-detail">실제로 쿼리 실행·시간·행 수·반복 확인</span></div></div><p class="sv-takeaway">EXPLAIN ANALYZE는 실제 부하를 발생시킬 수 있으므로 무거운 운영 SQL에서 주의한다.</p></figure>
-<ul class="study-points"><li>SQL이 느릴 때 결과가 몇 행 나왔는지만 봐서는 원인을 알 수 없습니다. </li><li>상품 1개를 찾기 위해 테이블 전체를 읽은 것인지, 인덱스로 바로 찾았는지 알아야 합니다. </li><li>MySQL의 <code>EXPLAIN</code> 명령은 SQL을 어떻게 실행할지 정한 실행 계획을 보여 줍니다.</li></ul><ul class="study-points"><li>예를 들어 계획의 접근 방식에 ALL이 나오면 해당 테이블 전체를 읽는 방식입니다. </li><li>ref는 인덱스에서 지정한 키와 같은 값을 가진 행을 찾는 방식입니다. </li><li>하지만 상품이 3개뿐인 테이블 전체를 읽는 일이 인덱스로 500만 행을 찾아 각 행의 데이터까지 읽는 일보다 빠를 수도 있습니다. </li><li>실제 읽는 데이터 양을 생각해야 합니다.</li></ul><ul class="study-points"><li>기본 EXPLAIN의 행 수와 비용은 MySQL의 예상치입니다. <code>EXPLAIN ANALYZE</code>는 지원되는 쿼리를 직접 실행해 실제 처리 시간과 행 수, 반복 횟수도 보여 줍니다. </li><li>MySQL 8.0.18부터 제공되며 8.0에서는 단계별 작업 관계를 TREE 형태로 출력합니다.</li></ul><p>EXPLAIN ANALYZE는 단순한 미리 보기가 아닙니다. 운영 DB에서 무거운 쿼리에 사용하면 실제 부하가 발생할 수 있습니다. 여기서는 작은 로컬 SELECT 예제로 연습합니다.</p><h2 id="section-1">2. 실행 계획의 주요 항목</h2>
+
+<h2>어떤 숫자를 먼저 읽을까?</h2><p>EXPLAIN의 key는 선택한 인덱스이고 type은 접근 방식입니다. ALL은 테이블 전체 스캔, range는 인덱스 범위 읽기입니다. rows는 실제가 아니라 예상 읽기 행 수입니다. filtered는 조건을 통과할 것으로 예상하는 비율입니다.</p><p>예를 들어 rows=10,000, filtered=2이면 약 200행이 다음 단계로 넘어간다는 추정입니다. 실제로는 얼마나 읽고 거르는지 별도로 알아야 합니다.</p>
+<h2>예측 대신 실제 작업을 보려면?</h2><p>MySQL 8.0에서는 EXPLAIN ANALYZE로 지원되는 쿼리를 실제 실행한 뒤 시간, 반환 행, 반복 횟수를 볼 수 있습니다. 실제 부하를 만들므로 무거운 운영 SQL에 함부로 실행하지 않습니다. 로컬의 작은 SELECT부터 연습합니다.</p><p>가상의 TREE를 아래부터 읽으면 1,000행 스캔 → 100행 필터 → 정렬 → LIMIT 10 순서입니다. 정렬에서 상위 10행을 결정하려면 더 많은 후보를 읽어야 할 수 있으므로 LIMIT 10이 읽기 10행을 보장하지는 않습니다.</p>
+<h2>rows=4, loops=250은 무슨 뜻일까?</h2><p>목록과 다른 테이블을 조인하는 경우 안쪽 조회가 반복될 수 있습니다. 가상의 실행 계획에서 rows=4, loops=250이라고 표시되면 평균 4행을 출력한 작업이 250번 실행됐다는 뜻입니다.</p>
+<figure class="study-visual sv-flow sv-long"><figcaption>rows=4, loops=250의 의미</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">안쪽 조회 1번</span><span class="sv-node-detail">평균 4행 반환</span></div><div class="sv-edge"><span>반복 횟수 확인</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">같은 연산 250회</span><span class="sv-node-detail">바깥 조인의 반복 등으로 실행</span></div><div class="sv-edge"><span>반복당 평균 곱하기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">평균 출력량 곱셈</span><span class="sv-node-detail">4 × 250 ≈ 1000행</span></div><div class="sv-edge"><span>단위 구분</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">해석</span><span class="sv-node-detail">디스크 읽기 1000회라는 뜻은 아님</span></div></div><p class="sv-takeaway">가상의 계획 수치다. 부모와 자식의 실행 시간을 모든 단계에서 합하면 중복 계산한다.</p></figure>
+
+<h2>개선 효과는 어떻게 확인할까?</h2><p>0.01..0.04ms처럼 시간 2개가 나오면 첫 행까지와 해당 반복의 완료까지 걸린 시간입니다. 여러 번 반복되면 시간과 행 수는 반복당 평균입니다. 부모 작업의 시간에는 자식 시간이 포함되므로 모든 노드 시간을 더하지 않습니다.</p><p>창고와 날짜, id 순서가 맞는 인덱스를 만든 뒤 같은 조건에서 결과 10행과 순서가 같은지, 스캔과 정렬이 줄었는지 봅니다. 작은 실습에서 시간 차이가 작으면 작업량 비교에 집중합니다.</p><p>SQL은 빠른데 API가 느리다면 COUNT, 각 행마다 추가로 조회하는 N+1, 커넥션 풀 대기나 결과 전송도 확인해야 합니다.</p>
+</section>
+<details class="mysql-optional"><summary>실습과 기본 개념 자세히 보기</summary>
+<h2 id="section-0">1. EXPLAIN과 EXPLAIN ANALYZE</h2>
+
+<p>EXPLAIN은 추정, EXPLAIN ANALYZE는 8.0.18부터 지원되는 쿼리의 실제 실행과 TREE 출력을 제공합니다. 작은 테이블의 ALL이 많은 원본 행을 찾는 인덱스 경로보다 저렴할 수도 있습니다. 무거운 운영 SQL은 ANALYZE 실행 자체의 부하를 고려합니다.</p>
+<ul class="study-points"><li>SQL이 느릴 때 결과가 몇 행 나왔는지만 봐서는 원인을 알 수 없습니다. </li><li>상품 1개를 찾기 위해 테이블 전체를 읽은 것인지, 인덱스로 바로 찾았는지 알아야 합니다. </li><li>MySQL의 <code>EXPLAIN</code> 명령은 SQL을 어떻게 실행할지 정한 실행 계획을 보여 줍니다.</li></ul>
+<ul class="study-points"><li>기본 EXPLAIN의 행 수와 비용은 MySQL의 예상치입니다. <code>EXPLAIN ANALYZE</code>는 지원되는 쿼리를 직접 실행해 실제 처리 시간과 행 수, 반복 횟수도 보여 줍니다. </li><li>MySQL 8.0.18부터 제공되며 8.0에서는 단계별 작업 관계를 TREE 형태로 출력합니다.</li></ul>
+<h2 id="section-1">2. 실행 계획의 주요 항목</h2>
+
+<p>table은 파생·물질화 결과일 수도 있습니다. rows×filtered는 다음 단계에 넘길 것으로 추정한 행 수입니다. 앞단 추정 오차가 조인의 반복 횟수 오차로 이어집니다.</p>
 <table><thead><tr><th>열</th><th>읽는 질문</th><th>주의</th></tr></thead><tbody><tr><td>table</td><td>어느 입력을 처리하나?</td><td>실제 테이블 외 파생·물질화 결과도 가능</td></tr><tr><td>type</td><td>어떤 접근 방식인가?</td><td>속도 순위표로만 외우지 않기</td></tr><tr><td>key</td><td>실제로 선택한 인덱스는?</td><td>possible_keys는 후보일 뿐</td></tr><tr><td>rows</td><td>몇 행을 검사할 것으로 예상하나?</td><td>InnoDB에서는 추정값</td></tr><tr><td>filtered</td><td>그중 조건 통과 비율은?</td><td>낮은 값은 많은 후보가 탈락한다는 뜻</td></tr><tr><td>Extra</td><td>필터·정렬·커버링 같은 추가 작업은?</td><td>문구 하나로 전체 성능 판단 금지</td></tr></tbody></table>
-<ul class="study-points"><li>예를 들어 rows=10000, filtered=2이면 다음 단계로 10000×0.02=200행이 넘어갈 것으로 추정한다는 뜻입니다. </li><li>이것은 실제 200행이라는 보장이 아닙니다. </li><li>조인에서 앞 단계의 추정 오차가 뒤의 반복 횟수 오차로 커질 수 있습니다.</li></ul>
+
 <h2 id="section-2">3. 접근 유형에 따른 작업 범위</h2>
-<ul class="study-points"><li>const는 상수 조건으로 유일한 행 1개에 접근하는 등의 방식입니다. </li><li>eq_ref는 조인에서 앞선 테이블의 각 행 조합에 대해 유일한 행 1개를 찾는 접근 방식입니다. </li><li>ref는 같은 키에 해당하는 후보 행을 여러 개 찾을 수 있습니다.</li></ul><ul class="study-points"><li>range는 인덱스 범위를 읽고, index는 인덱스 전체를 읽는 접근입니다. </li><li>ALL은 전체 테이블을 읽습니다. </li><li>다른 접근 유형과 구체적인 지원 조건은 아래 공식 문서의 설명을 참조합니다.</li></ul><ul class="study-points"><li><code>index</code>는 이름이 좋아 보여도 전체 인덱스 스캔일 수 있습니다. </li><li>다만 좁은 커버링 인덱스를 전부 읽는 것이 넓은 테이블을 읽는 것보다 저렴할 수 있습니다. <code>Using filesort</code>는 인덱스 순서만으로 해결되지 않는 정렬을 뜻하며 반드시 디스크 파일을 썼다는 뜻은 아닙니다. <code>Using temporary</code> 역시 항상 디스크 임시 테이블을 뜻하지 않습니다.</li></ul>
+
+<p>const는 상수 유일 행 조회, eq_ref는 앞선 행 조합당 유일 행 접근, ref는 같은 키에 여러 후보가 있을 수 있는 접근입니다. range는 범위, index는 전체 인덱스, ALL은 테이블 전체 스캔입니다. 좁은 커버링 인덱스 전체 읽기가 유리할 수 있습니다. filesort와 temporary가 항상 디스크 사용을 뜻하지 않습니다.</p>
+<ul class="study-points"><li><code>index</code>는 이름이 좋아 보여도 전체 인덱스 스캔일 수 있습니다. </li><li>다만 좁은 커버링 인덱스를 전부 읽는 것이 넓은 테이블을 읽는 것보다 저렴할 수 있습니다. <code>Using filesort</code>는 인덱스 순서만으로 해결되지 않는 정렬을 뜻하며 반드시 디스크 파일을 썼다는 뜻은 아닙니다. <code>Using temporary</code> 역시 항상 디스크 임시 테이블을 뜻하지 않습니다.</li></ul>
+
 <h2 id="section-3">4. 실습: 인덱스 적용 전후 비교</h2>
+
+<p>창고열 인덱스 추가 전후 같은 결과와 정렬을 확인합니다. 인덱스 추가 후 창고를 고정하고 날짜·id 순으로 10건을 얻는 경로가 가능한지 확인합니다. 1,000행 학습 데이터에서 성능 숫자를 운영 개선으로 확장하지 않습니다.</p>
 <pre><code>CREATE DATABASE IF NOT EXISTS mysql_school;
 USE mysql_school;
 DROP TABLE IF EXISTS plan_demo;
@@ -32,71 +54,77 @@ EXPLAIN ANALYZE
 SELECT id,expected_date FROM plan_demo
 WHERE warehouse_id=1
 ORDER BY expected_date,id LIMIT 10;</code></pre>
-<p>변경 전에는 창고 열에 인덱스가 없으므로 후보를 찾고 정렬하는 작업이 필요할 수 있습니다. 변경 후에는 창고를 고정한 인덱스 구간에서 날짜·id 순으로 읽고 10건을 얻는 경로가 가능합니다.</p>
-<p>실제 계획이 이 경로를 택했는지 확인합니다. 결과가 빠르다는 것만 보지 말고 스캔 행·정렬 노드·LIMIT에서 읽기가 멈추는 위치를 봅니다.</p><ul class="study-points"><li>학습 데이터가 작아 시간 차이는 거의 없을 수 있습니다. </li><li>그런 경우 ‘몇 배 빨라졌다’는 숫자를 꾸며내지 않습니다. </li><li>접근 경로와 작업량 변화를 먼저 설명하고 성능 주장을 하려면 더 큰 대표 데이터·반복 측정·동시 부하를 사용합니다.</li></ul>
+
 <h2 id="section-4">5. actual time, rows, loops 읽는 법</h2>
+
+<p>actual time=0.02..0.08 rows=3 loops=100은 첫 행/완료까지 평균 ms와 반복당 평균 3행, 100회 실행을 나타냅니다. 전체 출력은 약 300행이나 반올림이 있어 근사치입니다. 부모와 자식 시간을 합하지 않습니다.</p>
 <ul class="study-points"><li>설명을 위해 만들어 낸 가상 노드가 <code>actual time=0.02..0.08 rows=3 loops=100</code>이라고 합시다. </li><li>첫 숫자는 첫 행까지, 둘째는 해당 반복의 완료까지 걸린 시간이며 단위는 ms입니다. </li><li>여러 반복이 있으면 시간과 행 수는 반복당 평균으로 해석합니다. </li><li>대략 3×100=300행을 반환한 노드로 이해할 수 있습니다. </li><li>반올림 때문에 곱셈이 정확한 총계와 다를 수 있습니다.</li></ul>
-<p>부모 노드 시간은 자식 실행 시간을 포함합니다. 모든 노드의 시간을 더하면 중복 계산합니다. 바깥 입력이 100배 늘어 안쪽 loops가 늘었는지, 각 반복이 느려졌는지 구분하세요.</p>
-<p>조인의 문제는 한 번의 조회가 느린 것이 아니라 작은 조회를 너무 많이 반복하는 것일 수 있습니다.</p><h2 id="section-5">6. 목록 쿼리와 COUNT 쿼리의 실행 계획</h2>
-<p>WHERE가 같아도 SELECT 열, ORDER BY, LIMIT, 집계가 다르면 해야 할 일이 다릅니다. 목록은 앞의 20건만 정렬 순서대로 얻으면 끝날 수 있습니다.</p>
-<p>COUNT는 조건에 맞는 전체 행을 세야 합니다. 목록이 본문 열을 여러 개 요구하지만 COUNT는 좁은 인덱스만 읽을 수 있는 경우도 있습니다.</p><pre><code>EXPLAIN FORMAT=JSON
+
+<h2 id="section-5">6. 목록 쿼리와 COUNT 쿼리의 실행 계획</h2>
+
+<p>목록은 적은 건수에서 조기 종료할 수 있고 COUNT는 일치 행 전체를 세어야 합니다. 같은 WHERE라도 다른 인덱스와 작업량은 자연스럽습니다.</p>
+<pre><code>EXPLAIN FORMAT=JSON
 SELECT id,expected_date FROM plan_demo
 WHERE warehouse_id=1 ORDER BY expected_date,id LIMIT 10;
 EXPLAIN FORMAT=JSON
 SELECT COUNT(*) FROM plan_demo WHERE warehouse_id=1;</code></pre>
-<p>쿼리 2개가 같은 인덱스를 쓰더라도 작업량은 다를 수 있고 서로 다른 인덱스를 쓰는 것도 오류가 아닙니다. ‘WHERE를 복사했으니 계획도 같아야 한다’고 보지 말고 결과를 만들기 위한 전체 요구를 비교합니다.</p>
+
 <h2 id="section-6">7. 느린 SQL 조사 기록</h2>
-<ol><li>정확한 SQL, 바인딩 타입과 대표 파라미터, 버전을 기록합니다.</li><li>현재 인덱스와 테이블 크기, 값의 편향을 확인합니다.</li><li>EXPLAIN으로 위험한 읽기량을 먼저 추정합니다.</li><li>작은 검증 환경에서 EXPLAIN ANALYZE로 오차와 실제 병목을 찾습니다.</li><li>한 번에 한 변화만 적용하고 결과 동일성을 확인합니다.</li><li>읽기 지연뿐 아니라 쓰기 비용·인덱스 크기·계획 안정성을 비교합니다.</li></ol>
-<ul class="study-points"><li>DB 실행은 50ms인데 서비스가 2초라면 풀 대기·네트워크·DB 결과를 프로그램 객체로 바꾸는 ORM 작업·N+1도 봐야 합니다. </li><li>EXPLAIN ANALYZE는 클라이언트가 전체 결과를 수신하고 화면을 렌더링하는 시간의 대체 측정이 아닙니다. </li><li>반대로 대량 결과 전송 때문에 느린 API는 반환 열·행을 줄이는 것이 핵심일 수 있습니다.</li></ul>
+
+<p>대표 SQL과 바인딩 타입, 값, 버전, 테이블 크기와 분포를 기록한 뒤 EXPLAIN과 검증 환경의 ANALYZE를 비교합니다. 한 번에 한 변화를 적용하고 결과 일치, 읽기 지연, 쓰기 비용과 인덱스 공간을 확인합니다.</p>
+</details>
+<details class="mysql-optional"><summary>원리를 더 자세히 보기</summary>
 <h2 id="deep-0">실행 계획을 읽기 전 쿼리 결과 확인</h2>
-<ul class="study-points"><li>실행 계획을 분석하기 전에 SQL 결과부터 이해해야 합니다. </li><li>예를 들어 입고 목록에서 특정 창고의 최근 입고 20건을 날짜 내림차순으로 보여 주어야 하는지, 같은 주문이 여러 번 나와도 되는지 먼저 정리합니다. </li><li>빠르게 실행하더라도 필요한 결과와 달라진 SQL은 올바른 개선이 아닙니다.</li></ul>
-<p>목록 10개와 전체 COUNT는 필요한 일이 다릅니다. 같은 WHERE를 갖는다는 이유로 같은 계획을 기대하지 않습니다.</p><ul class="study-points"><li>예를 들어 “1번 창고의 요청 중 날짜가 빠른 10개, 날짜가 같으면 id 순”이라는 요구라면 날짜·id 순서를 만족하는 조기 종료가 큰 이점입니다. </li><li>반면 “1번 창고 요청 총 건수”는 모든 일치 행을 세어야 합니다. </li><li>이 요구사항을 기준으로 LIMIT 아래의 노드가 적게 읽는지, 정렬 때문에 많이 읽는지 판단할 수 있습니다.</li></ul>
+
+<p>필요한 결과의 집합·중복·정렬을 먼저 고정합니다. 날짜 동률에는 id를 추가합니다. 목록 LIMIT과 COUNT는 다른 요구입니다.</p>
 <h2 id="deep-1">TREE 실행 계획 읽기</h2>
-<p>아래는 <strong>실제 서버 출력이 아니라 해석 연습을 위한 가상 계획</strong>입니다. 숫자와 줄 모양은 설명용이며 실행 환경의 성능 결과로 사용하지 않습니다.</p>
+
+<p>아래 계획은 가상 출력입니다. 1,000행 스캔 → 100행 필터 → 정렬 → 10행 LIMIT을 아래부터 읽습니다. Top-N 정렬도 상위 행을 판단하려면 후보를 볼 수 있습니다. 추가 필터가 있으면 LIMIT 10보다 훨씬 많은 인덱스 후보를 읽을 수 있습니다.</p>
 <pre><code>Limit: 10 rows (actual time=1.20..1.21 rows=10 loops=1)
   Sort: expected_date, id (actual time=1.19..1.20 rows=10 loops=1)
     Filter: warehouse_id = 1 (actual time=0.02..0.90 rows=100 loops=1)
       Table scan on plan_demo (actual time=0.01..0.70 rows=1000 loops=1)</code></pre>
-<ul class="study-points"><li>아래쪽 스캔은 1,000행을 읽어 위로 전달했습니다. </li><li>필터는 그중 100행을 남겼습니다. </li><li>정렬은 필요한 순서를 만들고 위쪽 LIMIT은 10행을 반환합니다. </li><li>정렬 노드의 출력이 10행이어도 입력이 100행이었다는 사실은 사라지지 않습니다.</li></ul>
-<p>Top-N 정렬 최적화가 있어도 어떤 행이 상위 10개인지 결정하려면 후보를 봐야 할 수 있습니다.</p><ul class="study-points"><li>이제 적절한 인덱스로 같은 창고의 날짜·id 순서가 확보되면 10행을 얻는 데 필요한 범위만 읽고 멈출 가능성이 생깁니다. </li><li>개선은 단지 “ALL이 ref로 바뀜”이 아니라 후보 스캔과 정렬 작업을 줄이는 것입니다. </li><li>다만 실제 계획이 그렇게 선택했는지 확인해야 하며 필터가 추가되면 10개를 얻으려고 더 많은 후보를 읽을 수 있습니다.</li></ul>
+
 <h2 id="deep-2">반복 횟수로 실제 행 수를 계산하기</h2>
+
+<p>rows=2 loops=500은 약 1,000행 출력입니다. 자식 인덱스 조회가 반복당 100행이었다면 후보가 50,000행일 수 있습니다. 출력과 스캔은 다릅니다. 반올림이 있으며 never executed는 해당 노드가 실제 실행되지 않았음을 의미합니다.</p>
 <ul class="study-points"><li>가상 실행 계획의 안쪽 작업이 <code>rows=2 loops=500</code>이라면 그 작업은 500번 실행되었고 한 번에 평균 2행을 반환했습니다. </li><li>따라서 위 작업으로 넘긴 행 수는 약 2 × 500 = 1,000행입니다. </li><li>다만 그 2행을 찾기 전에 조건에 맞지 않는 후보를 더 많이 검사했을 수 있습니다.</li></ul>
-<ul class="study-points"><li>예를 들어 인덱스 탐색 노드가 반복당 100행을 제공하고 필터가 2행만 남긴다면, 필터 출력은 1,000행이어도 아래쪽 후보는 약 50,000행입니다. </li><li>높은 필터 탈락률이 어디에서 발생하는지 봐야 합니다. </li><li>최상단 결과가 10행이라는 정보만으로 전체 일을 평가하면 이 차이를 놓칩니다.</li></ul>
-<ul class="study-points"><li>실측 행 수가 반복당 평균으로 표시되고 반올림될 수 있어 곱한 값은 근사치일 수 있습니다. </li><li>또한 실행되지 않은 노드는 never executed로 나타날 수 있습니다. </li><li>한 노드의 숫자만 떼어 절대 처리량으로 발표하지 않습니다.</li></ul>
+
 <h2 id="deep-3">단계별 실행 시간을 무조건 더하면 안 되는 이유</h2>
-<ul class="study-points"><li>트리 형태 실행 계획의 한 작업은 아래 작업을 호출해서 결과를 받습니다. </li><li>위 단계의 실행 시간에 아래 단계의 실행 시간이 이미 들어갈 수 있으므로 두 작업의 시간을 그대로 더하면 중복 계산입니다. </li><li>예를 들어 맨 위 작업이 1.21ms이고 아래 스캔이 0.70ms, 필터가 0.90ms, 정렬이 1.20ms라고 나왔다고 합계가 4.01ms라는 뜻은 아닙니다.</li></ul>
-<ul class="study-points"><li>loops가 여러 번이면 표시된 시간도 반복당 평균으로 해석합니다. </li><li>반복 한 번의 비용이 작아도 반복 수가 크면 누적 부담이 큽니다. </li><li>노드별 차이로 자신의 비용을 거칠게 추정할 때도 자식 실행 방식과 반복 수를 고려해야 하므로 무조건 뺄셈으로 정확한 CPU 시간을 얻는다고 보지 않습니다.</li></ul>
-<ul class="study-points"><li>EXPLAIN ANALYZE에는 계측 오버헤드가 있고 일반 SELECT처럼 전체 결과를 애플리케이션에 전달해 객체로 만드는 경로와 다릅니다. </li><li>그래서 서버 계획 분석과 실제 API 지연 측정은 서로 보완 관계입니다. </li><li>어느 하나가 다른 측정을 완전히 대체하지 않습니다.</li></ul>
+
+<p>부모 시간에 자식 시간이 포함되므로 1.21+0.70+0.90+1.20ms를 전체 시간이라 부르지 않습니다. 반복당 평균 시간을 loops와 함께 해석하되 단순 뺄셈으로 정확한 CPU 시간을 구할 수 없습니다. ANALYZE 계측 시간과 API 전체 지연도 서로 다릅니다.</p>
 <h2 id="deep-4">possible_keys, key, key_len 해석</h2>
-<ul class="study-points"><li>possible_keys는 후보이고 key는 선택된 인덱스입니다. </li><li>후보가 여러 개라고 모두 동시에 사용했다는 뜻이 아닙니다. </li><li>key_len은 사용된 키 길이에 대한 정보이며 자료형·문자셋·NULL 허용 등과 함께 해석해야 합니다. </li><li>숫자 하나만 보고 인덱스의 모든 후행 열이 쓸모없다고 결론내리지 않습니다.</li></ul>
-<ul class="study-points"><li>특히 복합 인덱스는 범위를 정하는 열, 인덱스에서 필터링하는 열, 결과를 커버하는 열이 다를 수 있습니다. </li><li>어느 열까지 검색 경계를 만드는지 보려면 JSON 출력의 used_key_parts와 조건 위치 등도 함께 봅니다. </li><li>필드 하나에 모든 정보를 압축해서 해석하려 하지 않는 것이 정확합니다.</li></ul>
+
+<p>possible_keys는 후보, key는 실제 선택을 나타냅니다. key_len은 자료형·문자셋·NULL 허용 등에 따라 달라집니다. 검색 범위를 구성한 열, 후행 필터, 커버링을 구분하고 JSON used_key_parts와 조건 위치를 함께 봅니다.</p>
 <table><tr><th>보이는 표현</th><th>의미</th><th>곧바로 단정하면 안 되는 것</th></tr><tr><td>Using index</td><td>커버링 접근 관련 표시</td><td>읽는 양이 반드시 작음</td></tr><tr><td>Using index condition</td><td>인덱스 조건 푸시다운</td><td>모든 열이 커버됨</td></tr><tr><td>Using filesort</td><td>인덱스 순서 외 추가 정렬</td><td>반드시 디스크 파일 사용</td></tr><tr><td>Using temporary</td><td>중간 임시 결과 사용</td><td>항상 나쁜 계획·항상 디스크</td></tr></table>
+
 <h2 id="deep-5">변경 전후 결과와 성능 검증</h2>
-<ul class="study-points"><li>목록 SQL의 튜닝이라면 행의 집합뿐 아니라 순서도 확인합니다. </li><li>날짜가 같은 행의 순서를 안정시키려면 id 같은 유일한 기준이 필요합니다. </li><li>JOIN을 EXISTS로 바꾸면 중복 수가 달라질 수 있고 LEFT JOIN 조건 이동은 NULL 행을 없앨 수 있습니다.</li></ul>
-<p>COUNT(column)과 COUNT(*)도 NULL 처리 의미가 다릅니다.</p><ul class="study-points"><li>성능 비교는 동일 데이터, 동일 파라미터, 같은 반환량을 기본으로 합니다. </li><li>찬 캐시와 따뜻한 캐시를 섞어 “10배 개선”이라고 하지 않습니다. </li><li>작은 학습 테이블에서는 시간보다 읽기 경로 변화를 중심으로 보고, 실제 효과는 대표 데이터와 동시 부하에서 p50·p95·p99 같은 분포로 확인합니다.</li></ul>
+
+<p>JOIN과 EXISTS, LEFT JOIN의 NULL, COUNT(column)과 COUNT(*)의 차이를 먼저 검증합니다. 같은 데이터, 조건, 반환량, 캐시 상태와 동시 부하에서 반복 측정하고 p50·p95·p99를 비교합니다.</p>
 <h2 id="deep-6">조회 결과는 20행인데 API가 느린 경우</h2>
-<p>가상의 사례입니다. 목록 SQL은 20ms이지만 목록의 각 행마다 상품 조회가 한 번씩 발생하고 총 COUNT가 2초 걸리며, 연결 대기가 500ms 발생한다고 합시다.</p>
-<p>목록 SQL의 인덱스만 개선하면 전체 문제의 대부분이 남습니다. 먼저 요청에서 실행되는 SQL의 개수와 각 누적 시간을 확인해야 합니다.</p><ul class="study-points"><li>그다음 COUNT의 필요성·빈도·결과 정확도 요구를 따져 별도 최적화하고 N+1을 줄이며 연결 점유 시간을 확인합니다. </li><li>“가장 눈에 띄는 SQL”과 “전체 지연을 가장 많이 만드는 일”은 다를 수 있습니다. </li><li>실행 계획을 실제 요청 흐름에 연결하는 것이 실무 튜닝의 마지막 단계입니다.</li></ul>
 
+<p>목록 20ms, COUNT 2초, 풀 대기 500ms가 있는 가상 요청을 생각해 보세요. N+1 SQL까지 있으면 목록 인덱스 개선만으로 전체 지연을 줄일 수 없습니다. 요청별 SQL 개수와 구간 시간을 측정합니다.</p>
+</details>
+<details class="mysql-optional"><summary>실무 사례와 검증 자세히 보기</summary>
 <h2 id="case-10-iterator">TREE에서 연산 간 호출 관계 읽기</h2>
-<p>TREE 실행 계획은 어느 작업이 아래 단계의 결과를 받아 처리하는지를 보여 줍니다. LIMIT 10은 아래 단계에서 필요한 10행을 받으면 끝날 수 있지만, 그 아래에 정렬 작업이 있다면 상위 10건을 결정하기 전에 많은 후보를 읽어야 할 수 있습니다.</p>
-<p>따라서 맨 위 rows=10과 맨 아래가 수행한 작업량은 다릅니다.</p><p>가상의 실행 계획에서 스캔이 1,000행을 읽고 필터가 100행을 반환한 뒤 정렬과 LIMIT으로 10행을 골랐다고 합시다. 최종 결과는 10행이지만 처음 스캔한 행은 1,000개입니다.</p>
-<p>계획을 조사할 때는 최종 반환 행 수뿐 아니라 스캔, 필터링, 정렬에 들어간 행 수를 확인합니다.</p><ul class="study-points"><li>정렬 순서와 조건에 맞는 인덱스가 있다면 처음부터 필요한 순서로 후보를 읽어 조기 종료할 수 있습니다. </li><li>그래도 인덱스에서 충족되지 않는 추가 필터가 있다면 결과 10개를 얻기 위해 더 많은 후보를 검사할 수 있습니다. </li><li>LIMIT이 있다는 사실 자체가 읽기 상한 10을 보장하지는 않습니다.</li></ul>
-<h2 id="case-10-loops">rows와 loops의 계산 예시</h2>
-<figure class="study-visual sv-flow sv-long"><figcaption>rows=4, loops=250의 의미</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">안쪽 조회 1번</span><span class="sv-node-detail">평균 4행 반환</span></div><div class="sv-edge"><span>반복 횟수 확인</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">같은 연산 250회</span><span class="sv-node-detail">바깥 조인의 반복 등으로 실행</span></div><div class="sv-edge"><span>반복당 평균 곱하기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">평균 출력량 곱셈</span><span class="sv-node-detail">4 × 250 ≈ 1000행</span></div><div class="sv-edge"><span>단위 구분</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">해석</span><span class="sv-node-detail">디스크 읽기 1000회라는 뜻은 아님</span></div></div><p class="sv-takeaway">가상의 계획 수치다. 부모와 자식의 실행 시간을 모든 단계에서 합하면 중복 계산한다.</p></figure>
-<p>어떤 내부 조회가 <code>actual time=0.01..0.04 rows=4 loops=250</code>이라고 나왔다고 합시다. 수치는 설명용입니다. 여러 번 실행된 연산자의 actual time과 rows는 반복당 평균으로 해석하며, loops는 실행 횟수입니다. 평균 4행을 250회 내보냈다면 이 연산자가 내보낸 행은 약 1,000개입니다. 표시 반올림 때문에 곱이 정확한 정수 총계와 다를 수 있습니다.</p>
-<table><thead><tr><th>표시</th><th>의미</th><th>이것과는 다름</th></tr></thead><tbody><tr><td>0.01</td><td>첫 행까지의 평균 시간, ms</td><td>전체 API 최초 응답 시간</td></tr><tr><td>0.04</td><td>해당 반복에서 모든 행을 내는 평균 시간, ms</td><td>자식 비용을 제외한 순수 CPU 시간</td></tr><tr><td>rows=4</td><td>반복당 평균 출력 행</td><td>무조건 디스크에서 읽은 4페이지</td></tr><tr><td>loops=250</td><td>연산자가 실행된 횟수</td><td>SQL 요청 250개</td></tr></tbody></table>
-<ul class="study-points"><li>0.04×250은 그 연산자가 여러 번 수행한 시간 규모를 이해하는 데 도움이 됩니다. </li><li>그러나 모든 노드의 이 값을 더해 전체 시간을 만들면 중복 계산합니다. </li><li>부모 시간은 자식 처리 시간을 포함하기 때문입니다.</li></ul>
-<p>먼저 최상위 실행 시간과 지연이 큰 경로를 보고, 각 연산자의 반복 증가와 자식 관계를 해석합니다.</p><ul class="study-points"><li>행 수도 마찬가지입니다. </li><li>부모 필터의 100행과 자식 스캔의 1,000행을 합쳐 “1,100행을 디스크에서 읽었다”고 말하면 틀립니다. </li><li>같은 데이터가 연산자를 거치며 다른 단계의 출력으로 집계된 것입니다.</li></ul>
-<p>각 숫자가 어느 단계의 어떤 단위인지 붙여서 설명하는 습관이 필요합니다.</p><h2 id="case-10-controlled">튜닝 전후 비교 조건</h2>
-<p>before 120ms, after 12ms를 봤다고 곧바로 90% 개선이라고 발표하지 마세요. 앞 실행이 페이지를 메모리에 올렸다면 뒤 실행은 그 혜택을 받았을 수 있습니다.</p>
-<p>데이터가 달라졌거나 같은 조건처럼 보여도 날짜 범위가 다르면 작업량도 달라집니다. 실험은 결과 일치와 측정 조건을 먼저 확인합니다.</p><table><thead><tr><th>기록할 항목</th><th>왜 필요한가</th></tr></thead><tbody><tr><td>서버 버전·테이블 정의·인덱스</td><td>기능과 후보 계획의 조건 고정</td></tr><tr><td>데이터 수·분포·검색 조건에 전달한 실제 값</td><td>작은 창고와 큰 창고의 편차 확인</td></tr><tr><td>반환 행·중복·정렬</td><td>틀린 결과가 빨라진 것을 배제</td></tr><tr><td>반복 실행·워밍업 조건</td><td>한 번의 우연과 캐시 효과 분리</td></tr><tr><td>추정 행·실제 행·loops</td><td>시간 변화의 원인을 작업량으로 설명</td></tr><tr><td>동시 부하·쓰기 비용</td><td>단독 SELECT 개선의 운영 효과 확인</td></tr></tbody></table>
-<ul class="study-points"><li>실행 계획이 같아도 부하와 캐시 상태 때문에 지연은 달라질 수 있습니다. </li><li>반대로 계획이 달라도 작은 데이터에서는 시간 차이가 측정 오차 수준일 수 있습니다. </li><li>학습용 1,000행에서 인덱스 원리를 확인하는 것과 운영 처리량을 예측하는 일은 구분해야 합니다.</li></ul>
-<h2 id="case-10-diagnosis">예상 행 수와 실제 행 수가 다를 때 무엇을 확인할까?</h2>
-<ul class="study-points"><li><strong>사례 A:</strong> 예상 10행, 실제 100만 행이 필터에 들어갑니다. </li><li>통계·값 분포·조건이 인덱스로 좁혀지는지를 먼저 조사할 근거가 됩니다. <strong>사례 B:</strong> 1행 PK 조회 자체는 빠르지만 loops가 10만입니다. </li><li>반복을 만드는 조인 입력이나 애플리케이션의 N+1 호출 구조를 살펴봅니다. </li><li>DB 내부 loops와 앱이 보낸 SQL 횟수는 구분해야 합니다.</li></ul>
-<ul class="study-points"><li><strong>사례 C:</strong> SQL 실행은 수십 ms인데 API가 2초입니다. </li><li>EXPLAIN만 더 들여다보기보다 연결 풀·네트워크·직렬화·외부 호출을 측정합니다. <strong>사례 D:</strong> 많은 행을 정렬하지만 업무가 실제로 전체 정렬을 요구합니다. </li><li>filesort 표기 자체를 없애는 것보다 필요한 결과량과 메모리·디스크 비용을 검토합니다.</li></ul>
-<ul class="study-points"><li>다음 실험은 하나의 가설을 확인하도록 정합니다. </li><li>“상태 조건이 너무 늦게 적용되어 원본 행 조회가 많다”는 가설이라면 후보 인덱스에서 필터 위치와 실제 행 수가 바뀌는지 봅니다. </li><li>이유 없이 인덱스 여러 개와 서버 설정을 동시에 바꾸면 무엇이 효과를 냈는지 알기 어렵습니다.</li></ul>
 
+<p>LIMIT의 출력 행이 적어도 아래의 정렬과 필터·스캔 입력은 클 수 있습니다. 조건과 정렬을 제공하는 인덱스로 일찍 멈출 가능성을 확보하고 실제 스캔량을 검증합니다.</p>
+<h2 id="case-10-loops">rows와 loops의 계산 예시</h2>
+
+<p>표와 그림의 실제 반복 예시는 가상입니다. 0.04×250은 해당 연산의 반복 시간 규모를 설명할 수 있지만 전 노드 합계는 중복 계산입니다. 행 수도 부모 100과 자식 1,000을 더해 디스크 읽기 1,100이라 말하지 않습니다.</p>
+<p>어떤 내부 조회가 <code>actual time=0.01..0.04 rows=4 loops=250</code>이라고 나왔다고 합시다. 수치는 설명용입니다. 여러 번 실행된 연산자의 actual time과 rows는 반복당 평균으로 해석하며, loops는 실행 횟수입니다. 평균 4행을 250회 내보냈다면 이 연산자가 내보낸 행은 약 1,000개입니다. 표시 반올림 때문에 곱이 정확한 정수 총계와 다를 수 있습니다.</p>
+
+<table><thead><tr><th>표시</th><th>의미</th><th>이것과는 다름</th></tr></thead><tbody><tr><td>0.01</td><td>첫 행까지의 평균 시간, ms</td><td>전체 API 최초 응답 시간</td></tr><tr><td>0.04</td><td>해당 반복에서 모든 행을 내는 평균 시간, ms</td><td>자식 비용을 제외한 순수 CPU 시간</td></tr><tr><td>rows=4</td><td>반복당 평균 출력 행</td><td>무조건 디스크에서 읽은 4페이지</td></tr><tr><td>loops=250</td><td>연산자가 실행된 횟수</td><td>SQL 요청 250개</td></tr></tbody></table>
+
+<h2 id="case-10-controlled">튜닝 전후 비교 조건</h2>
+
+<p>120ms→12ms가 캐시 차이에서 왔을 수도 있습니다. 대표 조건과 반환 결과, 워밍업, 동시 부하, rows·loops의 변화를 같은 조건에서 비교합니다. 작은 학습 데이터의 숫자를 운영 측정으로 사용하지 않습니다.</p>
+<table><thead><tr><th>기록할 항목</th><th>왜 필요한가</th></tr></thead><tbody><tr><td>서버 버전·테이블 정의·인덱스</td><td>기능과 후보 계획의 조건 고정</td></tr><tr><td>데이터 수·분포·검색 조건에 전달한 실제 값</td><td>작은 창고와 큰 창고의 편차 확인</td></tr><tr><td>반환 행·중복·정렬</td><td>틀린 결과가 빨라진 것을 배제</td></tr><tr><td>반복 실행·워밍업 조건</td><td>한 번의 우연과 캐시 효과 분리</td></tr><tr><td>추정 행·실제 행·loops</td><td>시간 변화의 원인을 작업량으로 설명</td></tr><tr><td>동시 부하·쓰기 비용</td><td>단독 SELECT 개선의 운영 효과 확인</td></tr></tbody></table>
+
+<h2 id="case-10-diagnosis">예상 행 수와 실제 행 수가 다를 때 무엇을 확인할까?</h2>
+
+<p>예상 10행과 실제 100만 행이 다르면 통계·분포·범위를 조사합니다. PK 조회 loops 10만이면 앞단 입력량을, API 2초인데 SQL 수십 ms이면 연결·전송·외부 호출을 살펴봅니다. 실제 전체 정렬이 필요하다면 filesort 제거보다 업무 요구와 비용을 우선합니다.</p>
+</details>
 <h2 id="section-7">면접 질문과 답변</h2>
 <details><summary>EXPLAIN의 rows는 실제 읽은 행 수인가요?</summary><ul class="study-points"><li>InnoDB에서는 추정입니다. </li><li>실측은 EXPLAIN ANALYZE의 실제 행 수와 반복 횟수 등을 확인합니다. </li><li>추정과 실제가 크게 다르면 통계·분포·상관관계·조건 해석을 원인 후보로 봅니다. </li><li>추정값을 운영 처리량처럼 보고하면 안 됩니다.</li></ul></details>
 <details><summary>Using filesort면 반드시 튜닝해야 하나요?</summary><ul class="study-points"><li>정렬이 있다는 사실을 나타낼 뿐입니다. </li><li>수십 행 정렬은 저렴할 수 있고 인덱스를 억지로 쓰는 경로가 더 비쌀 수도 있습니다. </li><li>정렬 입력 크기·메모리·디스크 spill·실제 시간을 보고 판단합니다.</li></ul></details>

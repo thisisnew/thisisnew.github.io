@@ -1,10 +1,14 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="앱의 직원 권한, 서버가 AWS API를 호출할 권한, 데이터 암호화에 사용하는 키를 각각 나눠 봅니다."><title>AWS 08 · AWS 보안 기초: IAM, KMS, Secrets Manager | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-08.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 08 / 22 · 기초부터 읽기</p><h1>AWS 보안 기초: IAM, KMS, Secrets Manager</h1><p class="lead">앱의 직원 권한, 서버가 AWS API를 호출할 권한, 데이터 암호화에 사용하는 키를 각각 나눠 봅니다.</p></header><article><section class="walk beginner"><pre><code>직원     상품 등록 화면 사용
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="앱의 직원 권한, 서버가 AWS API를 호출할 권한, 데이터 암호화에 사용하는 키를 각각 나눠 봅니다."><title>AWS 08 · AWS 보안 기초: IAM, KMS, Secrets Manager | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/aws-study-08.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/aws-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="aws"><main><a href="/">← 전체 글</a> · <a href="/posts/aws-study-00.html">AWS 학습 지도</a><header><p class="meta">AWS 08 / 22 · 기초부터 읽기</p><h1>AWS 보안 기초: IAM, KMS, Secrets Manager</h1><p class="lead">앱의 직원 권한, 서버가 AWS API를 호출할 권한, 데이터 암호화에 사용하는 키를 각각 나눠 봅니다.</p></header><article><section class="walk beginner">
+<p>직원이 731번 상품 사진을 등록하려고 합니다. 로그인했다고 회사의 모든 상품을 수정해도 되는 것은 아닙니다. 사진을 저장하는 서버 역시 다른 사진을 지울 필요는 없습니다. 어느 단계에서 무엇을 확인할까요?</p><pre><code>직원     상품 등록 화면 사용
 서버     사진 저장, DB 접속
-저장소   기존 사진 보관</code></pre><h3><span class="seq">1</span> 웹 요청과 애플리케이션 권한</h3><ul class="study-points"><li>인터넷에 공개된 상품 등록 화면에는 정상 직원의 요청뿐 아니라 악의적인 요청도 들어올 수 있습니다. </li><li>AWS WAF(Web Application Firewall)는 웹 요청을 정해 둔 검사 규칙과 비교해 통과시키거나 막는 서비스입니다. </li><li>예를 들어 요청 형식이 정상이라는 이유로 직원에게 모든 상품의 정보를 수정할 권한을 줘서는 안 됩니다. </li><li>어느 상품을 수정할 수 있는지는 웹 애플리케이션이 로그인한 직원의 업무 권한을 직접 확인해야 합니다.</li></ul><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>WAF는 웹 요청을 검사하고, 앱은 사용자의 업무 권한을 검사한다.</li><li>IAM은 서버가 AWS에서 할 수 있는 일을 제한한다.</li><li>Secrets Manager는 비밀값을, KMS는 암호화 키를 관리한다.</li></ul></div>
-<figure class="study-visual sv-flow sv-long"><figcaption>사진 등록 요청에서 권한을 확인하는 곳</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">직원 브라우저</span><span class="sv-node-detail">731번 사진 업로드 요청</span></div><div class="sv-edge"><span>HTTP 요청 검사</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">WAF</span><span class="sv-node-detail">웹 요청 검사</span></div><div class="sv-edge"><span>업무 권한 확인</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">웹 애플리케이션</span><span class="sv-node-detail">직원의 731번 상품 수정 권한 확인</span></div><div class="sv-edge"><span>AWS API 요청</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">IAM 역할</span><span class="sv-node-detail">S3 객체 저장 권한 검사</span></div><div class="sv-edge"><span>객체 저장</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">S3</span><span class="sv-node-detail">정해진 사진 키에 저장</span></div></div><p class="sv-takeaway">웹 공격을 검사하는 권한과 AWS 자원에 접근하는 권한은 서로 다르다.</p></figure>
-<h3><span class="seq">2</span> IAM으로 서버 권한 제한하기</h3><ul class="study-points"><li>IAM(Identity and Access Management)은 누가 AWS에 어떤 작업을 요청할 수 있는지 권한을 관리하는 서비스입니다. </li><li>예를 들어 사진 업로드 서버는 S3에 상품 사진을 저장할 필요는 있지만 모든 사진을 삭제할 필요는 없습니다. </li><li>IAM 역할(role)에 필요한 작업과 저장할 위치를 지정해 사진을 쓰는 권한만 부여하는 방법을 검토합니다.</li></ul><p>같은 키의 객체를 새 데이터로 덮어쓸 수도 있습니다. 기존 사진을 보존해야 한다면 객체 키를 매번 새로 정하고 접근 조건도 확인합니다.</p><h3><span class="seq">3</span> 비밀번호와 암호화 키 관리</h3><p>Secrets Manager는 애플리케이션이 읽어야 할 DB 접속 정보나 비밀값을 보관하고 관리하는 서비스입니다. KMS는 데이터 암호화에 사용하는 키를 관리합니다.</p><p>DB 비밀번호를 읽을 권한, KMS 키를 사용할 권한, 사진을 삭제할 권한은 따로 판단하고 부여합니다.</p><section class="try-it"><h3>웹 요청을 WAF에서 검사하면 서버의 사진 삭제 권한도 없어질까요?</h3><details name="choice" class="choice"><summary>WAF를 켜면 삭제도 막힌다</summary><p><strong>다시 생각해 보세요.</strong> 서버가 직접 S3에 보내는 요청은 앞단의 웹 요청 검사만으로 제한되지 않습니다.</p></details><details name="choice" class="choice"><summary>서버의 IAM 권한을 따로 확인한다</summary><p><strong>맞습니다.</strong> 웹 요청을 통과시킬지와 서버가 S3에서 무슨 일을 할 수 있는지는 별도의 판단입니다.</p></details></section><a class="continue" href="/posts/aws-study-09.html">다음 글 · AWS 관측과 운영: CloudWatch, CloudTrail, Config →</a></section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>로그인은 됐는데 검수 사진을 열면 왜 403이 나올까?</strong></p>
-<p>로그인한 사람과 S3에 요청을 보낸 주체가 다를 수 있습니다. 거절된 요청이 앱에서 나왔는지, S3에서 나왔는지부터 구분하세요.</p>
+저장소   기존 사진 보관</code></pre>
+<h3>웹 요청이 정상이라면 상품을 수정해도 될까요?</h3><p>WAF(Web Application Firewall)는 인터넷에서 들어오는 웹 요청을 규칙과 비교해 공격이나 남용이 의심되는 요청을 막습니다. WAF를 통과한 직원이 731번 상품을 수정할 수 있는지는 앱에서 따로 판단합니다.</p><figure class="study-visual sv-flow sv-long"><figcaption>사진 등록 요청에서 권한을 확인하는 곳</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">직원 브라우저</span><span class="sv-node-detail">731번 사진 업로드 요청</span></div><div class="sv-edge"><span>HTTP 요청 검사</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">WAF</span><span class="sv-node-detail">웹 요청 검사</span></div><div class="sv-edge"><span>업무 권한 확인</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">웹 애플리케이션</span><span class="sv-node-detail">직원의 731번 상품 수정 권한 확인</span></div><div class="sv-edge"><span>AWS API 요청</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">IAM 역할</span><span class="sv-node-detail">S3 객체 저장 권한 검사</span></div><div class="sv-edge"><span>객체 저장</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">S3</span><span class="sv-node-detail">정해진 사진 키에 저장</span></div></div><p class="sv-takeaway">웹 요청이 WAF를 통과했는지와 서버에 S3 작업 권한이 있는지는 서로 별개다.</p></figure>
+<h3>서버는 S3의 사진을 지울 수 있을까요?</h3><p>서버에는 S3에 사진을 쓰는 권한만 있으면 됩니다. 누가 AWS에서 어떤 작업을 어느 대상에 요청할 수 있는지 관리하는 서비스가 IAM(Identity and Access Management)입니다.</p><p>사진 업로드용 IAM 역할에 필요한 작업과 객체 경로를 허용합니다. 삭제할 권한까지 줄 이유는 없습니다. 같은 키에 새 사진을 쓰면 덮어쓸 수 있으므로 기존 사진을 보존하려면 키와 접근 조건도 정해야 합니다.</p><h3>DB 비밀번호와 암호화 키는 어디서 관리할까요?</h3><p>서버가 DB에 접속하려면 비밀번호가 필요합니다. Secrets Manager는 이런 비밀값을 저장하고 교체합니다.</p><p>KMS는 데이터를 암호화할 때 사용하는 키를 관리합니다. 사진 저장 권한이 있다는 이유만으로 DB 비밀번호 조회나 KMS 키 사용도 허용되는 것은 아닙니다. 필요한 권한을 각각 확인합니다.</p><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">기억할 것</p><ul><li>WAF와 앱의 사용자 권한 검사는 별개입니다.</li><li>IAM으로 서버의 AWS 작업 범위를 제한합니다.</li><li>Secrets Manager는 비밀값, KMS는 암호화 키를 관리합니다.</li></ul></div>
+<section class="try-it"><h3>웹 요청을 WAF에서 검사하면 서버의 사진 삭제 권한도 없어질까요?</h3><details name="choice" class="choice"><summary>WAF를 켜면 삭제도 막힌다</summary><p><strong>다시 생각해 보세요.</strong> 서버가 직접 S3에 보내는 요청은 앞단의 웹 요청 검사만으로 제한되지 않습니다.</p></details><details name="choice" class="choice"><summary>서버의 IAM 권한을 따로 확인한다</summary><p><strong>맞습니다.</strong> 웹 요청을 통과시킬지와 서버가 S3에서 무슨 일을 할 수 있는지는 별도의 판단입니다.</p></details></section>
+<a class="continue" href="/posts/aws-study-09.html">다음 글 · AWS 관측과 운영: CloudWatch, CloudTrail, Config →</a>
+</section><details class="extension"><summary>상세 설명과 연습 문제</summary><p class="subtitle"><strong>로그인은 됐는데 검수 사진을 열면 왜 403이 나올까?</strong></p>
+<p>로그인한 사람과 S3 요청의 주체를 구분하고, 거절이 발생한 위치부터 찾으세요.</p>
 <aside class="toc" aria-label="이 글의 목차"><p><a href="#worked-example">특정 사진만 조회에 실패할 때</a> · <a href="#section-8">면접 질문</a> · <a href="#section-11">연습 문제</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">사진 등록의 권한 확인 단계</a></li>
 <li><a href="#section-2">IAM의 인증과 접근 권한</a></li>
 <li><a href="#section-3">KMS의 암호화 키 관리</a></li>
@@ -18,25 +22,25 @@
 <li><a href="#section-10">보안 구성 요소와 역할</a></li>
 <li><a href="#section-11">암호화된 파일 접근 실패</a></li>
 <li><a href="#section-12">공식 문서</a></li></ol></details></aside><h2 id="section-1">사진 등록의 권한 확인 단계</h2>
-<ul class="study-points"><li>로그인한 직원이 발주서를 보려고 합니다. </li><li>앱은 먼저 해당 직원이 발주서에 접근할 권한이 있는지 검사합니다. </li><li>통과하면 서버가 자신의 IAM 역할로 S3의 사진을 읽습니다. </li><li>직원 로그인 성공, 앱의 업무상 권한, 서버의 AWS 접근 권한은 각각 검사해야 합니다.</li></ul><ul class="study-points"><li>앱이 접근을 거절한 경우 S3 권한을 넓혀도 문제가 해결되지 않습니다. </li><li>S3가 접근을 거절했다면 실제 AWS 호출 역할과 객체 키를 대조합니다. </li><li>고객 관리형 KMS 키로 암호화된 객체이면 복호화 권한도 확인합니다.</li></ul><h2 id="section-2">IAM의 인증과 접근 권한</h2>
-<p>인증은 요청을 보낸 주체가 누구인지 확인하는 과정입니다. 인가는 인증한 주체가 해당 자원에서 해당 작업을 해도 되는지 확인하는 권한 검사입니다.</p><ul class="study-points"><li>IAM 사용자(user)는 장기 자격 증명을 가질 수 있습니다. </li><li>IAM 역할(role)은 신뢰 정책에 따라 사용할 주체를 지정합니다. </li><li>허용된 주체가 역할을 맡으면 임시 자격 증명으로 AWS API를 호출합니다.</li></ul><p>애플리케이션에 access key를 하드코딩하는 대신 EC2 instance profile·ECS task role·Lambda execution role 등을 이용하면 자격 증명의 배포와 교체 부담을 줄일 수 있습니다.</p>
+<ul class="study-points"><li>로그인한 직원이 발주서를 보려고 합니다. </li><li>앱은 먼저 해당 직원이 발주서에 접근할 권한이 있는지 검사합니다. </li><li>통과하면 서버가 자신의 IAM 역할로 S3의 사진을 읽습니다. </li><li>직원 로그인 성공, 앱의 업무상 권한, 서버의 AWS 접근 권한은 각각 검사해야 합니다.</li></ul><ul class="study-points"><li>앱이 접근을 거절한 경우 S3 권한을 넓혀도 문제가 해결되지 않습니다. </li><li>S3가 접근을 거절했다면 실제 AWS 호출 역할과 객체 키를 대조합니다. </li><li>고객 관리형 KMS 키로 암호화된 객체이면 복호화 권한도 확인합니다.</li></ul><details class="topic aws-optional"><summary>IAM의 인증과 접근 권한</summary><h2 id="section-2">IAM의 인증과 접근 권한</h2>
+<p>인증은 요청자의 신원을 확인하는 일입니다. 인가는 그 사람이 특정 대상에서 요청한 작업을 할 수 있는지 검사하는 일입니다.</p><ul class="study-points"><li>IAM 사용자(user)는 장기 자격 증명을 가질 수 있습니다. </li><li>IAM 역할(role)은 신뢰 정책에 따라 사용할 주체를 지정합니다. </li><li>허용된 주체가 역할을 맡으면 임시 자격 증명으로 AWS API를 호출합니다.</li></ul><p>애플리케이션에 access key를 하드코딩하는 대신 EC2 instance profile·ECS task role·Lambda execution role 등을 이용하면 자격 증명의 배포와 교체 부담을 줄일 수 있습니다.</p>
 <ul class="study-points"><li>정책은 Action·Resource·Condition·Effect 등으로 허용과 거부를 표현합니다. </li><li>기본은 암묵적 거부이고 필요한 허용이 있어야 합니다. </li><li>적용 가능한 명시적 Deny는 Allow보다 우선합니다.</li></ul>
-<p>identity policy와 resource policy, permissions boundary, session policy, SCP는 권한을 판단할 때 각각 다르게 작용합니다.</p>
-<p>이들을 모두 같은 방식으로 접근을 허용하는 정책으로 이해하면 안 됩니다. boundary와 SCP는 권한의 최대 범위를 제한하며 자체로 앱에 권한을 주지 않습니다.</p>
+<p>Identity policy, resource policy, permissions boundary, session policy, SCP는 권한 계산 방식이 서로 다릅니다.</p>
+<p>Permissions boundary와 SCP는 권한의 상한을 정할 뿐, 작업을 허용하는 권한을 스스로 주지는 않습니다.</p>
 <p>cross-account와 resource policy의 주체 유형에 따라 평가가 달라지므로 복잡한 경우 단순 합집합 공식 하나로 결론 내리지 않습니다.</p>
-<h2 id="section-3">KMS의 암호화 키 관리</h2>
+</details><details class="topic aws-optional"><summary>KMS의 암호화 키 관리</summary><h2 id="section-3">KMS의 암호화 키 관리</h2>
 <ul class="study-points"><li>암호화란 사진이나 문서의 내용을 키를 모르는 사람이 읽기 어려운 형태로 바꾸는 것입니다. </li><li>큰 데이터는 KMS API로 본문을 직접 보내는 방식만 있는 것은 아닙니다. </li><li>봉투 암호화(envelope encryption)에서는 먼저 파일 본문을 데이터 키로 암호화하고, 이 데이터 키 자체는 KMS에서 관리하는 다른 키로 보호합니다. </li><li>나중에 사진을 읽으려면 먼저 데이터 키를 사용할 수 있게 풀고 그 키로 사진을 읽습니다.</li></ul>
-<p>저장할 것은 암호문과 암호화된 데이터 키이며 평문 키는 필요한 동안만 사용합니다. 복호화할 때 KMS 권한과 키 정책이 맞아야 데이터 키를 얻고 본문을 읽을 수 있습니다.</p>
-<p>S3 읽기 권한이 있어도 SSE-KMS 객체의 키를 사용할 수 없으면 읽기가 실패할 수 있습니다. 반대로 키 권한이 있다고 버킷 접근 권한까지 생기는 것은 아닙니다.</p>
-<p>키 교체는 새 암호화에 사용할 키 재료를 바꾸는 과정이며 기존 데이터 전체를 즉시 다시 암호화하는 것과 구분합니다. 키 삭제는 해당 키로 보호한 데이터를 되살릴 수 없게 만들 수 있으므로 데이터 보존과 복구 계획에 포함해야 합니다.</p>
+<p>파일 암호문과 암호화된 데이터 키만 보관합니다. 읽을 때는 KMS 권한과 키 정책을 확인해 데이터 키를 복호화합니다.</p>
+<p>SSE-KMS 객체는 S3 읽기 권한만으로 읽을 수 없을 수 있습니다. 키 사용 권한 역시 버킷 접근 권한을 대신하지 않습니다.</p>
+<p>키 교체는 새 암호화의 키 재료를 바꾸는 일이지, 과거 데이터 전체의 재암호화가 아닙니다. 키 삭제로 복구가 불가능해질 수 있으니 보존·복구 계획에 포함합니다.</p>
 <p>CloudHSM은 전용 HSM과 더 직접적인 암호화 장치 제어 요구에서 검토하는 선택지입니다. KMS와 동일한 운영 책임·통합 편의성을 제공하는 대체 이름이 아닙니다.</p>
 <p>ACM은 인증서 발급·관리·지원 서비스 연동, Secrets Manager는 DB 비밀번호·API 비밀 등 secret 저장과 교체라는 역할입니다.</p>
-<h2 id="section-4">Secrets Manager의 비밀값 교체</h2>
+</details><details class="topic aws-optional"><summary>Secrets Manager의 비밀값 교체</summary><h2 id="section-4">Secrets Manager의 비밀값 교체</h2>
 <ul class="study-points"><li>비밀번호를 Secrets Manager처럼 관리되는 저장소에 보관해도 앱이 비밀번호를 로그 파일에 그대로 남기거나 프로그램 메모리에 오래 저장해 두면 보안 문제가 남습니다. </li><li>비밀번호(secret)를 교체하려면 새 비밀번호를 생성하고, MySQL처럼 그 비밀번호로 접속할 시스템에도 새 값을 등록하고, 앱이 새 비밀번호를 가져와 실제로 로그인할 수 있는지 확인해야 합니다.</li></ul>
 <p>DB 비밀번호만 바꾸고 연결 풀이나 캐시를 고려하지 않으면 배포 없이도 접속 장애가 생깁니다. 새 secret 조회 권한과 KMS 복호화 권한, 회전 작업의 네트워크 접근을 함께 확인합니다.</p>
 <p>직원 로그인을 중앙화하는 IAM Identity Center, Microsoft 디렉터리 통합을 돕는 Directory Service, 앱 내부 권한 정책을 다루는 Verified Permissions도 IAM과 목적이 겹쳐 보이지만 책임 범위가 다릅니다.</p>
 <p>고객의 “자기 주문만 조회” 권한은 AWS API role 하나로 저절로 구현되지 않습니다. 애플리케이션이 리소스 소유자를 검증해야 합니다.</p>
-<h2 id="section-5">공격 방어와 탐지 서비스</h2>
+</details><details class="topic aws-optional"><summary>공격 방어와 탐지 서비스</summary><h2 id="section-5">공격 방어와 탐지 서비스</h2>
 <table>
 <thead>
 <tr>
@@ -92,15 +96,15 @@
 </tr>
 </tbody></table>
 <ul class="study-points"><li>WAF 규칙은 정상 요청을 차단할 수 있으므로 관찰·카운트 모드와 샘플링으로 영향을 확인하고 적용합니다. </li><li>CAPTCHA도 자동화 남용 대응 도구이지 사용자의 실제 업무 권한을 증명하는 절차가 아닙니다. </li><li>Firewall Manager는 여러 계정의 방어 정책을 중앙 관리하는 목적입니다.</li></ul>
-<h2 id="section-6">감사 및 공유, 컴플라이언스</h2>
+</details><details class="topic aws-optional"><summary>감사 및 공유, 컴플라이언스</summary><h2 id="section-6">감사 및 공유, 컴플라이언스</h2>
 <p>Artifact는 AWS 규정 준수 문서 접근, Audit Manager는 감사 증거 수집과 평가 지원, Resource Access Manager는 지원 리소스의 안전한 공유와 관련됩니다.</p>
 <p>Audit Manager는 현재 공식 목록에서 신규 고객을 받지 않는 유지보수 단계로 안내됩니다. 기존 소개의 역할과 새 고객의 도입 가능성을 구분합니다.</p>
 <ul class="study-points"><li><a href="https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html">유지보수 목록</a> AWS가 인증을 보유했다는 이유만으로 고객의 애플리케이션이 자동으로 모든 규정을 준수하는 것은 아닙니다. </li><li>데이터 분류·보존·접근 검토·증거 수집은 자신의 워크로드 조건으로 확인해야 합니다. </li><li>공용·계정 간 공유는 IAM Access Analyzer 등으로 의도한 범위인지 점검합니다.</li></ul>
-<h2 id="section-7">예시: S3 객체를 읽을 수 없는 경우</h2>
+</details><details class="topic aws-optional"><summary>예시: S3 객체를 읽을 수 없는 경우</summary><h2 id="section-7">예시: S3 객체를 읽을 수 없는 경우</h2>
 <ul class="study-points"><li>운영 앱에 S3 GetObject를 허용했는데 AccessDenied가 발생했습니다. </li><li>객체는 고객 관리형 KMS key로 암호화되어 있었고 앱 role은 해당 키를 사용할 수 없었습니다. </li><li>확인 순서는 호출 주체, 버킷·객체 ARN, 정책의 Deny와 조건, endpoint policy, KMS key policy와 필요한 권한입니다. </li><li>문제를 빨리 해결하려고 <code>Action: *</code>, <code>Resource: *</code>를 붙이면 원인을 숨기고 피해 범위를 키울 수 있습니다.</li></ul>
 <ul class="study-points"><li>종이에 고객이 앱에 로그인하고 사진 조회를 요청한 뒤 앱이 S3와 KMS에 접근하는 순서를 적어 봅시다. </li><li>고객이 가진 로그인 토큰은 그 사람이 앱에 로그인했다는 것을 확인하는 정보입니다. </li><li>앱이 AWS에 요청할 때 쓰는 임시 자격 증명은 AWS에서 앱의 권한을 확인하는 정보입니다. </li><li>어떤 단계에서 누가 요청하는지, 그때 어떤 정보로 본인을 확인하는지 따로 표시합니다.</li></ul>
-<h2 id="worked-example">특정 사진만 조회에 실패할 때</h2>
-<p>정상 사진과 실패한 사진의 저장 경로, 사용한 암호화 키, 요청한 역할을 비교하세요. 새로 저장한 사진부터 다른 키를 썼다면 모든 파일의 읽기 권한을 바꾸기 전에 그 차이부터 조사할 수 있습니다.</p>
+</details><h2 id="worked-example">특정 사진만 조회에 실패할 때</h2>
+<p>정상·실패 사진의 저장 경로, 암호화 키, 요청 역할을 비교합니다. 새 사진만 다른 키를 썼다면 그 차이부터 확인합니다.</p>
 <table><thead><tr><th scope="col">거절한 곳</th><th scope="col">대조할 정보</th></tr></thead><tbody><tr><td>애플리케이션</td><td>로그인한 직원의 센터와 발주서의 소속 센터</td></tr>
 <tr><td>S3</td><td>서명에 사용한 역할, 버킷, 객체 키, 요청 작업</td></tr>
 <tr><td>KMS</td><td>해당 객체에 사용한 키와 호출 주체의 복호화 권한</td></tr></tbody></table>
@@ -112,13 +116,13 @@
 <details class="question"><summary>WAF를 설치하면 SQL 인젝션을 해결한 건가요?</summary><div class="answer"><ul class="study-points"><li>일부 공격 패턴을 줄이는 방어 계층을 추가한 것입니다. </li><li>파라미터 바인딩·입력 처리·DB 최소 권한 등 코드와 데이터 접근 설계는 여전히 필요합니다. </li><li>우회 가능한 패턴이나 업무 로직 취약점을 WAF 하나에 맡기지 않습니다.</li></ul></div></details>
 <details class="question"><summary>암호화된 백업이면 랜섬웨어에도 안전한가요?</summary><div class="answer"><ul class="study-points"><li>읽기 보호와 삭제·변조 방지는 다릅니다. </li><li>공격자가 백업 삭제나 키 삭제 권한을 얻으면 암호화만으로 복구를 보장할 수 없습니다. </li><li>별도 계정·제한된 권한·보존 잠금·복구 테스트를 조합해 공격과 실수의 범위를 줄입니다.</li></ul></div></details>
 
-<h2 id="section-9">정책 평가와 암호화 과정</h2>
+<details class="topic aws-optional"><summary>정책 평가와 암호화 과정</summary><h2 id="section-9">정책 평가와 암호화 과정</h2>
 <figure class="study-visual sv-flow sv-long"><figcaption>사진을 2종류의 키로 보호하는 봉투 암호화</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">원본 사진</span><span class="sv-node-detail">암호화 전 데이터</span></div><div class="sv-edge"><span>데이터 키로 암호화</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">데이터 키</span><span class="sv-node-detail">실제 사진 암호화에 사용</span></div><div class="sv-edge"><span>데이터 키 보호</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">KMS 키</span><span class="sv-node-detail">데이터 키를 암호화</span></div><div class="sv-edge"><span>암호문 저장</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">S3에 저장</span><span class="sv-node-detail">암호화된 사진과 데이터 키</span></div></div><p class="sv-takeaway">읽을 때는 KMS를 사용할 권한 등 필요한 조건을 만족해 데이터 키를 복호화한다.</p></figure>
 <h3>HTTPS로 접속한 사용자도 다른 사람의 사진을 요구할 수 있다</h3>
-<p>TLS는 전송 중 데이터를 보호하고 인증서로 서버를 확인하게 해 줍니다. 로그인은 요청자가 누구인지 확인합니다. 그 사람이 731번 발주서를 볼 수 있는지는 앱이 따로 판단합니다.</p>
+<p>TLS는 전송 데이터를 보호하고 인증서로 서버를 확인합니다. 731번 발주서 조회 권한은 앱이 따로 판단합니다.</p>
 <p>저장된 파일을 암호화했더라도 앱이 권한을 잘못 확인한 채 복호화한 사진을 내려주면 정보가 노출됩니다.</p>
-<p>예를 들어 앱이 S3의 고객 사진을 읽는다면 실행 중인 IAM role의 임시 자격증명으로 API 요청을 서명합니다. S3는 해당 action과 resource에 대한 정책을 평가합니다.</p>
-<p>SSE-KMS로 보호된 객체라면 KMS 사용 권한과 키 상태 등이 추가로 중요합니다. 네트워크 경로, S3 권한, KMS 권한 중 하나가 막혀도 결과는 접근 실패일 수 있지만 수정할 설정은 다릅니다.</p>
+<p>서버가 임시 자격 증명으로 S3 API 요청에 서명하면 S3는 그 요청의 action과 resource 정책을 평가합니다.</p>
+<p>SSE-KMS 객체의 키 권한과 상태도 확인합니다. 네트워크, S3, KMS 중 어느 단계가 실패했는지에 따라 조치가 달라집니다.</p>
 <h3>정책을 읽는 질문 5개</h3>
 <ol>
 <li><strong>Principal:</strong> 실제 호출자는 누구인가? 내 노트북의 사용자와 운영 task의 role은 다를 수 있습니다.</li>
@@ -130,19 +134,19 @@
 <ul class="study-points"><li>이렇게 요청을 구체화하면 “S3 권한을 줬다”는 모호한 말을 줄일 수 있습니다. </li><li>같은 계정과 교차 계정, role ARN과 session principal에 대한 resource policy 평가에는 차이가 있으므로 모든 정책을 단순 교집합으로만 외우지 않습니다.</li></ul>
 <p>다만 명시적 deny가 있는 요청에 allow를 계속 추가해도 해결되지 않는다는 점은 핵심입니다.</p>
 <h3>봉투 암호화의 2종류 키</h3>
-<p>봉투 암호화에서는 사진을 데이터 키로 암호화하고, 그 데이터 키를 다시 KMS 키로 암호화합니다. 암호화된 데이터 키는 사진의 암호문과 함께 보관할 수 있습니다.</p>
-<p>사진을 읽을 때는 권한을 확인한 뒤 데이터 키를 복호화해 사용합니다. 실제 KMS 호출 횟수는 서비스와 캐시 설정에 따라 달라집니다.</p>
-<p>이 구조에서 KMS key 회전은 기존 모든 데이터의 암호문을 즉시 새로 쓰는 작업과 같지 않습니다. 이전 데이터를 읽기 위한 키 재료의 관리와 새 암호화에 쓰는 재료를 서비스가 다룹니다.</p>
-<p>키를 비활성화하거나 삭제하면 권한 정책이 맞아도 복호화가 영향을 받을 수 있으므로 데이터 보존·복구 계획과 키 수명주기를 함께 관리해야 합니다.</p>
+<p>그림처럼 데이터 키로 사진을, KMS 키로 데이터 키를 암호화합니다. 암호화된 데이터 키를 사진 암호문과 함께 보관합니다.</p>
+<p>읽을 때 데이터 키를 복호화합니다. 실제 KMS 호출 횟수는 서비스와 캐시 설정에 따라 달라집니다.</p>
+<p>키 회전 후에도 이전 암호문을 읽을 수 있도록 기존 키 재료를 서비스가 관리합니다.</p>
+<p>키 비활성화나 삭제는 허용 정책이 있어도 복호화에 영향을 줄 수 있습니다.</p>
 <h3>Secret 회전은 값을 바꾸는 API 한 번이 아니다</h3>
-<p>DB 비밀번호를 Secrets Manager에서 새 값으로 저장해도 DB 사용자 비밀번호가 자동으로 같은 시점에 바뀌고 모든 애플리케이션 캐시가 갱신된다고 가정하면 안 됩니다.</p>
+<p>AWS에 새 비밀번호를 저장했다고 DB 사용자 비밀번호나 앱 캐시가 자동으로 같은 시각에 바뀌는 것은 아닙니다.</p>
 <p>회전 절차는 새 자격증명 준비, 대상 시스템 적용, 테스트, 현재 버전 전환 같은 흐름과 실패 복구를 포함합니다. 구체적 동작은 선택한 회전 방식에 따릅니다.</p>
 <ul class="study-points"><li>앱은 secret을 매 요청마다 원격 조회하면 비용과 지연이 커질 수 있어 캐시할 수 있습니다. </li><li>하지만 무기한 캐시하면 회전 후 인증 실패가 길어집니다. </li><li>적절한 갱신과 실패 시 재조회, 기존 연결의 수명, 새 연결 생성 동작을 검증합니다.</li></ul>
-<p>비밀정보를 잘 보관하는 것과 실제 서비스가 중단 없이 새 값을 쓰는 것은 서로 다른 완료 기준입니다.</p>
+<p>회전 성공 여부는 앱이 새 비밀번호로 접속하는지까지 확인합니다.</p>
 <h3>보안 서비스를 탐지·예방·평가로 나누기</h3>
 <p>WAF 규칙은 웹 요청을 필터링하는 데 쓰고, GuardDuty는 위협 탐지 결과를 제공하며, Inspector는 지원되는 자원의 취약점 등을 평가하고 Macie는 S3의 민감 데이터 식별에 도움을 줍니다.</p>
 <ul class="study-points"><li>Security Hub는 보안 상태와 findings를 모아 검토하는 흐름에 연결됩니다. </li><li>이름을 여러 개 켰다는 사실보다 어떤 위험을 어떤 증거로 찾고 누가 조치할지 정의해야 합니다. </li><li>서비스별 지원 범위·로그 소스·자동 대응은 구성에 따라 확인합니다.</li></ul>
-<h2 id="section-10">보안 구성 요소와 역할</h2>
+</details><h2 id="section-10">보안 구성 요소와 역할</h2>
 <details class="question"><summary>AccessDenied가 나면 AdministratorAccess를 붙여 원인을 찾으면 되나요?</summary><div class="answer"><p>과도한 권한으로 우회하기 전에 실제 principal, action, resource, condition과 deny 근거를 확인합니다. 로그의 요청 ID와 호출 경로를 연결하면 원인이 S3 정책인지 KMS인지 조직 제한인지 좁힐 수 있습니다.</p><p><strong>꼬리 질문:</strong> 넓은 권한에서 성공했다는 결과는 필요한 최소 권한을 증명하지 못합니다. 허용해야 할 정상 요청과 거부해야 할 요청을 함께 테스트해야 최소 권한 정책의 경계를 검증할 수 있습니다.</p></div></details>
 <details class="question"><summary>임시 자격증명은 유출되어도 안전한가요?</summary><div class="answer"><p>만료 시간이 있어 장기 키보다 노출 시간을 제한할 수 있지만 유효한 동안 권한 범위 안에서 악용될 수 있습니다. 권한 축소, 짧은 세션, 조건 제한, 탐지와 사고 대응이 여전히 필요합니다.</p><p><strong>주의:</strong> 자격증명을 새로 발급했다고 이전 세션이 항상 즉시 무효화되는 것은 아닙니다. 해당 서비스와 세션의 철회 방법을 확인하고 이미 수행된 데이터 접근이나 정책 변경도 조사합니다.</p></div></details>
 <details class="question"><summary>KMS를 사용하면 애플리케이션에서 평문이 사라지나요?</summary><div class="answer"><p>데이터를 처리하려면 어느 지점에서는 평문이 필요할 수 있습니다. KMS는 키 관리와 암호 연산을 보호하지만 앱 메모리·로그·응답으로 흘러간 평문까지 자동으로 제거하지 않습니다.</p><p><strong>예:</strong> 암호화된 DB에서 읽은 주민정보를 디버그 로그에 찍으면 로그 저장소가 새로운 노출 경로가 됩니다. 수집 최소화, 마스킹, 접근 제한, 보존 기간을 데이터 경로 전체에 적용합니다.</p></div></details>

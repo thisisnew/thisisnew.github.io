@@ -6,27 +6,19 @@
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLAS 개발기 01 / 06</p><h1>AI 에이전트에 일을 나눠 맡기는 앱</h1></header>
 <article>
-<p><a href="/?category=project#archive">더글</a>보다 약 8개월 먼저 만든 앱이 있다. </p>
-<p>이름도 비슷한 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>다. </p>
-<p>더글은 업무 지식을 정리해서 질문에 답해 주는 도구다. </p>
-<p>DOUGLAS는 여러 AI에 서로 다른 일을 맡기고 결과를 모아 주는 Mac용 앱이다. </p>
-<p>화면 상단의 메뉴 막대에서 아이콘을 누르면 앱이 열린다.</p>
+<p><a href="/?category=project#archive">더글</a>보다 약 8개월 먼저 만든 Mac 앱이 있다. 이름도 비슷한 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>다. 더글은 팀의 업무 지식을 모아 질문에 답하는 도구라면, DOUGLAS는 여러 AI에 일을 나눠 맡기고 결과를 모아 주는 도구다. Mac 화면 상단 메뉴 막대의 아이콘을 눌러 실행한다.</p>
 <figure class="character"><img src="/assets/douglas-character.webp" alt="보라색 배경에 헬멧을 쓴 로봇과 DOUGLAS 글자" width="720" height="720"><figcaption>DOUGLAS 캐릭터</figcaption></figure>
-<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>웹 기능에서 백엔드와 프론트엔드 같은 일을 에이전트별로 맡긴다.</li><li>방마다 역할과 대화를 별도로 저장하고 작업 폴더도 분리한다.</li><li>첫 사용 가능 버전 이후 담당자 선택, 토론, 승인 흐름을 반복해서 개선했다.</li></ul></div>
-<p>예를 들어 웹사이트에 기능을 추가하려면 서버에서 데이터를 처리하는 코드(백엔드)와 사용자에게 화면을 보여 주는 코드(프론트엔드)를 함께 수정해야 할 때가 있다. </p>
-<p>AI에 이런 역할을 각각 맡겨서 별도로 일하게 할 수 있다. </p>
-<p>이렇게 특정 역할과 지시를 가지고 작업하는 AI를 에이전트라고 부른다.</p>
-<p>당시 객체 지향 프로그래밍(OOP) 세미나를 준비하면서 ‘묻지 말고 시켜라’라는 원칙을 접했다. </p>
-<p>필요한 정보를 하나씩 꺼내서 직접 처리하기보다 해당 일을 맡은 대상에게 작업을 부탁하자는 뜻이다. </p>
-<p>처음에는 DOUGLAS의 작업 방식을 ‘사장님 모드’라고 불렀다. </p>
-<p>내가 하고 싶은 일을 설명하면 앱이 담당 에이전트를 골라 일을 맡기고 결과를 모아 준다.</p>
-<h2>대화방마다 작업 폴더를 분리했다</h2>
+<p>웹사이트에 기능 하나를 추가하려면 서버에서 데이터를 처리하는 백엔드 코드와 사용자 화면인 프론트엔드 코드를 같이 고쳐야 할 수 있다. 두 AI에 각 역할을 맡겨 따로 작업하게 하고 싶었다. 이처럼 역할과 지시를 갖고 일하는 AI를 에이전트라고 한다.</p>
+<p>당시 객체 지향 프로그래밍(OOP) 세미나를 준비하다 '묻지 말고 시켜라'라는 원칙을 접했다. 대상에게 필요한 정보를 하나씩 꺼내 쓰기보다 그 일을 해 달라고 요청하는 방식이다. 처음에는 하고 싶은 일을 말하면 앱이 담당자를 골라 맡기는 방식을 '사장님 모드'라고 불렀다.</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">이 글에서 다룬 내용</p><ul><li>백엔드 작성과 화면 개발처럼 일을 역할별 에이전트에 나눈다.</li><li>방마다 대화와 역할을 따로 저장하고 작업 폴더도 분리한다.</li><li>첫 버전 뒤에도 담당자 선택과 토론, 승인 과정을 계속 수정했다.</li></ul></div>
+<h2>방마다 작업할 폴더를 분리했다</h2>
+<p>같은 에이전트라도 A방에서는 코드 작성을, B방에서는 코드 검토를 맡을 수 있도록 방마다 역할과 대화를 따로 저장했다.</p>
 <figure class="study-visual sv-compare"><figcaption>같은 프로젝트를 수정하는 대화방 2개</figcaption><div class="sv-compare"><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">같은 폴더</span><span class="sv-node-detail">A방 저장 뒤 B방도 같은 파일 저장 → 덮어쓸 위험</span></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">별도 worktree</span><span class="sv-node-detail">A방과 B방이 다른 폴더의 파일 수정</span></div><div class="sv-node"><span class="sv-node-label">결과 합칠 때</span><span class="sv-node-detail">같은 부분을 고쳤다면 Git 충돌 확인</span></div></div><p class="sv-takeaway">작업 중 파일이 섞이지 않게 분리할 수 있지만 나중에 코드 충돌까지 자동으로 없어지는 것은 아니다.</p></figure>
-<ul class="study-points"><li>작업마다 대화방도 따로 만들었다. </li><li>같은 에이전트라도 A방에서는 코드를 작성하고 B방에서는 다른 사람이 작성한 코드를 검토할 수 있다. </li><li>한 방에서 나눈 대화와 맡은 역할을 다른 방과 섞지 않도록 방마다 별도로 저장했다.</li></ul>
-<p>문제는 2개 이상의 방에서 같은 프로젝트의 파일을 수정할 때였다. 예를 들어 A방과 B방이 같은 파일을 열어 수정하고 저장하면 A방의 변경 사항이 B방의 작업에 영향을 주거나 덮어써질 수 있다.</p>
-<ul class="study-points"><li>그래서 두 번째 방부터 <a href="https://github.com/thisisnew/douglas-ai/commit/cfcac50">Git worktree를 따로 만들도록</a> 했다. </li><li>Git은 코드 변경 이력을 관리하는 도구이고, worktree는 하나의 Git 저장소에 연결된 별도 작업 폴더를 만드는 기능이다. </li><li>같은 프로젝트를 바꾸더라도 각 방이 서로 다른 폴더에서 작업하게 했다. </li><li>단, 나중에 각 방의 작업 결과를 합칠 때 같은 부분을 수정했다면 충돌이 발생할 수 있다.</li></ul>
-<ul class="study-points"><li>Mac 앱을 구현하는 프로그래밍 언어로 Swift를 골랐다. </li><li>일단 빨리 만들어 보고 싶어서 가장 끌리는 언어를 택했다. </li><li>나는 Swift를 몰랐기 때문에 코드를 작성하고 화면을 디자인하는 일은 Claude Code라는 AI 개발 도구에 맡겼다. </li><li>Git에 변경 사항을 기록한 <a href="https://github.com/thisisnew/douglas-ai/commit/2bdb2f9">첫 커밋</a>은 2026년 2월 26일이고, 쓸 수 있는 첫 버전까지 5~6일 걸렸다.</li></ul>
-<p>그 뒤로 고치는 데 시간을 더 많이 썼다. 담당 AI를 잘못 고르는 일도 있었고, 에이전트끼리 시작한 토론이 끝나지 않기도 했다. 어느 단계에서 사람의 확인을 받을지도 몇 번이나 바꿨다.</p>
+<p>문제는 여러 방에서 같은 프로젝트를 수정할 때였다. 같은 파일을 동시에 고치면 한 방의 변경이 다른 방의 작업을 덮거나 영향을 줄 수 있다.</p>
+<p>그래서 두 번째 방부터 <a href="https://github.com/thisisnew/douglas-ai/commit/cfcac50">Git worktree를 따로 만들도록</a> 했다. Git은 코드 변경 이력을 관리하는 도구이며 worktree는 같은 Git 저장소에 연결된 별도 작업 폴더다. 방마다 다른 폴더에서 작업할 수 있다. 다만 나중에 합칠 때 같은 부분을 수정했다면 충돌이 발생할 수 있다.</p>
+<h2>Swift를 몰라도 일단 만들어 보기</h2>
+<p>Mac용 앱을 빨리 만들어 보고 싶어 마음에 들었던 언어인 Swift를 골랐다. 나는 Swift를 몰랐고, 코드 작성과 화면 디자인은 Claude Code라는 AI 개발 도구에 맡겼다.</p>
+<p><a href="https://github.com/thisisnew/douglas-ai/commit/2bdb2f9">첫 커밋</a>은 2026년 2월 26일이고, 사용할 만한 첫 버전까지 5~6일이 걸렸다. 하지만 그 뒤로 고치는 데 시간을 더 많이 썼다. 담당자를 잘못 고르거나 에이전트의 토론이 너무 길어지는 일이 있었고, 언제 사람이 확인해야 할지 정하는 과정도 여러 번 바꿨다.</p>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a href="/?category=douglas#archive">연재 목록</a><a rel="next" href="/posts/douglas-dev-02.html">02. 담당 에이전트와 작업 종류 고르기 →</a></nav>
 </main>

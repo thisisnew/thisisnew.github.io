@@ -1,1 +1,10 @@
 /* AWS 연재. 화면은 post-common.css가 맡는다. */
+
+/* The first example leads; optional source and practice material remains separate. */
+body[data-series="aws"]>main .beginner>h3{margin:30px 0 10px!important;font-size:clamp(19px,2.8vw,22px)!important}
+body[data-series="aws"]>main .beginner>.study-summary{background:none!important;border-radius:0!important;padding:8px 14px!important}
+body[data-series="aws"]>main .beginner>figure{margin:18px 0 24px!important;padding:14px!important}
+body[data-series="aws"]>main .beginner>.try-it{margin-top:24px!important}
+@media(max-width:600px){
+ body[data-series="aws"]>main .beginner>figure{padding:12px!important}
+}

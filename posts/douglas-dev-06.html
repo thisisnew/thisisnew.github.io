@@ -6,20 +6,19 @@
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLAS 개발기 06 / 06</p><h1>AI로 앱을 만들고 남은 고민</h1></header>
 <article>
-<p>AI에게 코드 작성을 맡겨 사용할 만한 제품을 만드는 것까지는 가능했다. 그런데 DOUGLAS를 개발하면서 예상했던 동작과 다른 결과 때문에 답답한 일이 많아졌다.</p>
-<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>설명하지 않은 요구사항이 AI의 예상 밖 동작으로 이어질 수 있었다.</li><li>처음부터 한 앱에 너무 많은 기능을 담기보다 목적별 도구를 나눌 수 있었다.</li><li>Swift로 작성한 내부 구현은 작업 흐름 설명과 별도로 이해해야 했다.</li></ul></div>
+<p>AI에 코드 작성과 디자인을 맡겨 쓸 만한 앱을 만드는 것까지는 가능했다. 하지만 DOUGLAS를 계속 고치면서 내가 원하는 동작과 실제 동작이 다른 경우가 자주 생겼다.</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">이 글에서 다룬 내용</p><ul><li>명시하지 않은 요구사항은 AI의 예상 밖 동작으로 이어질 수 있었다.</li><li>다시 만든다면 목적별로 작은 도구를 나누고 필요한 것만 실행하게 하고 싶다.</li><li>앱의 작업 흐름을 안다는 것과 구현 코드 내부를 이해한다는 것은 다르다.</li></ul></div>
+<h2>같은 지시에 다른 답이 나오는 문제</h2>
+<p>AI에 입력하는 지시문인 프롬프트의 문장을 조금만 바꿔도 전에 받았던 답과 달라졌다. 돌아보니 내가 당연하다고 생각해서 설명하지 않은 요구사항이 많았다.</p>
 <figure class="study-visual sv-compare"><figcaption>같은 요청에도 AI가 매번 같은 답을 내는 것은 아니다</figcaption><div class="sv-compare"><div class="sv-node"><span class="sv-node-label">일반 프로그램</span><span class="sv-node-detail">같은 입력과 조건 → 자동화 테스트로 기대 동작 검사</span></div><div class="sv-node"><span class="sv-node-label">AI 답변</span><span class="sv-node-detail">같은 요청 → 문장이나 실행 선택이 달라질 수 있음</span></div><div class="sv-node"><span class="sv-node-label">현재 남은 과제</span><span class="sv-node-detail">어떤 결과를 합격·실패로 판정할지 기준 마련</span></div></div><p class="sv-takeaway">AI가 코드를 작성할 수 있어도 요구사항과 실제 동작을 검증하는 일은 남는다.</p></figure>
-<p>AI에게 입력하는 지시문을 프롬프트라고 한다. </p>
-<p>프롬프트의 문장을 조금만 바꿔도 이전과 다른 답변이 나왔다. </p>
-<p>돌아보면 내가 당연하게 생각해서 설명하지 않은 요구사항이 많았다. </p>
-<p>일반 프로그램의 코드를 수정하면 자동화 테스트로 예상한 동작을 하는지 검사할 수 있다. </p>
-<p>하지만 AI의 답변은 같은 질문에도 매번 달라질 수 있다. </p>
-<p>이런 경우 무엇을 기준으로 검사를 해야 하는지 아직 잘 모르겠다.</p>
-<p>답변을 기다리다가 내가 또 요청을 입력해서 작업이 꼬인 적도 있다. 이 문제는 AI가 아직 작업 중이라는 표시를 추가해 해결했다.</p>
-<ul class="study-points"><li>앱을 만든 뒤 누가 ‘그건 어떻게 작동해요?’라고 물으면 작업의 전체 순서는 설명할 수 있었다. </li><li>그러나 Swift로 구현한 코드 내부까지 자신 있게 설명하기는 어려웠다. </li><li>Mac에 설치해서 쓰는 앱이다 보니 다른 사람의 Mac에서도 작동하는지 알아보고 업데이트도 관리해야 했다. </li><li>다시 만든다면 내가 익숙한, 브라우저에서 사용하는 웹 서비스로 개발할 것 같다.</li></ul>
-<ul class="study-points"><li>처음부터 너무 많은 일을 한 앱에서 처리하게 만든 게 아쉽다. </li><li>목적이 분명한 도구를 몇 개 만들어 뒀다가 필요에 따라 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>가 골라 실행하게 했으면 더 나았을 것 같다. </li><li>다른 팀에서 프로그램의 동작을 검사할 테스트 케이스를 만드는 데 시험 삼아 써 보기도 했는데, 나는 정작 앱을 고치는 데 시간을 써서 많이 활용하지 못했다.</li></ul>
-<p>이걸 내가 만든 앱이라고 할 수 있을까?</p>
-<ul class="study-points"><li>코드는 한 줄도 직접 작성하지 않았다. </li><li>무엇을 만들지 결정하고 어떤 순서와 규칙으로 앱이 동작할지 정한 건 나다. </li><li>기능을 넣었다가 아니다 싶으면 다시 빼기도 했다. </li><li>이 작업을 놓고 어느 정도까지 내가 만들었다고 말할 수 있는지는 아직 잘 모르겠다.</li></ul>
+<p>일반 코드라면 수정하기 전후에 자동화 테스트로 예상한 동작을 검사할 수 있다. AI에 같은 질문을 했을 때 항상 같은 답이 오는 건 아니다. 이런 경우 어떻게 기준을 정하고 검증해야 하는지는 아직 잘 모르겠다.</p>
+<p>답을 기다리다가 내가 다시 요청을 입력해서 작업이 꼬인 적도 있었다. AI가 작업 중이라는 표시를 넣어 이 문제는 해결했다.</p>
+<h2>다음에는 어떻게 만들까</h2>
+<p>앱의 전체 작업 순서는 설명할 수 있지만 Swift로 작성된 코드 내부는 자신 있게 설명하기 어려웠다. Mac에 설치하는 앱이라 다른 사람의 Mac에서도 작동하는지 확인하고 업데이트도 관리해야 했다. 다시 만든다면 익숙한 웹 서비스로 개발하고 싶다.</p>
+<p>처음부터 한 앱에 너무 많은 기능을 넣은 것도 아쉽다. 필요한 일을 수행하는 작은 도구들을 만들어 두고 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>가 상황에 맞게 골라 실행하게 했으면 어땠을까 싶다. 다른 팀에서 테스트 케이스를 만드는 데 시험 삼아 사용했다. 정작 나는 앱 자체를 고치는 데 시간을 많이 써서 업무에 크게 활용하지 못했다.</p>
+<h2>내가 만든 앱이라고 할 수 있을까</h2>
+<p>코드는 한 줄도 직접 작성하지 않았다. 무엇을 만들고 어떤 순서와 규칙으로 작동할지 정한 건 나고, 기능을 추가했다가 별로라고 생각하면 다시 뺐다.</p>
+<p>이 정도까지 한 작업을 어느 부분부터 내가 만들었다고 할 수 있는지는 아직 고민 중이다.</p>
 </article>
 <nav class="dougle-nav" aria-label="DOUGLAS 개발기 연재 이동"><a rel="prev" href="/posts/douglas-dev-05.html">← 05. Swift를 몰라 명세와 테스트부터 봤다</a><a href="/?category=douglas#archive">연재 목록</a></nav>
 </main>
