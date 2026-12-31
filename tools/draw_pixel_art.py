@@ -287,40 +287,56 @@ KpKwXXXXXXXXwKSK
 ................
 """,
     'project': """
-....XXXXXXXX....
-..XXHHHHHHHHXX..
-.XHHhhHHHHHHHHX.
-.XHhhHHHhHHHHHX.
-XHHhHHHhHHHHHHHX
-XHHHHHHHHHHHHHHX
-XHHFHHHFFHHFFHHX
-XXFFFFFFFFFFFFXX
-KqKXXXXFFXXXXKqK
-KqKXqqXFFXqqXKqK
-KFKqXXqFFqXXqKFK
-.KFXXXXFFXXXXFK.
-.KFFFFXqqXFFFFK.
-..KKfFFFFFFfKK..
-...KkWWRRWWkK...
-..KkkkWRRWkkkK..
+........XXXXXXXX........
+.....XXXHHHHHHHHXXX.....
+...XXHHHHHHHHHHHHHHXX...
+..XHHHhhhHHHHHHHHHHHHX..
+.XHHhhhhHHHhhHHHHHHHHHX.
+.XHHhhHHHHhhHHHHHhHHHHX.
+XHHHHHHHHHHHHHHHHhhHHHHX
+XHHHHHHHHHHHHHHHHHHHHHHX
+XHHHHHHHXHHHHHXHHHHXHHHX
+XHHHXHHXFXHHHXFXHHXFXHHX
+.XHXFXXFFFXXXFFFXXFFFXHX
+.XXFFFFFFFFFFFFFFXXXFFX.
+XXFFFFFFFFFFFFFXXFFFFFXX
+XqFXXXXXXXXFFXXXXXXXXFqX
+XqFXXXqqXXXFFXXXqqXXXFqX
+XqFXXqXXqXXFFXXqXXqXXFqX
+XqFXqXXXXqXFFXqXXXXqXFqX
+XFFXXXXXXXXFFXXXXXXXXFFX
+.XFFFFFFFXXXXXXFFFFFFFX.
+.XFFFFFFFXqqqqXFFFFFFFX.
+..XfFFFFFFXXXXFFFFFFfX..
+...XXffffffffffffffXX...
+...KkkkWWWKRWKWWWkkkK...
+..KkkkkkWWKWRKWWkkkkkK..
 """,
     'suite': """
-................
-..KKKKKKKKKKKK..
-.KbbbbbbbbbbbBK.
-KbBBBBBBBBBBBBnK
-KbBBBBBBBBBBBBnK
-KAYYYYYKKYYYYYAK
-KKKKKKKyyKKKKKKK
-KAYYYYKYAKYYYYAK
-KbBBBBKKKKBBBBnK
-KbBBBBBKKBBBBBnK
-KbBBBBBBBBBBBBnK
-KbBBBBBBBBBBBBnK
-KbBBBBBBBBBBBnnK
-KBnnnnnnnnnnnnnK
-.KKKKKKKKKKKKKK.
-................
+..............XXXXXXXXX.
+..............XooooooDX.
+..............XoOOOOODX.
+..............XoOoooODX.
+..............XoOoDDODX.
+.XXXXXXXXXXXXXXoOoDDODX.
+XsssssssssssssXoOOOOODX.
+XsttttttTXKKKKXDDDDDDDX.
+XstSSSSSTXKKKKXXXXXXXXX.
+XstStttSTXKKKKKKKsX.....
+XstStTTSTXKKKKKKKsX.....
+XstStTTSTXKKKKKKKsX.....
+XstSSSSSTXKKKKKKKsX.....
+XsTTTTTTTXKKKKKKKsX.....
+XsXXXXXXXXXXXXXXXsX.....
+XsllllllGXvvvvvvksX.....
+XslgggggGXvVVVVVksX.....
+XslglllgGXvVvvvVksX.....
+XslglGGgGXvVvkkVksX.....
+XslglGGgGXvVvkkVksX.....
+XslgggggGXvVVVVVksX.....
+XsGGGGGGGXkkkkkkksX.....
+XsssssssssssssssssX.....
+.XXXXXXXXXXXXXXXXX......
 """,
     'inbound': """
 ................
@@ -704,8 +720,9 @@ def draw_icons():
     made.append(f'<symbol id="wordmark" viewBox="0 0 {width} 7"><path shape-rendering="crispEdges" d="{path}"/></symbol>')
     for name, art in ICONS.items():
         rows = art.strip('\n').split('\n')
-        assert len(rows) == 16 and all(len(r) == 16 for r in rows), (name, [len(r) for r in rows])
-        c = Canvas(16, 16); c.sprite(0, 0, art); made.append(symbol(name, c))
+        size = len(rows)  # 대부분 16칸이고, 얼굴이나 조립 틀처럼 세밀한 그림은 24칸이다
+        assert size in (16, 24) and all(len(r) == size for r in rows), (name, [len(r) for r in rows])
+        c = Canvas(size, size); c.sprite(0, 0, art); made.append(symbol(name, c))
     (ASSETS / 'icons.svg').write_text(head + '<!-- 아래는 tools/draw_pixel_art.py 가 그린 픽셀 아이콘 -->\n' + '\n'.join(made) + '\n</svg>\n', encoding='utf-8')
 
     icon = Canvas(24, 24)

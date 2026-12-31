@@ -5,8 +5,15 @@
 .about-page article :is(p,li){text-wrap:pretty}
 .about-page .nowrap{white-space:nowrap}
 
-.about-page .profile{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:28px 48px;padding-block:56px 158px;background:url(dog.svg) calc(50% + 40px) calc(100% - 34px)/78px auto no-repeat,url(hero-land.svg) 0 100%/960px auto repeat-x,linear-gradient(#7cc8f0,#c4eafa 70%,#dff4fc);color:var(--ink)}
+.about-page .profile{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:28px 48px;padding-block:56px 158px;position:relative;overflow:hidden;background:url(hero-land.svg) 0 100%/960px auto repeat-x,linear-gradient(#7cc8f0,#c4eafa 70%,#dff4fc);color:var(--ink)}
 .about-page h1{color:var(--ink);font-size:clamp(40px,5vw,56px);font-weight:750;line-height:1.15;letter-spacing:-.03em}
+.about-page .profile-dog{position:absolute;left:calc(50% + 28px);bottom:34px;width:102px;height:90px;background:url(hero-dog.svg) 0 0/600% 100% no-repeat;animation:dog-sit 1.8s steps(1) infinite;pointer-events:none}
+.about-page .profile-dog.run{animation:dog-run .36s steps(1) infinite}
+.about-page .profile-dog.air{animation:none;background-position:40% 0}
+.about-page .profile.playable{cursor:pointer}
+@keyframes dog-sit{50%{background-position:20% 0}}
+@keyframes dog-run{0%{background-position:40% 0}25%{background-position:60% 0}50%{background-position:80% 0}75%{background-position:100% 0}}
+@media(prefers-reduced-motion:reduce){.about-page .profile-dog{animation:none}}
 .about-page .role{margin-top:8px;color:var(--ink);font-size:19px;font-weight:600}
 .about-page .contact{padding:0;list-style:none}
 .about-page .contact a{display:inline-flex;align-items:center;gap:12px;min-height:44px;color:var(--ink);font-weight:600;text-decoration:underline;text-decoration-color:rgba(38,48,79,.45);text-underline-offset:5px}
@@ -61,7 +68,8 @@
 @media(max-width:600px){
 .about-page{padding-bottom:56px}
 .about-page :is(.profile,article){padding-inline:18px}
-.about-page .profile{flex-direction:column;align-items:flex-start;gap:20px;padding-block:32px 146px;background-position:calc(100% - 24px) calc(100% - 34px),0 100%,0 0}
+.about-page .profile{flex-direction:column;align-items:flex-start;gap:20px;padding-block:32px 146px}
+.about-page .profile-dog{left:auto;right:16px}
 .about-page .role{margin-top:8px;font-size:17px}
 .about-page .block-body{font-size:15.5px}
 .about-page .career>li{padding-left:26px;padding-bottom:34px}
@@ -73,5 +81,6 @@
 }
 @media print{
 .about-page .profile{background:none;color:var(--ink)}
+.about-page .profile-dog{display:none}
 .about-page :is(h1,.role,.contact a){color:var(--ink)}
 }

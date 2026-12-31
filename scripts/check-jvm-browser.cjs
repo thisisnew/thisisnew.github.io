@@ -32,7 +32,7 @@ const root=path.resolve(__dirname,'..');
   await page.goto('http://127.0.0.1:8877/?category=all',{waitUntil:'domcontentloaded'});
   const cardCount=await page.locator('.post').count();
   if(Number(await page.locator('#count').textContent())!==cardCount)errors.push(`initial count ${width}`);
-  await page.locator('[data-filter="jvm"]').click();
+  await page.selectOption('#topic-select','jvm');
   if(await page.locator('.post:visible').count()!==17)errors.push(`JVM filter ${width}`);
   await page.locator('#search').fill((await page.locator('.post[href="posts/jvm-study-01.html"] h3').textContent()).trim());
   const result=page.locator('.post:visible');

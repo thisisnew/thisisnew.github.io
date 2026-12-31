@@ -84,12 +84,19 @@ main{min-width:0}
 .search:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #cfe6f8}
 #search{flex:1;min-width:0;height:100%;padding:0;border:0;background:none;color:var(--ink);font-size:16px;outline:0!important}
 #search::placeholder{color:#667085;opacity:1}
-.chips{display:flex;flex-wrap:wrap;gap:7px;margin:24px 0 0}
-.chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 13px;border:1px solid var(--rule);border-radius:7px;background:var(--surface);color:var(--soft);font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
-.chip:hover{border-color:#98a2b3;color:var(--ink)}
-.chip.selected{border-color:var(--navy);background:var(--navy);color:#fff;font-weight:600}
-.category-count{color:#667085;font-size:12.5px;font-variant-numeric:tabular-nums}
-.chip.selected .category-count{color:var(--navy-soft)}
+.topics-back{display:inline-flex;align-items:center;gap:6px;min-height:32px;margin:-12px 0 6px;color:var(--soft);font-size:14.5px;font-weight:600;text-decoration:none}
+.topics-back:hover{color:var(--blue)}
+.topics-back[hidden]{display:none}
+#list-title{display:flex;align-items:center;gap:0 10px;min-width:0;outline:0}
+#list-title .icon{flex:none;width:36px;height:36px}
+#list-title .icon[hidden]{display:none}
+.list-tools{display:flex;flex:none;gap:10px}
+.topic-pick{position:relative;width:200px}
+.topic-pick[hidden]{display:none}
+.topic-pick::after{content:"";position:absolute;right:16px;top:17px;width:7px;height:7px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+#topic-select{width:100%;height:44px;padding:0 36px 0 14px;border:1px solid var(--rule-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;text-overflow:ellipsis;appearance:none;cursor:pointer}
+#topic-select:focus-visible{border-color:var(--blue);outline:0;box-shadow:0 0 0 3px #cfe6f8}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #category-description{margin:22px 0 0;color:var(--soft);font-size:15.5px}
 .callout{margin:18px 0 0;padding:16px 20px;border:1px solid #b9d8ef;border-radius:8px;background:var(--tint)}
 .callout p{margin:4px 0 0;color:var(--soft);font-size:15px;line-height:1.65}
@@ -188,9 +195,11 @@ footer{max-width:1240px;margin:auto;padding:24px 56px 40px;color:var(--soft);fon
   .sectiontop{flex-direction:column;align-items:stretch;gap:14px}
   .sectiontop h2{font-size:25px}
   .search{width:auto;height:46px}
-  .chips{flex-wrap:nowrap;margin:18px -20px 0;padding:3px 20px;overflow-x:auto;scrollbar-width:none}
-  .chips::-webkit-scrollbar{display:none}
-  .chip{flex:none;min-height:42px}
+  .topics-back{min-height:44px;margin:-14px 0 0}
+  .list-tools{flex-wrap:wrap}
+  .topic-pick{width:100%}
+  #topic-select{height:46px}
+  .list-tools .search{flex:1 0 100%}
   .post-group{margin-top:32px}
   [data-view=home] :is(#experience,#domain) .post>div:last-child{display:block}
   [data-view=home] :is(#experience,#domain) .post p{margin:5px 0 9px}

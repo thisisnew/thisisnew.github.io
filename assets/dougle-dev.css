@@ -1,2 +1,7 @@
 /* 개발기 연재(DOUGLAS·DOUGLE·INBOUND-AI-SUITE). 화면은 post-common.css가 맡는다. */
 .dougle-story article p{margin-block:1.25em}
+
+/* 글에 나오는 도구의 캐릭터 그림 */
+.dougle-story .character{width:min(100%,360px);margin:28px auto}
+.dougle-story .character img{display:block;width:100%;height:auto;border-radius:10px}
+.dougle-story .character figcaption{margin-top:8px;color:var(--soft,#475467);font-size:14px;text-align:center}
