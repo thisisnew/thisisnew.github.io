@@ -1,47 +1,47 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis에 비밀번호를 보내면 누군가 엿볼 수도 있다. TLS가 이를 어떻게 막는지, 인증서를 교체했는데 왜 새 연결만 실패하는지 알아보자."><title>Redis 26 · Redis TLS: 비밀번호를 숨기고 진짜 서버인지 확인하는 방법 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-26.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 26 / 30 · 기초부터 읽기</p><h1>Redis TLS: 비밀번호를 숨기고 진짜 서버인지 확인하는 방법</h1><p class="lead">Redis에 비밀번호를 보내면 누군가 엿볼 수도 있다. TLS가 이를 어떻게 막는지, 인증서를 교체했는데 왜 새 연결만 실패하는지 알아보자.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">컴퓨터 A는 오전 9시에 Redis에 접속했다. 10시에 Redis의 인증서를 바꿨다. 11시에 컴퓨터 B도 접속을 시도했는데 B만 실패했다. A는 여전히 데이터를 잘 읽는다. 똑같은 Redis인데 왜 이런 일이 생겼을까? 먼저 비밀번호를 안전하게 보내는 방법부터 살펴보자.</p>
-<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>AUTH는 로그인 검사를 하고 TLS는 이동 중인 통신 내용을 암호화한다.</li><li>서버의 인증서는 신뢰하는 CA와 접속 이름(SAN), 유효 기간을 확인한다.</li><li>인증서 변경 후 기존 연결에서 GET만 확인하지 말고 실제 설정으로 새 접속을 시험한다.</li></ul></div>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis에 비밀번호를 암호화하지 않고 보내면 통신 데이터를 볼 수 있는 사람이 비밀번호를 알아낼 수 있다. TLS가 이를 막는 방법과 인증서를 교체한 뒤 새 연결에서 실패할 수 있는 이유를 알아보자."><title>Redis 26 · Redis TLS: 비밀번호를 숨기고 진짜 서버인지 확인하는 방법 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-26.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 26 / 30 · 기초부터 읽기</p><h1>Redis TLS: 비밀번호를 숨기고 진짜 서버인지 확인하는 방법</h1><p class="lead">Redis에 비밀번호를 암호화하지 않고 보내면 통신 데이터를 볼 수 있는 사람이 비밀번호를 알아낼 수 있다. TLS가 이를 막는 방법과 인증서를 교체한 뒤 새 연결에서 실패할 수 있는 이유를 알아보자.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">컴퓨터 A의 앱은 오전 9시에 Redis에 연결했다. 오전 10시에 Redis가 새 인증서를 사용하도록 설정을 변경했다. 11시에 컴퓨터 B의 앱도 Redis에 연결하려 했지만 실패했다. A는 오전 9시에 생성한 연결에서 계속 GET을 실행할 수 있다. 서버는 같은데 어떤 차이 때문에 새 연결만 실패했는지 알아보자.</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>AUTH는 Redis 사용자 로그인 명령이다. TLS는 네트워크로 주고받는 데이터 자체를 암호화한다.</li><li>앱은 서버 인증서의 발급 기관(CA), 접속 이름 목록(SAN), 유효 기간을 검사한다.</li><li>인증서를 변경한 뒤에는 기존 연결뿐 아니라 앱의 실제 설정으로 새 TLS 연결을 생성해 로그인과 조회를 시험해야 한다.</li></ul></div>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">1. 비밀번호를 보내면 누군가 볼 수 있지 않을까?</h2>
-<ul class="study-points"><li>쇼핑몰 앱이 Redis에 비밀번호 ABC123을 보낸다고 하자. </li><li>데이터는 컴퓨터와 컴퓨터를 연결하는 통신망(네트워크)을 지나간다. </li><li>암호 없이 그대로 보내면 통신망을 엿볼 수 있는 사람이 ABC123을 읽을 수도 있다. </li><li>Redis의 AUTH는 비밀번호를 검사하는 명령이지, 비밀번호 자체를 숨기는 기능이 아니다.</li></ul><ul class="study-points"><li>그래서 데이터를 알아볼 수 없는 형태로 바꿔서 보낸다. </li><li>받는 쪽에서는 암호를 풀어 원래 내용으로 되돌린다. </li><li>이렇게 데이터를 숨기고 대화 상대가 맞는지도 확인하는 통신 규칙을 TLS(Transport Layer Security)라고 한다. </li><li>누군가 내용을 훔쳐보거나 바꿔 보내는 위험을 줄인다.</li></ul>
-<p>주문 번호 731을 보내기 전에 앱은 접속한 서버가 정말 원하는 Redis인지 먼저 확인한다. 그 확인이 끝나면 암호화된 통신으로 사용자 이름, 비밀번호, 주문 데이터를 보내는 식이다.</p>
-<ul class="study-points"><li>서로 처음 연결할 때 사용할 암호화 방법을 정하고, 인증서도 검사한다. </li><li>이 준비 과정을 TLS 핸드셰이크(handshake)라고 부른다. </li><li>준비가 끝난 다음부터 GET, SET 같은 Redis 명령을 암호화해서 보낸다.</li></ul>
+<ul class="study-points"><li>쇼핑몰 앱이 Redis에 비밀번호 ABC123을 보낸다고 하자. </li><li>데이터는 컴퓨터와 컴퓨터를 연결하는 통신망(네트워크)을 지나간다. </li><li>암호화하지 않고 보내면 네트워크 패킷(전송되는 데이터 묶음)을 볼 수 있는 사람이 그 안에서 ABC123을 알아낼 수 있다.</li><li>Redis의 AUTH는 비밀번호를 검사하는 명령이지, 비밀번호 자체를 숨기는 기능이 아니다.</li></ul><ul class="study-points"><li>TLS 연결에서는 보내기 전에 비밀번호와 명령 등의 데이터를 암호화한다.</li><li>받는 프로그램은 암호화된 데이터를 복호화해 원래 명령과 값으로 해석한다.</li><li>이렇게 통신 데이터를 암호화하고 접속한 서버의 신원도 확인하는 규약을 TLS(Transport Layer Security)라고 한다.</li><li>전송 중인 데이터를 노출하거나 임의로 수정하는 위험을 줄인다.</li></ul>
+<p>앱은 주문 번호 731과 사용자 이름, 비밀번호를 Redis에 보내기 전에 접속한 서버의 인증서를 검사하고 TLS 연결을 성립시킨다. 이후 암호화된 연결로 Redis 명령과 값을 전송한다.</p>
+<ul class="study-points"><li>앱과 Redis가 TLS 연결을 생성하면서 사용할 암호화 방식, 암호화에 필요한 정보를 정하고 인증서를 검사한다.</li><li>이 준비 과정을 TLS 핸드셰이크(handshake)라고 부른다. </li><li>이 과정이 끝난 뒤 GET, SET 등의 명령과 Redis가 돌려주는 결과를 암호화해서 통신한다.</li></ul>
 
 <h2 id="lesson-2">2. 접속한 Redis가 진짜인지 어떻게 알까?</h2>
-<figure class="study-visual sv-flow sv-long"><figcaption>Redis 인증서 검사부터 암호화된 GET까지</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">Spring 앱</span><span class="sv-node-detail">redis.internal.example 접속</span></div><div class="sv-edge"><span>서버 증명서 수신</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Redis 인증서</span><span class="sv-node-detail">CA 서명·SAN·유효 기간 확인</span></div><div class="sv-edge"><span>검사를 통과함</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">TLS 연결 준비</span><span class="sv-node-detail">서버 개인키 보유 증명과 통신 암호화</span></div><div class="sv-edge"><span>암호화로 데이터 전송</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Redis 명령 실행</span><span class="sv-node-detail">암호화 연결 위에서 AUTH·GET</span></div></div><p class="sv-takeaway">이름만 맞는 인증서가 아니라 앱이 믿는 CA, 서버 이름과 유효 기간도 확인한다.</p></figure>
-<ul class="study-points"><li>앱이 redis.internal.example에 접속하려고 한다. </li><li>서버는 자신이 그 주소의 서버라는 증명서(인증서)를 보내 준다. </li><li>인증서에는 서버 이름, 공개키(외부에 알려도 되는 암호 정보), 누가 발급했는지, 언제까지 쓸 수 있는지가 들어 있다. </li><li>아무나 주소를 적은 종이를 만들 수 있듯이, 인증서에 적힌 이름만 보면 안 된다.</li></ul>
-<ul class="study-points"><li>믿을 수 있는 기관이 이 인증서를 발급했다는 서명도 확인해야 한다. </li><li>이런 기관을 CA(Certificate Authority, 인증기관)라고 한다. </li><li>회사 안에도 CA를 둘 수 있다. </li><li>앱에는 믿을 CA가 미리 등록되어 있다. </li><li>서버는 인증서의 공개키와 짝이 되는 비밀 정보(개인키)도 실제로 갖고 있음을 증명한다. </li><li>개인키는 다른 사람에게 주면 안 된다.</li></ul>
-<ul class="study-points"><li>같은 기관에서 주문 서버와 Redis의 인증서를 둘 다 발급했을 수도 있다. </li><li>그래서 앱은 인증서를 사용할 수 있는 이름 목록(SAN, Subject Alternative Name)에 자신이 접속하려던 redis.internal.example이 있는지 확인한다. </li><li>쓸 수 있는 기간이 끝났는지도 검사한다.</li></ul>
-<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">앱이 Redis에 연결하는 순서</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">1. 접속 요청</span><span class="redis-diagram-value">Redis가 인증서를 보낸다</span></li><li><span class="redis-diagram-label">2. Redis가 맞는지 검사</span><span class="redis-diagram-value">믿을 만한 곳에서 발급했는지, 이름과 기간이 맞는지 확인</span></li><li><span class="redis-diagram-label">3. TLS 연결 완료</span><span class="redis-diagram-value">암호화해서 데이터를 주고받을 수 있음</span></li><li><span class="redis-diagram-label">4. 로그인 후 데이터 조회</span><span class="redis-diagram-value">AUTH로 로그인하고 ACL(권한 규칙)에서 GET 허용 여부 확인</span></li></ol><p class="redis-diagram-note">여기서는 설명을 위해 가상의 서버 이름을 쓴다.</p></figure>
-<p>서버 컴퓨터와 연결되더라도 인증서가 가짜이거나 다른 이름으로 발급됐거나 기간이 지났으면 TLS 연결에 실패할 수 있다. 이때는 Redis 비밀번호를 보내기도 전이다.</p>
+<figure class="study-visual sv-flow sv-long"><figcaption>Redis 인증서 검사부터 암호화된 GET까지</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">Spring 앱</span><span class="sv-node-detail">redis.internal.example 주소로 연결 요청 전송</span></div><div class="sv-edge"><span>Redis가 서버 인증서 전송</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Redis 인증서</span><span class="sv-node-detail">앱이 발급 기관 서명·SAN·사용 기간 확인</span></div><div class="sv-edge"><span>인증서 검사 성공</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">TLS 연결 준비</span><span class="sv-node-detail">서버는 개인키를 보유했음을 증명하고 통신 암호화에 필요한 정보를 교환</span></div><div class="sv-edge"><span>TLS 연결 성립 후 암호화 통신</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Redis 명령 실행</span><span class="sv-node-detail">앱이 AUTH·GET 명령을 암호화된 연결로 전송</span></div></div><p class="sv-takeaway">앱은 인증서의 서명, 접속하려는 이름, 유효 기간을 모두 검사한다. 서버가 인증서와 짝이 되는 개인키를 보유했는지도 TLS 연결 과정에서 확인한다.</p></figure>
+<ul class="study-points"><li>앱이 redis.internal.example에 접속하려고 한다. </li><li>Redis는 그 주소의 서버임을 증명하는 데 사용하는 인증서 파일의 내용을 앱에 전송한다.</li><li>인증서에는 서버 이름, 개인키와 짝을 이루는 공개키(외부에 공개할 수 있는 정보), 발급 기관, 유효 기간 등이 기록돼 있다.</li><li>누구든 다른 서버의 이름을 적은 가짜 인증서를 만들 수 있다. 따라서 인증서에 적힌 이름만 일치한다고 접속을 허용하면 안 된다.</li></ul>
+<ul class="study-points"><li>앱에 등록된 인증기관에서 발급한 인증서인지 전자서명으로 검증해야 한다. 인증서 내용이 임의로 변경됐는지도 이 검사를 통해 확인할 수 있다.</li><li>이런 기관을 CA(Certificate Authority, 인증기관)라고 한다. </li><li>회사 안에도 CA를 둘 수 있다. </li><li>앱에는 신뢰할 CA의 인증서 등 서명 검사에 필요한 정보가 미리 등록돼 있다.</li><li>TLS 연결 과정에서 서버가 인증서의 공개키와 짝이 되는 개인키를 보유하고 있는지도 암호 기술로 검증한다. 개인키 파일 자체를 앱에 전송하는 것은 아니다.</li><li>개인키는 다른 사람에게 주면 안 된다.</li></ul>
+<ul class="study-points"><li>같은 기관에서 주문 서버와 Redis의 인증서를 둘 다 발급했을 수도 있다. </li><li>그래서 앱은 인증서의 SAN(Subject Alternative Name, 인증서가 유효한 이름과 IP 주소 목록)에 접속하려던 redis.internal.example이 있는지 확인한다.</li><li>쓸 수 있는 기간이 끝났는지도 검사한다.</li></ul>
+<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">앱이 Redis에 연결하는 순서</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">1. 접속 요청</span><span class="redis-diagram-value">Redis가 인증서를 보낸다</span></li><li><span class="redis-diagram-label">2. Redis가 맞는지 검사</span><span class="redis-diagram-value">앱이 등록된 CA의 서명, 접속 이름과 유효 기간 검사</span></li><li><span class="redis-diagram-label">3. TLS 연결 완료</span><span class="redis-diagram-value">암호화해서 데이터를 주고받을 수 있음</span></li><li><span class="redis-diagram-label">4. 로그인 후 데이터 조회</span><span class="redis-diagram-value">AUTH로 로그인하고 ACL(사용자별 허용 명령·키 규칙)에 따라 GET 실행 가능 여부 확인</span></li></ol><p class="redis-diagram-note">여기서는 설명을 위해 가상의 서버 이름을 쓴다.</p></figure>
+<p>TCP 연결에 성공해도 앱이 인증서의 서명을 검증하지 못하거나 접속 이름이 다르거나 사용 기간이 지났으면 TLS 연결에 실패한다. 이때는 Redis의 AUTH 명령과 비밀번호를 전송하기 전이다.</p>
 
 <h2 id="lesson-3">3. 인증서를 바꿨는데 왜 A만 접속이 될까?</h2>
-<figure class="study-visual sv-timeline sv-long"><figcaption>인증서 교체 뒤 기존 연결만 정상인 이유</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">09:00</span><span class="sv-node-detail">A가 CA 1 인증서로 접속</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">10:00</span><span class="sv-node-detail">Redis를 CA 2 인증서로 교체</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">11:00</span><span class="sv-node-detail">B는 CA 2를 몰라 새 연결 실패</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">A 재접속</span><span class="sv-node-detail">CA 2를 신뢰하지 않으면 실패</span></div></div><p class="sv-takeaway">기존 연결은 아직 새 인증서를 검사하지 않았을 수 있다. 새 연결을 만들어 확인해야 교체 결과를 알 수 있다.</p></figure>
-<p>오전 9시, A는 CA 1이 발급한 Redis 인증서를 확인하고 접속했다. A에는 CA 1을 믿도록 설정되어 있다.</p>
-<ul class="study-points"><li>10시에 Redis가 처음과 다른 CA 2의 인증서를 쓰게 됐다. </li><li>그런데 B에도 CA 1만 등록돼 있다면 11시에 접속하는 B는 CA 2를 믿지 못해 연결을 거절한다. </li><li>Redis 비밀번호가 맞아도 확인할 기회가 없다.</li></ul>
-<ul class="study-points"><li>반면 A는 이미 9시에 만들어 둔 연결을 사용 중이다. </li><li>서버 재시작이나 연결 끊김 없이 인증서만 바꿨다면 새 인증서를 아직 검사하지 않았을 수 있다. </li><li>A도 연결이 끊겨 다시 접속할 때 B와 같은 오류가 날 수 있다.</li></ul>
+<figure class="study-visual sv-timeline sv-long"><figcaption>인증서 교체 뒤 기존 연결만 정상인 이유</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">09:00</span><span class="sv-node-detail">A가 CA 1이 발급한 인증서를 검사하고 연결</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">10:00</span><span class="sv-node-detail">Redis의 서버 인증서를 CA 2가 발급한 인증서로 변경</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">11:00</span><span class="sv-node-detail">B에 CA 2가 신뢰 대상으로 등록되지 않아 연결 실패</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">A 재접속</span><span class="sv-node-detail">A도 CA 2 인증서를 검증하지 못하면 새 연결 실패</span></div></div><p class="sv-takeaway">이미 성립된 TLS 연결에서는 서버 인증서 파일을 교체해도 바로 새 인증서를 검사하지 않을 수 있다. 새 연결을 만들어 시험한다.</p></figure>
+<p>오전 9시 A는 CA 1이 발급한 Redis 인증서를 검증하고 TLS 연결을 생성했다. A의 신뢰 저장소에는 CA 1이 등록돼 있다.</p>
+<ul class="study-points"><li>10시에 Redis가 처음과 다른 CA 2의 인증서를 쓰게 됐다. </li><li>B에도 CA 1만 등록돼 있다면 11시에 B는 CA 2가 발급한 새 인증서의 서명을 신뢰하는 기관까지 검증하지 못해 연결을 중단한다.</li><li>Redis 로그인 정보가 올바르더라도 TLS 연결이 성립하지 않았으므로 Redis에 AUTH를 보낼 수 없다.</li></ul>
+<ul class="study-points"><li>반면 A는 이미 9시에 만들어 둔 연결을 사용 중이다. </li><li>서버 재시작이나 연결 종료 없이 인증서만 교체해 기존 TLS 연결이 유지됐다면 A는 아직 변경된 인증서를 검사하지 않았을 수 있다.</li><li>A도 연결이 끊겨 다시 접속할 때 B와 같은 오류가 날 수 있다.</li></ul>
 
-<h2 id="lesson-4">4. Java 앱이 어떤 CA를 믿는지 확인하는 곳</h2>
-<ul class="study-points"><li>Java 앱은 신뢰 저장소(truststore)에 믿을 CA의 인증서를 넣어 둔다. </li><li>JVM(Java 프로그램을 실행하는 환경)이 기본으로 읽는 저장소를 쓰는지, Redis 접속 라이브러리에서 따로 지정한 저장소를 쓰는지 확인한다. </li><li>오류가 난 위치에 따라 살펴볼 것이 다르다.</li></ul>
+<h2 id="lesson-4">4. Java 앱이 어느 CA의 인증서를 사용해 서버를 검사할까?</h2>
+<ul class="study-points"><li>Java 앱이 사용할 CA 인증서 등을 보관하는 파일을 신뢰 저장소(truststore)라고 한다.</li><li>JVM(Java 프로그램을 실행하는 환경)이 기본으로 읽는 저장소를 쓰는지, Redis 접속 라이브러리에서 따로 지정한 저장소를 쓰는지 확인한다. </li><li>연결, TLS 인증서 검사, Redis 로그인, 명령 권한 검사 중 어느 단계에서 실패했는지 구분한다.</li></ul>
 <table>
 <thead><tr><th>오류가 난 단계</th><th>가능한 원인</th></tr></thead>
 <tbody>
 <tr><td>컴퓨터와 컴퓨터 연결(TCP)</td><td>Redis가 실행되지 않았거나 포트 번호가 틀렸거나 방화벽이 막고 있다</td></tr>
-<tr><td>인증서 발급 기관 검사</td><td>새 CA를 등록하지 않았거나 CA까지 이어지는 중간 인증서가 빠졌다</td></tr>
+<tr><td>인증서 발급 기관 검사</td><td>앱에 새 CA가 등록되지 않았거나 서버 인증서의 발급 기관부터 신뢰하도록 등록된 CA까지 서명을 검증하는 데 필요한 중간 인증서가 없다</td></tr>
 <tr><td>인증서 이름 검사</td><td>인증서에는 <code>redis.internal.example</code>만 있는데 앱은 다른 이름 또는 IP 주소로 접속했다</td></tr>
 <tr><td>Redis 로그인</td><td>TLS 연결은 됐지만 사용자 이름이나 비밀번호가 틀렸다</td></tr>
 <tr><td>Redis 데이터 권한 검사</td><td>로그인은 했지만 GET 명령이나 해당 데이터를 읽을 권한이 없다</td></tr>
 </tbody>
 </table>
-<ul class="study-points"><li>지금까지는 앱이 Redis의 인증서를 확인하는 과정을 봤다. </li><li>거꾸로 Redis도 앱의 인증서를 검사하게 만들 수 있다. </li><li>서로 인증서를 검사하는 방식을 mTLS(mutual TLS)라고 한다. </li><li>Redis가 앱 인증서를 믿지 못하면 로그인 전에 연결이 끊긴다. </li><li>TLS 연결이 끝나도 AUTH(로그인)와 ACL(명령과 데이터 사용 권한) 검사는 따로 한다.</li></ul>
-<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">실습: 접속이 어느 단계에서 막히는지 확인하기</h2><p class="redis-lab-link"><a href="#section-6">TLS를 사용하는 로컬 테스트 Redis 준비하기 →</a></p><p>아래는 상황별로 무엇이 일어나야 하는지 적은 목록이다. 상세 설명에서 테스트용 Redis와 인증서를 만든 뒤 한 번에 조건 1개만 바꿔 보자. 인증서 검사를 끄지는 않는다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><strong>정상 테스트: 신뢰할 실습 CA와 접속 이름 localhost로 새 연결</strong></div><p class="redis-lab-expected"><strong>예상:</strong> 정상 TLS 연결, 인증 후 PONG</p><p>CA, 접속 이름, 유효 기간이 모두 맞으면 TLS 연결이 열리고 로그인 뒤 PING 명령에 PONG이 와야 한다.</p></li><li><div class="redis-lab-command"><strong>실패 테스트 1: 신뢰 저장소에 다른 CA만 등록</strong></div><p class="redis-lab-expected"><strong>예상:</strong> 인증서 신뢰 검증 오류</p><p>앱이 믿지 않는 기관에서 발급한 인증서는 Redis가 정상 작동 중이어도 거절해야 한다.</p></li><li><div class="redis-lab-command"><strong>실패 테스트 2: 서버 인증서에 없는 이름을 검증 대상에 지정</strong></div><p class="redis-lab-expected"><strong>예상:</strong> 서버 이름 불일치 오류</p><p>CA는 그대로 두고 인증서에 없는 이름으로 서버를 검사한다. 상세 실습의 OpenSSL 명령을 사용한다.</p></li><li><div class="redis-lab-command"><strong>실패 테스트 3: TLS 성공 후 테스트 계정의 잘못된 사용자 이름으로 AUTH</strong></div><p class="redis-lab-expected"><strong>예상:</strong> Redis 사용자 인증 오류</p><p>TLS 연결은 그대로 두고 Redis 비밀번호를 틀리게 입력한다. 이제 TLS가 아닌 Redis 로그인 오류가 나야 한다.</p></li></ol><div class="redis-lab-conclusion"><p>실제 Java 앱에서 사용하는 주소와 신뢰하는 CA를 기록하고 서버 인증서의 이름, 만료일과 비교한다. 인증서 교체 뒤 새 연결에서 로그인과 자주 쓰는 명령도 확인한다. 운영 CA와 서버의 개인키는 테스트 컴퓨터로 복사하지 않는다.</p></div></section>
+<ul class="study-points"><li>지금까지는 앱이 Redis의 인증서를 확인하는 과정을 봤다. </li><li>반대로 Redis도 앱이 전송한 클라이언트 인증서를 검증하도록 설정할 수 있다.</li><li>서로 인증서를 검사하는 방식을 mTLS(mutual TLS)라고 한다. </li><li>Redis가 앱 인증서를 검증하지 못하면 AUTH 명령을 받기 전에 TLS 연결에 실패할 수 있다.</li><li>TLS 연결이 끝나도 AUTH(로그인)와 ACL(명령과 데이터 사용 권한) 검사는 따로 한다.</li></ul>
+<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">실습: 접속이 어느 단계에서 막히는지 확인하기</h2><p class="redis-lab-link"><a href="#section-6">TLS를 사용하는 로컬 테스트 Redis 준비하기 →</a></p><p>아래는 상황별로 무엇이 일어나야 하는지 적은 목록이다. 상세 설명에서 테스트용 Redis와 인증서를 만든 뒤 한 번에 조건 1개만 바꿔 보자. 인증서 검사를 끄지는 않는다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><strong>정상 테스트: 신뢰할 실습 CA와 접속 이름 localhost로 새 연결</strong></div><p class="redis-lab-expected"><strong>예상:</strong> 정상 TLS 연결, 인증 후 PONG</p><p>앱이 CA 서명, 서버 이름, 유효 기간 등을 올바르게 검증했다면 TLS 연결이 성립한다. Redis 로그인 성공 후 PING을 보내면 PONG이 반환돼야 한다.</p></li><li><div class="redis-lab-command"><strong>실패 테스트 1: 신뢰 저장소에 다른 CA만 등록</strong></div><p class="redis-lab-expected"><strong>예상:</strong> 인증서 신뢰 검증 오류</p><p>앱이 믿지 않는 기관에서 발급한 인증서는 Redis가 정상 작동 중이어도 거절해야 한다.</p></li><li><div class="redis-lab-command"><strong>실패 테스트 2: 서버 인증서에 없는 이름을 검증 대상에 지정</strong></div><p class="redis-lab-expected"><strong>예상:</strong> 서버 이름 불일치 오류</p><p>CA는 그대로 두고 인증서에 없는 이름으로 서버를 검사한다. 상세 실습의 OpenSSL 명령을 사용한다.</p></li><li><div class="redis-lab-command"><strong>실패 테스트 3: TLS 성공 후 테스트 계정의 잘못된 사용자 이름으로 AUTH</strong></div><p class="redis-lab-expected"><strong>예상:</strong> 예상 오류: Redis 사용자 인증 실패</p><p>TLS 연결은 그대로 두고 등록하지 않은 Redis 사용자 이름으로 AUTH를 요청한다. 이제 TLS가 아닌 Redis 사용자 로그인 오류가 반환돼야 한다.</p></li></ol><div class="redis-lab-conclusion"><p>실제 Java 앱에서 사용하는 주소와 신뢰하는 CA를 기록하고 서버 인증서의 이름, 만료일과 비교한다. 인증서 교체 뒤 새 연결에서 로그인과 자주 쓰는 명령도 확인한다. 운영 CA와 서버의 개인키는 테스트 컴퓨터로 복사하지 않는다.</p></div></section>
 <ul class="study-points"><li>어떤 검사에서 실패했는지 모를 때 모든 인증서 검사를 꺼서 해결하면 안 된다. </li><li>잘못된 서버에도 접속할 수 있기 때문이다. </li><li>테스트 Redis에서 CA, 이름 등 조건을 하나씩 바꿔 원인을 찾는다.</li></ul>
 
 <h2 id="lesson-5">5. 인증서를 바꾸면 새 연결을 만들어 시험한다</h2>
 <ul class="study-points"><li>기존 연결에서 GET이 성공하는 것만으로는 부족하다. </li><li>실제 앱과 같은 설정으로 새로 연결하고 AUTH와 허용된 GET도 실행한다. </li><li>새 CA가 발급한 인증서로 바꿀 예정이라면 앱에 새 CA부터 등록한다.</li></ul>
-<ul class="study-points"><li>TLS 포트를 열어도 암호화하지 않는 포트는 여전히 열려 있을 수 있다. </li><li>복제 서버가 데이터를 복사하는 연결, Sentinel이 Redis 상태를 확인하고 고장 난 원본을 바꾸는 연결, Cluster 서버끼리 통신하는 연결도 따로 있다. </li><li>각 연결의 TLS 설정과 주소, 인증서 이름, Redis 권한을 확인한다.</li></ul>
+<ul class="study-points"><li>TLS 포트를 열어도 암호화하지 않는 포트는 여전히 열려 있을 수 있다. </li><li>복제본이 원본 서버의 데이터 변경 기록을 받는 연결, Sentinel이 Redis 상태를 확인하고 장애 때 복제본을 원본으로 승격시키는 연결, Cluster의 노드끼리 통신하는 연결도 별도로 설정해야 한다.</li><li>각 연결의 TLS 설정과 주소, 인증서 이름, Redis 권한을 확인한다.</li></ul>
 <p>A와 B가 어떤 인증서를 언제 검사했는지 확인한다. 새 연결에서도 인증서 검사, Redis 로그인, 업무 명령이 성공해야 교체 작업이 끝났다고 할 수 있다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>09시  기존 앱이 연결을 맺음
 10시  서버 인증서 교체
-11시  새 앱이 처음 연결을 시도</code></pre><section class="try-it" id="lesson-check"><h3>인증서를 바꾼 뒤 기존 연결이 잘 작동하면 끝일까?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>새로 접속해서 로그인과 GET까지 확인한다</summary><p>맞다. 계속 쓰던 연결은 새 인증서를 검사하지 않았을 수 있다.</p></details><details name="choice" class="choice"><summary>기존 연결에서 조회만 해 보면 된다</summary><p>아니다. 지금 처음 접속하는 앱도 새 인증서를 믿을 수 있는지는 아직 확인하지 않았다.</p></details></section><a class="continue" href="/posts/redis-study-27.html">다음 글 · Redis CPU 프로파일링: 느린 코드를 찾고 Flame Graph를 읽는 방법 →</a></section><details class="extension" id="lesson-reference"><summary>더 자세히: 설정, 실습, 면접 질문</summary><p class="subtitle"><strong>인증서를 바꿨는데 새 앱만 실패할 수 있는 이유</strong></p>
+11시  새 앱이 처음 연결을 시도</code></pre><section class="try-it" id="lesson-check"><h3>인증서를 바꾼 뒤 기존 연결이 잘 작동하면 끝일까?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>새로 접속해서 로그인과 GET까지 확인한다</summary><p>맞다. 계속 쓰던 연결은 새 인증서를 검사하지 않았을 수 있다.</p></details><details name="choice" class="choice"><summary>기존 연결에서 조회만 해 보면 된다</summary><p>아니다. 새 TLS 연결을 생성해 앱이 새 인증서의 서명, 접속 이름, 사용 기간 등을 검증할 수 있는지 아직 확인하지 않았다.</p></details></section><a class="continue" href="/posts/redis-study-27.html">다음 글 · Redis CPU 프로파일링: 느린 코드를 찾고 Flame Graph를 읽는 방법 →</a></section><details class="extension" id="lesson-reference"><summary>더 자세히: 설정, 실습, 면접 질문</summary><p class="subtitle"><strong>인증서를 바꿨는데 새 앱만 실패할 수 있는 이유</strong></p>
 <p>오전에 접속해 오후까지 같은 연결을 썼다면 중간에 인증서를 바꿔도 인증서 검사를 다시 하지 않을 수 있다. 인증서를 교체할 때는 반드시 새 연결도 시험한다.</p>
 <p class="note">아래 사례와 숫자는 이해하기 위한 예시다. 실제 실행해 확인한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 볼 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-6">실습: 테스트 Redis에 TLS를 설정하고 접속하기</a> · <a href="#worked-example">기존 연결에서 PONG이 오면 인증서 교체를 끝내도 될까?</a> · <a href="#section-9">면접 질문과 답변</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">기존 앱만 되고 새 앱은 연결되지 않는다면</a></li>
 <li><a href="#section-2">인증서는 무엇을 확인하는 데 쓰일까?</a></li>
@@ -53,30 +53,30 @@
 <li><a href="#section-8">인증서를 바꾸는 순서와 TLS가 느려졌을 때 볼 것</a></li>
 <li><a href="#worked-example">기존 연결에서 PONG이 오면 인증서 교체를 끝내도 될까?</a></li>
 <li><a href="#section-9">면접 질문과 답변</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">기존 앱만 되고 새 앱은 연결되지 않는다면</h2>
-</summary><div class="redis-topic-body"><p>A는 오전 9시부터 같은 Redis 연결을 쓰고 있고 B는 11시에 처음 연결한다. B만 실패했다면 두 앱이 같은 주소로 접속하는지, 같은 CA를 믿는지, 어느 인증서를 검사했는지부터 확인한다.</p>
+</summary><div class="redis-topic-body"><p>A는 오전 9시에 생성한 TLS 연결을 유지하고 있고 B는 11시에 새 연결을 생성하려 한다. 두 앱이 동일한 Redis 주소로 접속하는지, 동일한 CA 인증서를 등록했는지, 각각 어느 서버 인증서를 검증했는지 확인한다.</p>
 <table><thead><tr><th scope="col">검사 항목</th><th scope="col">어떻게 확인할까?</th></tr></thead><tbody><tr><td>접속 이름</td><td>앱의 접속 주소가 인증서 이름 목록(SAN)에 있는지 확인한다</td></tr>
-<tr><td>CA</td><td>앱에 등록된 CA까지 서버 인증서의 서명을 확인할 수 있는지 본다</td></tr>
+<tr><td>CA</td><td>서버 인증서의 발급 기관부터 앱에 등록해 둔 CA까지 각 인증서의 전자서명을 검증할 수 있는지 확인한다</td></tr>
 <tr><td>사용 기간</td><td>인증서의 시작일과 만료일을 앱 컴퓨터의 현재 시각과 비교한다</td></tr></tbody></table>
-<p>TLS를 쓰면 다음 3가지 문제를 막는 데 도움이 된다.</p>
+<p>TLS는 전송 데이터에 대해 다음 3가지 보안 기능을 제공한다.</p>
 <ul>
-<li>기밀성: 통신 중 누군가 비밀번호나 주문 정보를 보더라도 읽기 어렵게 만든다.</li>
-<li>무결성: 누군가 주문 수량 1을 100으로 바꿔 보내면 그 변경을 알아차릴 수 있게 한다.</li>
-<li>상대 인증: 접속한 상대가 가짜 Redis인지 진짜 Redis인지 확인한다.</li>
+<li>기밀성: 네트워크로 전송되는 비밀번호나 주문 정보를 암호화해 다른 사람이 그 데이터를 읽기 어렵게 한다.</li>
+<li>무결성: 예를 들어 누군가 전송 중인 주문 수량 1을 100으로 바꾸면 검사 과정에서 변경을 탐지할 수 있게 한다.</li>
+<li>상대 인증: 앱이 접속한 서버가 사용하려던 Redis인지 인증서 등을 통해 검증한다.</li>
 </ul>
-<ul class="study-points"><li>TLS가 데이터를 숨기는 곳은 컴퓨터끼리 통신하는 구간이다. </li><li>Redis가 디스크에 저장하는 RDB와 AOF 파일은 TLS로 암호화되지 않는다. </li><li>서버 RAM을 복사한 파일(메모리 덤프), 앱 로그, 백업 파일도 각각 암호화와 읽기 권한을 관리해야 한다.</li></ul>
+<ul class="study-points"><li>TLS가 암호화하는 것은 컴퓨터 사이에서 주고받는 데이터다.</li><li>Redis가 디스크에 저장하는 RDB와 AOF 파일은 TLS로 암호화되지 않는다. </li><li>서버 RAM을 복사한 파일(메모리 덤프), 앱 로그, 백업 파일도 각각 암호화와 읽기 권한을 관리해야 한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">인증서는 무엇을 확인하는 데 쓰일까?</h2>
 </summary><div class="redis-topic-body"><h3>인증서와 개인키가 다른 이유</h3>
-<ul class="study-points"><li>인증서는 서버 이름, 공개키, 발급 기관, 사용 기간이 적힌 증명서다. </li><li>남에게 보여 줘도 된다. </li><li>단, 그 인증서에 대응하는 비밀 정보인 개인키 없이는 인증서를 가진 서버 본인임을 증명할 수 없다. </li><li>개인키를 누군가 가져갔다면 유출 대응이 필요하다.</li></ul>
-<ul class="study-points"><li>CA는 인증서를 만들어 서명하는 기관이다. </li><li>앱은 등록해 둔 CA의 서명을 기준으로 인증서가 믿을 만한지 검사한다. </li><li>CA가 중간 기관을 두고 인증서를 발급했다면 각 기관의 서명을 따라가서 등록된 CA까지 이어지는지도 확인한다.</li></ul>
-<p>회사 자체 CA가 만든 인증서라면 앱의 신뢰 저장소에 그 CA를 넣어 둔다. 모르는 기관이 발급한 인증서까지 무조건 허용하면 가짜 서버에도 연결할 수 있다.</p>
+<ul class="study-points"><li>인증서는 서버 이름, 공개키, 발급 기관, 사용 기간 등이 기록되고 발급 기관의 서명이 포함된 데이터다.</li><li>인증서와 공개키 자체는 다른 프로그램에 전송해도 된다.</li><li>단, 개인키를 보유하지 못하면 해당 인증서로 TLS 연결 과정에서 요구하는 신원 증명을 수행할 수 없다.</li><li>개인키 파일이 허가받지 않은 사람에게 유출됐다면 영향 범위를 확인하고 인증서와 키를 교체하는 등의 대응이 필요하다.</li></ul>
+<ul class="study-points"><li>CA는 인증서를 만들어 서명하는 기관이다. </li><li>앱은 신뢰 저장소 등에 등록된 CA 인증서를 사용해 서버 인증서의 발급 기관의 서명 등을 검증한다.</li><li>중간 기관이 발급한 인증서라면 서버 인증서부터 각 중간 기관 인증서의 서명을 순서대로 검사해 앱에 등록된 CA까지 검증이 성립하는지 확인한다.</li></ul>
+<p>회사가 자체 CA를 운영한다면 앱의 신뢰 저장소에 그 CA의 인증서를 제공해야 한다. 모르는 기관이 발급한 인증서까지 허용하면 다른 사람이 운영하는 서버에 접속할 위험이 있다.</p>
 <h3>CA가 같아도 이름이 맞는지 확인해야 한다</h3>
-<ul class="study-points"><li>한 회사의 CA가 주문 서버와 Redis 둘 다에 인증서를 발급할 수 있다. </li><li>주문 서버 인증서가 진짜라도 Redis 인증서는 아니다. </li><li>그래서 앱은 인증서에 허용된 이름 목록(SAN)에 자신이 사용하려던 이름이 있는지 검사한다. </li><li>DNS 이름은 redis.internal.example처럼 IP 주소 대신 사용하는 이름이다.</li></ul>
-<ul class="study-points"><li>예를 들어 <code>redis.internal.example</code>용 인증서에 <code>10.0.1.15</code>이라는 IP 주소는 없을 수도 있다. </li><li>이 경우 IP로 접속하면 이름 검사가 실패한다. </li><li>인증서에 등록된 이름으로 접속하거나 실제 접속 IP도 포함한 인증서를 발급한다. </li><li>검사 기능을 끄지는 않는다.</li></ul>
+<ul class="study-points"><li>한 회사의 CA가 주문 서버와 Redis 둘 다에 인증서를 발급할 수 있다. </li><li>주문 서버 인증서가 해당 CA에서 정식으로 발급됐더라도 Redis 주소에 유효하다는 뜻은 아니다.</li><li>그래서 앱은 인증서에 허용된 이름 목록(SAN)에 자신이 사용하려던 이름이 있는지 검사한다. </li><li>DNS 이름은 redis.internal.example처럼 IP 주소 대신 사용하는 이름이다.</li></ul>
+<ul class="study-points"><li>예를 들어 <code>redis.internal.example</code>에 유효한 인증서에 <code>10.0.1.15</code>라는 IP 주소가 SAN에 기록되지 않았을 수 있다.</li><li>이 경우 IP로 접속하면 이름 검사가 실패한다. </li><li>인증서에 등록된 이름으로 접속하거나 실제 접속 IP도 포함한 인증서를 발급한다. </li><li>검사 기능을 끄지는 않는다.</li></ul>
 <h3>SNI: 어떤 서버 이름으로 접속할지 먼저 알려 준다</h3>
-<ul class="study-points"><li>같은 컴퓨터가 여러 서버 이름으로 서비스를 제공할 수 있다. </li><li>이때 앱은 연결을 시작하며 원하는 이름을 먼저 알려 준다. </li><li>이 이름 전달 기능을 SNI(Server Name Indication)라고 한다. </li><li>CLI의 <code>--sni</code> 옵션도 이름 전송에 쓰일 수 있다. </li><li>서버가 어떤 인증서를 보낼지 고르는 데 쓰이는 것이지 받은 인증서의 이름이 맞는지 검사하는 기능은 아니다.</li></ul>
-<p>TLS 연결이 열렸다는 메시지만으로 이름 검사까지 통과했다고 볼 수 없다. 테스트할 때 암호화 연결이 열렸는지, CA가 맞는지, 인증서 이름과 접속 이름이 맞는지를 따로 적어 둔다.</p>
+<ul class="study-points"><li>같은 컴퓨터가 여러 서버 이름으로 서비스를 제공할 수 있다. </li><li>이때 앱은 TLS 연결 초기 요청에 접속하고 싶은 DNS 이름을 포함해서 서버에 전송한다.</li><li>이 이름 전달 기능을 SNI(Server Name Indication)라고 한다. </li><li>CLI의 <code>--sni</code> 옵션도 이름 전송에 쓰일 수 있다. </li><li>서버는 받은 이름에 맞춰 전송할 인증서를 선택할 수 있다. 그러나 받은 인증서가 앱이 요청한 이름에 유효한지 검증하는 기능은 별도로 실행해야 한다.</li></ul>
+<p>TLS 연결 성공이라는 결과만으로 이름 검사를 실행했다고 단정할 수 없다. 인증서 서명, 유효 기간과 접속 이름 검증을 실제로 수행하도록 설정했는지 각각 확인한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-3">TLS 포트를 열어도 암호화하지 않는 포트가 남을 수 있다</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>포트는 컴퓨터에서 접속을 받는 번호다. </li><li>Redis 6부터는 TLS 기능을 포함해서 프로그램을 만들 수 있지만 모든 패키지가 이를 지원하는 것은 아니다. <code>tls-port</code>로 암호화 통신용 포트를 열어도 암호화하지 않는 통신용 <code>port</code>는 그대로일 수 있다. </li><li>암호화하지 않는 접속을 원하지 않으면 <code>port 0</code>으로 끈다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>포트는 한 컴퓨터의 네트워크 통신에서 프로그램이 연결 요청을 구분하는 데 사용하는 번호다.</li><li>Redis 6부터는 TLS 기능을 포함해서 프로그램을 만들 수 있지만 모든 패키지가 이를 지원하는 것은 아니다. <code>tls-port</code>로 암호화 통신용 포트를 열어도 암호화하지 않는 통신용 <code>port</code>는 그대로일 수 있다. </li><li>암호화하지 않는 접속을 원하지 않으면 <code>port 0</code>으로 끈다.</li></ul>
 <p>설정 이름과 지원 여부는 <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/security/encryption/">Redis TLS 공식 문서</a>에서 볼 수 있다.</p>
 <pre><code class="language-conf">bind 127.0.0.1
 port 0
@@ -89,8 +89,8 @@ tls-ca-cert-file /절대경로/lab/ca.crt
 <ul class="study-points"><li>같은 Redis 버전이라고 TLS가 반드시 되는 것은 아니다. </li><li>TLS 기능을 제외하고 만든 패키지에서는 TLS 설정을 읽거나 서버를 실행할 때 오류가 날 수 있다. </li><li>서버 시작 로그와 패키지를 만든 옵션을 확인한다.</li></ul>
 <p>운영 중인 Redis를 즉석에서 다시 만드는 대신 테스트에서 확인한 TLS 지원 패키지나 컨테이너 이미지를 준비해서 배포한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-4">mTLS, Redis 로그인, 명령 권한은 각각 무엇을 검사할까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>일반 TLS는 앱이 서버 인증서를 검사한다. </li><li>mTLS(mutual TLS)는 여기에 서버가 앱 인증서도 검사하는 방식이다. </li><li>Redis는 TLS를 켜면 기본으로 앱 인증서를 요구한다. </li><li>앱이 인증서를 보내지 않으면 AUTH 전에 실패할 수 있다. <code>tls-auth-clients no</code>는 Redis가 앱 인증서를 요구하지 않게 하는 설정이다. </li><li>앱이 서버 인증서를 확인하는 기능까지 끄지는 않는다.</li></ul>
-<ul class="study-points"><li>서로 인증서를 확인해도 Redis의 어떤 명령을 쓸 수 있을지는 아직 정해지지 않았다. </li><li>일반 Redis에서는 앱 인증서에 적힌 이름을 자동으로 ACL 사용자로 로그인시키지 않는다. </li><li>사용자 이름과 비밀번호가 필요한 구성이라면 AUTH로 로그인한다. </li><li>그런 다음 ACL이 GET, SET 같은 명령과 데이터 이름(키), 메시지 통로(채널)의 사용 권한을 검사한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>서버 인증 방식의 TLS에서는 앱이 Redis 서버 인증서를 검증한다.</li><li>mTLS(mutual TLS)는 여기에 서버가 앱 인증서도 검사하는 방식이다. </li><li>Redis의 기본 TLS 설정은 클라이언트 인증서도 요구한다.</li><li>앱이 인증서를 보내지 않으면 AUTH 전에 실패할 수 있다. <code>tls-auth-clients no</code>는 Redis가 앱 인증서를 요구하지 않게 하는 설정이다. </li><li>앱이 서버 인증서를 확인하는 기능까지 끄지는 않는다.</li></ul>
+<ul class="study-points"><li>앱과 Redis가 서로 인증서를 검증했더라도 Redis에 어느 사용자가 어떤 명령을 보낼 수 있을지는 별도로 설정해야 한다.</li><li>기본적인 Redis TLS 인증에서는 앱 인증서에 적힌 이름이 자동으로 Redis의 ACL 사용자 계정으로 매핑되지 않는다.</li><li>사용자 이름과 비밀번호가 필요한 구성이라면 AUTH로 로그인한다. </li><li>그런 다음 ACL이 GET, SET 같은 명령과 데이터 이름(키), 메시지 통로(채널)의 사용 권한을 검사한다.</li></ul>
 <pre><code class="language-text">1. 컴퓨터끼리 연결한다(TCP)
    ↓
 2. 서버 인증서를 검사하고 암호화 연결을 만든다(TLS)
@@ -104,7 +104,7 @@ tls-ca-cert-file /절대경로/lab/ca.crt
 </code></pre>
 <ul class="study-points"><li>예를 들어 인증서 검사는 성공했지만 비밀번호가 틀려 로그인에 실패할 수 있다. </li><li>로그인해도 SET 권한이 없다면 값을 변경할 수 없다. </li><li>어느 단계에서 거절됐는지 알면 문제를 찾기가 훨씬 쉽다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-5">Redis 서버끼리 연결할 때도 인증서를 확인할까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>Redis는 앱과만 통신하지 않는다. </li><li>데이터를 복사하는 replica, 고장을 감시하는 Sentinel, 여러 Redis를 묶어 사용하는 Cluster에도 각자 연결이 있다. </li><li>앱의 TLS만 시험하면 이 연결의 문제는 놓칠 수 있다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Redis는 앱과만 통신하지 않는다. </li><li>데이터 변경 기록을 원본으로부터 받아 자신에게 적용하는 replica, 원본의 장애 상태를 확인하는 Sentinel, 데이터를 나눠 저장하는 Cluster의 노드도 각각 네트워크 연결을 사용한다.</li><li>앱의 TLS만 시험하면 이 연결의 문제는 놓칠 수 있다.</li></ul>
 <table>
 <thead>
 <tr>
@@ -116,7 +116,7 @@ tls-ca-cert-file /절대경로/lab/ca.crt
 <tbody><tr>
 <td>앱 → Redis</td>
 <td>Java 앱</td>
-<td>믿을 CA와 서버 이름, Redis 계정의 명령 권한</td>
+<td>앱이 사용하는 CA 인증서와 접속 이름 검증, Redis ACL 계정 권한</td>
 </tr>
 <tr>
 <td>복제본(replica) → 원본(primary)</td>
@@ -126,12 +126,12 @@ tls-ca-cert-file /절대경로/lab/ca.crt
 <tr>
 <td>Cluster 서버끼리</td>
 <td>각 Redis 서버</td>
-<td>서버끼리 정보를 보내는 연결과 서로에게 알려 주는 주소</td>
+<td>노드 간 연결의 TLS 설정과 앱에 제공하는 주소에 대응하는 인증서 이름</td>
 </tr>
 <tr>
 <td>Sentinel → Redis</td>
 <td>Redis 고장 감시 프로그램</td>
-<td>정상인지 확인하고 고장 때 다른 서버로 바꾸는 연결의 TLS 설정</td>
+<td>Sentinel의 상태 조회·장애 전환 명령에 사용하는 연결의 TLS 설정</td>
 </tr>
 <tr>
 <td>앱 → Sentinel</td>
@@ -141,12 +141,12 @@ tls-ca-cert-file /절대경로/lab/ca.crt
 <tr>
 <td>관리자 터미널 → Redis</td>
 <td>관리 도구</td>
-<td>믿을 CA, 필요한 앱 인증서, Redis 사용자 로그인</td>
+<td>관리 도구의 신뢰 CA 인증서, 필요한 클라이언트 인증서, Redis 사용자 로그인 정보</td>
 </tr>
 </tbody></table>
-<ul class="study-points"><li>복제 서버에는 <code>tls-replication yes</code>, Cluster 서버끼리 통신할 때는 <code>tls-cluster yes</code> 같은 설정이 있다. </li><li>Sentinel도 별도의 연결을 맺으니 실제 Redis 버전의 설정 설명을 보고 시험한다. </li><li>TLS만 켠다고 계정이 생기거나 막힌 방화벽이 열리지는 않는다.</li></ul>
-<ul class="study-points"><li>Cluster는 데이터 이름(키)을 구간별로 나눠 여러 서버에 저장한다. </li><li>그 구간 번호가 슬롯이다. </li><li>앱이 첫 번째 Redis에 잘 접속했더라도 서버가 "그 키는 다른 Redis에 있어"(MOVED)라고 알려 주면 새 주소로 다시 접속한다. </li><li>이 주소가 앱에서 접속 가능하고 해당 서버의 인증서 이름 목록에 있는지 확인한다. </li><li>일부 키만 조회가 실패한다면 이 문제일 수도 있다.</li></ul>
-<ul class="study-points"><li>Sentinel이 원본 Redis의 고장을 감지해 복제본을 새 원본으로 정하면 앱은 새 서버에 접속해야 한다. </li><li>예전 원본의 이름과 CA 검사는 성공했지만 새 원본에는 다른 인증서가 있다면 새 연결은 실패할 수 있다. </li><li>후보 서버의 주소로 각각 시험한다.</li></ul>
+<ul class="study-points"><li>복제 서버에는 <code>tls-replication yes</code>, Cluster 서버끼리 통신할 때는 <code>tls-cluster yes</code> 같은 설정이 있다. </li><li>Sentinel도 Redis와 다른 Sentinel 등에 네트워크 연결을 생성하므로 사용 버전의 TLS 설정을 확인하고 실제 연결을 시험한다.</li><li>TLS만 켠다고 계정이 생기거나 막힌 방화벽이 열리지는 않는다.</li></ul>
+<ul class="study-points"><li>Cluster는 각 키를 해시 함수로 0~16,383의 슬롯 번호 중 하나에 대응시키고 해당 슬롯을 담당하는 원본 서버에 값을 저장한다.</li><li>슬롯은 키의 저장 위치를 여러 Redis 서버에 배분하기 위한 번호다.</li><li>앱이 처음 Redis에 연결했더라도 그 서버가 해당 키의 슬롯을 맡는 서버의 주소를 MOVED 응답으로 알려 주면 앱은 해당 Redis로 연결해야 한다.</li><li>그 주소의 Redis에 앱이 접근할 수 있는지, 서버 인증서에서 접속 주소 검증도 통과하는지 확인한다.</li><li>일부 키만 조회가 실패한다면 이 문제일 수도 있다.</li></ul>
+<ul class="study-points"><li>Sentinel이 원본 Redis의 장애를 판단해 복제본을 새 원본으로 승격시키면 앱은 변경된 원본 주소에 TLS 연결을 생성해야 한다.</li><li>예전 원본과 달리 새 원본 인증서의 발급 기관이나 접속 이름이 앱의 설정에 맞지 않는다면 새 연결에 실패할 수 있다.</li><li>후보 서버의 주소로 각각 시험한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-6">실습: 테스트 Redis에 TLS를 설정하고 접속하기</h2>
 </summary><div class="redis-topic-body"><ul class="study-points"><li>이 실습은 Linux/macOS, TLS를 지원하는 Redis, OpenSSL 1.1.1 이상을 가정한 절차다. </li><li>아래 출력은 예상 결과다. </li><li>테스트용 인증기관을 직접 만들지만 운영이나 컴퓨터 전체의 신뢰 목록에는 추가하지 않는다. </li><li>개인키도 Git에 올리지 않는다.</li></ul>
 <h3>1. 시험용 인증기관과 Redis의 인증서를 만든다</h3>
@@ -193,8 +193,8 @@ user lesson on nopass ~lesson:* -@all +ping +get +set
 CONF
 redis-server "$LAB/redis.conf"
 </code></pre>
-<ul class="study-points"><li>여기서는 tls-auth-clients no로 서버 인증서만 검사한다. </li><li>Redis 계정 lesson에는 <code>nopass</code>를 넣었다. </li><li>인증서 검사와 Redis 명령 권한을 따로 보는 실습이므로 비밀번호를 검사하지 않는 예외적인 설정이다. </li><li>운영에서는 쓰지 않는다. </li><li>127.0.0.1은 이 컴퓨터 자신을 뜻한다. </li><li>외부에서 이 포트로 접속하게 만들지 않는다.</li></ul>
-<p>새 터미널을 열고 1단계에서 나온 실습 폴더의 전체 경로를 확인한다. 아래 /실습/절대경로를 그 값으로 바꾼다. OpenSSL이 발급 기관과 localhost 이름을 모두 검사한다.</p>
+<ul class="study-points"><li>여기서는 tls-auth-clients no를 설정해 Redis가 클라이언트 인증서를 요구하지 않도록 한다. 앱은 서버 인증서를 검증하는 방식으로 실습한다.</li><li>Redis 계정 lesson에는 <code>nopass</code>를 넣었다. </li><li>이 계정에는 비밀번호 검사를 적용하지 않고 허용한 명령과 키만 사용할 수 있게 설정한다. 인증서 검사와 Redis 명령 권한의 차이를 확인하기 위한 실습용 설정이다.</li><li>운영에서는 쓰지 않는다. </li><li>127.0.0.1은 이 컴퓨터 자신을 뜻한다. </li><li>외부에서 이 포트로 접속하게 만들지 않는다.</li></ul>
+<p>새 터미널을 열고 아래 명령의 /실습/절대경로를 1단계에서 만든 폴더의 전체 경로로 바꿔 실행한다. OpenSSL은 등록한 CA 파일을 사용해 Redis 인증서의 서명과 localhost라는 이름을 검증한다.</p>
 <pre><code class="language-bash">openssl s_client -connect 127.0.0.1:16379 \
   -servername localhost \
   -CAfile /실습/절대경로/ca.crt \
@@ -214,10 +214,10 @@ GET lesson:tls
 <ul class="study-points"><li>AUTH는 로그인 성공, PING은 PONG, SET은 OK, GET은 <code>enabled</code>가 예상 결과다. </li><li>Redis CLI 버전에 따라 CA 서명은 검사해도 접속 이름은 확인하지 않을 수 있다. </li><li>앞서 OpenSSL로 이름을 검사한 이유다. </li><li>실제 Java 앱에서도 이름 검사를 별도로 시험한다.</li></ul>
 <ul class="study-points"><li><code>redis-cli -p 16379 PING</code>은 암호화 없이 PING을 보내는 명령이다. </li><li>TLS 전용 포트에서는 정상 PONG이 나오면 안 된다. </li><li>오류 문구는 버전마다 다를 수 있다. </li><li>끝나면 실습 Redis를 실행한 터미널에서 Ctrl-C를 누른다. </li><li>서버가 종료됐고 개인키와 CA가 있는 폴더도 실습용임을 확인한 뒤 정리한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-7">Java의 truststore와 keystore는 뭐가 다를까?</h2>
-</summary><div class="redis-topic-body"><p>앱이 다른 서버를 믿기 위해 필요한 파일과, 다른 서버에 자기 신원을 증명할 때 필요한 파일은 다르다.</p>
+</summary><div class="redis-topic-body"><p>앱이 상대 서버의 인증서를 검증하는 데 필요한 CA 인증서 파일과, 앱 자신의 인증서와 개인키를 보유하는 파일은 역할이 다르다.</p>
 <ul>
-<li>truststore(신뢰 저장소): 상대가 보내는 인증서를 검사할 때 기준으로 삼을 CA 등을 넣어 둔다.</li>
-<li>keystore(키 저장소): 내가 가진 인증서와 개인키를 넣어 둔다. mTLS에서는 앱이 서버에 자기 신원을 증명할 때 쓴다.</li>
+<li>truststore(신뢰 저장소): 앱이 서버 인증서의 전자서명을 검증하는 데 사용하는 CA 인증서 등을 보관한다.</li>
+<li>keystore(키 저장소): 앱 자신의 인증서와 개인키 등을 보관한다. mTLS에서는 앱이 인증서를 전송하고 개인키를 보유했다는 증명을 할 때 사용한다.</li>
 </ul>
 <ul class="study-points"><li>Spring Boot와 Lettuce(Redis 접속 라이브러리)의 버전에 따라 설정 이름은 달라도 이 역할은 같다. <code>ssl.enabled=true</code>는 TLS로 접속하겠다는 뜻이다. </li><li>이 1줄이 회사 CA를 등록하거나 개인키를 제공하거나 이름 검사를 설정해 주는 것은 아니다.</li></ul>
 <pre><code class="language-yaml"># Spring Boot 3 계열의 연결 설정 모양을 보여 주는 예시
@@ -233,40 +233,40 @@ spring:
       connect-timeout: 2s
       timeout: 1s
 </code></pre>
-<ul class="study-points"><li>아래 설정은 TLS로 접속하는 모양만 보여 준다. </li><li>회사 CA를 등록하는 설정은 없다. </li><li>Java 실행 환경(JVM)의 truststore나 Spring Boot의 SSL bundle(인증서와 키를 함께 설정하는 기능), Redis 접속 라이브러리 설정을 통해 신뢰할 CA를 제공한다.</li></ul>
+<ul class="study-points"><li>위 설정은 TLS 연결을 사용하는 Spring Boot 설정 예시다.</li><li>회사 CA를 등록하는 설정은 없다. </li><li>Java 실행 환경(JVM)의 truststore나 Spring Boot의 SSL bundle(인증서와 키를 함께 설정하는 기능), Redis 접속 라이브러리 설정을 통해 신뢰할 CA를 제공한다.</li></ul>
 <p>프로젝트에서 사용하는 Spring Boot, Spring Data Redis, Lettuce 버전을 확인하고 그 버전의 공식 문서대로 설정한다. 예시만 운영에 복사하면 안 된다.</p>
-<ul class="study-points"><li>정상 인증서는 성공해야 하고, 모르는 CA나 기간이 끝난 인증서, 다른 이름의 인증서는 거절해야 한다. </li><li>mTLS를 쓴다면 앱 인증서를 빼고도 시험한다. </li><li>trustAll이나 disablePeerVerification처럼 인증서 검사를 끄는 설정을 넣으면 접속 오류는 사라져도 가짜 서버를 구별하지 못할 수 있다.</li></ul>
+<ul class="study-points"><li>정상 인증서로는 TLS 연결이 성공해야 하고, 등록되지 않은 CA가 발급했거나 만료됐거나 이름이 다른 인증서로는 연결을 거절해야 한다.</li><li>mTLS를 쓴다면 앱 인증서를 빼고도 시험한다. </li><li>trustAll이나 disablePeerVerification처럼 인증서 검사를 끄는 설정을 넣으면 접속 오류는 사라져도 가짜 서버를 구별하지 못할 수 있다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-8">인증서를 바꾸는 순서와 TLS가 느려졌을 때 볼 것</h2>
-</summary><div class="redis-topic-body"><p>인증서가 만료되는 날에 새것을 만들면 너무 늦다. 새 인증서를 발급하고 앱들이 믿을 CA를 등록하고 새 연결을 테스트할 시간을 확보한다.</p>
-<p>서버 인증서만 보지 말고 중간 CA와 mTLS에서 사용하는 앱 인증서의 만료일도 확인한다. 인증서 파일 교체 뒤 기존 연결이 계속 잘 된다고 새 인증서 검사가 끝난 것은 아니다.</p>
+</summary><div class="redis-topic-body"><p>인증서 만료 전에 새 인증서를 발급하고 앱에 필요한 CA 인증서를 배포한 뒤 새 TLS 연결을 시험할 시간을 확보한다.</p>
+<p>서버 인증서뿐 아니라 중간 CA 인증서와 mTLS에서 사용하는 앱 인증서의 만료일도 확인한다. 파일 교체 뒤 기존 연결이 유지되더라도 새 인증서를 검증했다는 뜻은 아니다.</p>
 <ul class="study-points"><li>CA를 바꾼다면 먼저 앱에 새 CA를 등록한다. </li><li>다음으로 Redis 인증서를 새 CA가 발급한 것으로 바꾼다. </li><li>새 연결이 성공하는지 확인하고 모든 관련 앱이 새 CA를 사용하게 된 뒤 이전 CA를 제거하는 순서를 검토한다.</li></ul>
-<p>mTLS라면 Redis도 앱의 새 CA를 믿어야 한다. 인증서 파일을 교체한 뒤 Redis와 앱을 다시 실행해야 하는지, 실행 중에 새 파일을 읽을 수 있는지도 버전별 문서에서 확인한다.</p>
-<ul class="study-points"><li>TLS에는 크게 2가지 일이 추가된다. </li><li>새 연결을 만들 때 인증서를 검사하고 암호화 방법을 정하는 일, 이미 열린 연결에서 보낼 데이터를 암호화하고 받은 데이터를 푸는 일이다. </li><li>GET을 할 때마다 새 연결을 만들면 첫 번째 일이 매번 반복된다.</li></ul>
+<p>mTLS라면 Redis에도 앱의 새 CA 인증서를 등록해야 한다. 인증서 파일을 변경한 뒤 Redis와 앱을 재시작해야 하는지, 실행 중에 인증서 설정을 다시 읽을 수 있는지는 사용하는 버전의 문서에서 확인한다.</p>
+<ul class="study-points"><li>TLS를 사용하면 연결을 생성할 때와 데이터를 주고받을 때 추가 연산이 발생한다.</li><li>연결할 때에는 인증서 검사와 사용할 암호화 방식·키 관련 정보를 정하고, 연결 후에는 명령과 응답을 암호화하고 복호화한다.</li><li>GET을 할 때마다 새 연결을 만들면 첫 번째 일이 매번 반복된다.</li></ul>
 <p>속도가 느려지면 기존 연결을 계속 쓰는지, 여러 명령을 묶어서 보내는 파이프라인을 쓰는지, 한 번에 보내고 받는 데이터는 얼마나 큰지 확인한다. 원인을 확인하지 않고 TLS를 먼저 끄지 않는다.</p>
-<ul class="study-points"><li>Redis 8.0부터 TLS 연결에서도 데이터 읽기와 쓰기 작업을 여러 스레드(실행 담당자)가 나눠 처리할 수 있다고 공식 문서에서 설명한다. </li><li>I/O threading이라 부르는 기능이다. </li><li>이전 Redis에서는 지원 여부가 다르니 실제 버전을 확인한다.</li></ul>
-<p>데이터를 읽고 보내는 작업을 여러 스레드가 나눈다고 모든 Redis 명령도 동시에 실행하는 것은 아니다. TLS 전후의 초당 처리 건수를 비교한다면 Redis와 앱 버전, CPU, 연결 수, 데이터 크기, TLS 설정을 동일하게 둔다.</p>
+<ul class="study-points"><li>Redis 8.0부터 TLS 연결의 데이터 읽기와 쓰기도 여러 스레드(프로그램 명령을 실행하는 흐름)가 나누어 처리할 수 있다. 공식 Redis 문서에서 지원 버전을 확인한다.</li><li>I/O threading이라 부르는 기능이다. </li><li>이전 Redis에서는 지원 여부가 다르니 실제 버전을 확인한다.</li></ul>
+<p>TLS의 데이터 송수신을 여러 스레드에서 처리하더라도 일반 Redis 데이터 명령의 실행 방식까지 모두 병렬로 바뀌는 것은 아니다. TLS 적용 전후의 처리량을 비교할 때는 Redis와 앱 버전, CPU, 연결 수, 데이터 크기 등 다른 조건을 동일하게 둔다.</p>
 <h3>어떤 오류가 났는지 확인하자</h3>
 <ul class="study-points"><li>연결 거부라면 Redis가 실행 중인지, 주소와 포트가 맞는지, 방화벽이 막지 않는지 본다. </li><li>발급 기관 오류라면 앱의 CA와 중간 인증서를 확인한다. </li><li>이름 불일치라면 앱이 접속한 이름이 인증서의 SAN에 있는지 확인한다.</li></ul>
-<p>앱 인증서가 없다는 오류라면 Redis가 앱 인증서를 요구하는 mTLS 설정인지 확인한다. TLS 연결 후 NOAUTH 또는 WRONGPASS가 나오면 인증서가 아닌 Redis 사용자 로그인 문제다.</p>
+<p>클라이언트 인증서가 필요하다는 오류가 나오면 Redis의 TLS 클라이언트 인증 설정을 확인한다. TLS 연결이 성립한 뒤 NOAUTH 또는 WRONGPASS 응답이 나오면 Redis 사용자 로그인 또는 필요한 권한을 확인한다.</p>
 <p>오류 이름, 접속한 주소와 시각을 기록한다. 발급 기관, 인증서 만료일, SAN은 필요한 범위에서 공유한다. 비밀번호와 개인키는 로그에 적지 않는다.</p>
 </div></details><h2 id="worked-example">기존 연결에서 PONG이 오면 인증서 교체를 끝내도 될까?</h2>
 <details class="question"><summary>풀이 보기</summary><div class="answer"><p>아직이다. 앱과 같은 설정으로 새 TLS 연결을 만든다. Redis에 로그인하고 조회까지 해 본다. mTLS라면 서버도 앱 인증서를 검사해야 한다. Sentinel을 사용한다면 새 원본이 될 수 있는 Redis 주소에서도 같은 검사가 통과해야 한다.</p></div></details>
 <h2 id="section-9">면접 질문과 답변</h2>
 <details class="question"><summary>TLS만 켜면 누군가 가짜 Redis인 척해도 괜찮나요?</summary><div class="answer">
 
-<p>아니다. 데이터 암호화와 서버의 신원 확인을 함께 해야 한다. 앱이 어떤 인증서든 믿는다면 가짜 Redis의 인증서도 받아 그 상대와 암호화 통신을 할 수 있다.</p>
+<p>아니다. 앱은 통신 데이터를 암호화하는 것과 함께 서버 인증서도 검증해야 한다. 검증을 생략하면 다른 사람이 운영하는 서버의 인증서로도 암호화 연결을 성립시켜 비밀번호나 명령을 보낼 수 있다.</p>
 <p>정상 인증서로 접속할 수 있고, 다른 CA나 다른 이름, 만료된 인증서로는 접속하지 못하는지 각각 확인해야 한다.</p>
 </div></details>
 
 <details class="question"><summary>CA 확인과 서버 이름 확인을 왜 둘 다 하나요?</summary><div class="answer">
 
-<p>CA 검사는 믿는 곳에서 발급했는지를 보는 것이고 이름 검사는 지금 접속하려는 서버의 인증서인지를 보는 것이다. 한 회사가 Redis와 주문 서버 인증서를 둘 다 발급해도 주문 서버 인증서로 Redis 접속을 허용하면 안 된다.</p>
+<p>CA 검사는 앱이 등록한 인증기관에 의해 인증서의 서명이 유효한지 검증하는 것이고, 접속 이름 검사는 인증서가 지금 접속하려는 Redis 주소에 유효한지 검증하는 것이다. 같은 회사의 CA에서 Redis와 주문 서버 인증서를 둘 다 발급했다고 해서 주문 서버 인증서로 Redis 연결을 허용하면 안 된다.</p>
 <p>인증서 이름 목록에 DNS 이름만 있다면 IP 주소로 접속할 때 이름 검사가 실패할 수 있다. 올바른 이름이나 해당 IP가 포함된 인증서를 사용한다.</p>
 </div></details>
 
 <details class="question"><summary>mTLS가 있으면 Redis 로그인과 명령 권한 검사는 없어도 되나요?</summary><div class="answer">
 
-<ul class="study-points"><li>일반 Redis에서는 그렇지 않다. </li><li>mTLS는 연결을 시작하기 전에 양쪽의 인증서를 확인한다. </li><li>이때 앱 인증서의 이름이 곧 ACL 사용자가 되는 것은 아니다. </li><li>AUTH는 Redis 로그인, ACL은 로그인한 사용자가 사용할 수 있는 명령, 키, 채널을 확인한다.</li></ul>
+<ul class="study-points"><li>일반 Redis에서는 그렇지 않다. </li><li>mTLS는 TLS 연결을 성립시키는 과정에서 앱과 서버 양쪽의 인증서를 검증한다.</li><li>앱 인증서에 적힌 이름이 자동으로 Redis ACL 계정에 대응하는 것은 아니다.</li><li>AUTH는 Redis 로그인, ACL은 로그인한 사용자가 사용할 수 있는 명령, 키, 채널을 확인한다.</li></ul>
 <p>관리형 Redis나 별도 인증 서버가 있다면 인증서를 기반으로 어떤 Redis 사용자로 로그인하는지 제품 문서에서 확인한다.</p>
 </div></details>
 
@@ -279,25 +279,25 @@ spring:
 <details class="question"><summary>SNI에 서버 이름을 넣으면 인증서 이름 검사도 하나요?</summary><div class="answer">
 
 <p>아니다. SNI는 앱이 접속하려는 이름을 서버에 알려 주는 기능이다. 받은 인증서의 이름이 그 이름과 맞는지 검사하는 기능은 따로 있다.</p>
-<p>사용하는 도구에서 SNI 설정과 이름 확인 설정을 따로 찾아보고 허용되지 않는 이름으로 인증서를 검사하면 실패하는지도 시험한다.</p>
+<p>사용하는 도구에서 SNI 전송 옵션과 접속 이름 검증 옵션을 구분한다. 인증서에 없는 DNS 이름으로 검증을 요청했을 때 실패하는지도 시험한다.</p>
 </div></details>
 
 <details class="question"><summary>TLS를 켠 뒤 응답이 느려졌다면 무엇을 볼까요?</summary><div class="answer">
 
 <ul class="study-points"><li>GET을 보낼 때마다 연결을 새로 열고 TLS 준비 과정(핸드셰이크)을 반복하는지 먼저 본다. </li><li>앱과 Redis 중 어디의 CPU 사용량이 늘었는지도 확인한다. </li><li>전후의 요청과 응답 크기, 네트워크와 명령을 묶어 보내는 방법을 같게 맞춰 비교한다.</li></ul>
-<p>Redis 버전에 따라 여러 스레드로 TLS 데이터를 읽고 쓰는 기능이 다를 수 있다. 연결을 재사용하는 방법과 실제 요청량을 확인한 뒤 어떤 작업이 시간을 쓰는지 찾아야 한다.</p>
+<p>Redis 버전에 따라 여러 스레드에서 TLS 데이터를 읽고 쓰는 기능을 지원하는 방식이 다르다. 연결을 재사용하는지, 실제 요청량은 어느 정도인지 확인하고 어느 프로그램과 함수에서 CPU 시간이 증가했는지 분석한다.</p>
 </div></details>
 
 <details class="question"><summary>원본 Redis가 고장 나서 복제본으로 바꾼 뒤 TLS 오류가 났어요. 왜일까요?</summary><div class="answer">
 
-<p>새 원본의 인증서에 앱이 받은 접속 이름이 없거나 앱이 그 인증서를 발급한 CA를 믿지 않을 수 있다. mTLS라면 새 Redis가 앱의 인증서를 믿는지, 앱 인증서를 요구하는 설정도 확인한다.</p>
-<p>평소 접속하는 Redis만 시험하면 놓치기 쉽다. 원본이 될 수 있는 후보마다 실제 앱 주소로 새 연결을 열고 로그인과 명령까지 시험한다.</p>
+<p>새 원본의 인증서에 앱이 접속할 주소가 기록되지 않았거나 앱이 새 원본 인증서의 발급 기관을 신뢰하도록 설정하지 않았을 수 있다. mTLS라면 새 Redis가 앱의 인증서를 요구하는지, 그 인증서의 서명을 검증할 수 있는지도 확인한다.</p>
+<p>현재 원본으로 사용하는 서버뿐 아니라 장애 시 원본으로 승격될 수 있는 복제본마다 앱에서 실제 사용할 접속 주소로 TLS 연결을 생성하고 로그인과 명령 실행을 시험한다.</p>
 </div></details>
 
 <details class="question"><summary>TLS를 켜면 Redis의 RDB와 AOF 파일도 암호화되나요?</summary><div class="answer">
 
-<p>아니다. TLS는 컴퓨터 사이를 오가는 데이터를 암호화한다. Redis RAM과 디스크에 저장된 RDB/AOF, 백업, 앱 로그는 별도로 보호한다.</p>
-<p>데이터가 어떤 파일에 남고 어느 컴퓨터에 저장되는지 조사해서 읽을 사람을 제한하고 저장 암호화, 보존 기간과 삭제 방법을 정한다.</p>
+<p>아니다. TLS는 네트워크로 전송되는 데이터를 암호화한다. Redis RAM의 값과 저장 장치의 RDB/AOF 파일, 백업 파일, 앱 로그의 암호화와 접근 권한은 별도로 설정해야 한다.</p>
+<p>데이터를 저장하는 파일과 저장 위치를 확인해 접근 허용 사용자, 저장 데이터 암호화, 보존 기간과 삭제 방법을 정한다.</p>
 </div></details>
 
 <h3>참고 자료</h3>

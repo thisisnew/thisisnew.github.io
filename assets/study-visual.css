@@ -71,9 +71,13 @@ body>main:not(.about-page) ul.study-points>li:last-child{margin-bottom:0!importa
  body>main:not(.about-page) .study-visual .sv-branch-children::before{display:none}
  body>main:not(.about-page) .study-visual .sv-branch-lane .sv-edge{flex-direction:row;justify-content:flex-start;min-height:30px;gap:8px}
 }
-@media(max-width:380px){body>main:not(.about-page) .study-visual .sv-compare{grid-template-columns:1fr}body>main:not(.about-page) .study-visual .sv-compare .sv-node{min-height:0}}
+@media(max-width:500px){body>main:not(.about-page) .study-visual .sv-compare{grid-template-columns:1fr}body>main:not(.about-page) .study-visual .sv-compare .sv-node{min-height:0}}
 @media print{body>main:not(.about-page) .study-visual{break-inside:avoid}body>main:not(.about-page) .study-summary{break-inside:avoid}}
 body>main:not(.about-page) .study-visual .sv-state{font-size:12px;font-weight:700;color:var(--sv-ink)}
 body>main:not(.about-page) .study-visual .sv-branch>.sv-node{position:relative}
 body>main:not(.about-page) .study-visual .sv-branch>.sv-node::after{content:"";position:absolute;left:50%;bottom:-13px;height:13px;width:1px;background:var(--sv-blue)}
 @media(max-width:660px){body>main:not(.about-page) .study-visual .sv-branch>.sv-node::after{display:none}}
+/* Long technical identifiers in bullet lists must wrap within a phone-width line. */
+body>main:not(.about-page) :is(.study-points,.study-summary) li{overflow-wrap:anywhere!important;word-break:normal}
+body>main:not(.about-page) :is(.study-points,.study-summary) li :is(code,kbd,samp){white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-all!important}
+@media(max-width:660px){body>main:not(.about-page) :is(.study-points,.study-summary) li :is(code,kbd,samp){padding:.10em .18em!important}}

@@ -1,33 +1,33 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="기존 Redis 서버가 멈췄을 때 Sentinel이 복제 서버를 새 쓰기 서버로 바꾸는 순서와 Spring이 주문을 다시 처리하는 과정을 알아본다."><title>Redis 10 · Redis Sentinel: 서버가 바뀐 뒤 앱은 어떻게 다시 연결할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-10.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 10 / 30 · 기초부터 읽기</p><h1>Redis Sentinel: 서버가 바뀐 뒤 앱은 어떻게 다시 연결할까?</h1><p class="lead">기존 Redis 서버가 멈췄을 때 Sentinel이 복제 서버를 새 쓰기 서버로 바꾸는 순서와 Spring이 주문을 다시 처리하는 과정을 알아본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">Redis A에서 데이터를 저장하다가 서버가 고장 나면 어떻게 다시 주문을 처리할까? Sentinel은 먼저 A가 정말 응답하지 않는지 확인한다. 다른 Sentinel과 의견을 맞추고 복제 서버 B를 새 원본으로 바꾼다. 마지막으로 주문을 보내던 앱이 B에 다시 연결해야 한다. 이 글에서는 장애가 시작된 순간부터 주문이 다시 성공할 때까지 순서대로 따라가 보자.</p>
-<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>SDOWN은 한 감시자의 판단, ODOWN은 필요한 수의 감시자가 함께 장애라고 판단한 상태다.</li><li>복제 B가 원본이 되어도 앱이 새 주소로 다시 연결해야 주문이 성공한다.</li><li>실패했던 차감 요청을 다시 보내기 전에 주문 ID로 실제 처리 결과를 확인한다.</li></ul></div>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="기존 Redis 서버가 멈췄을 때 Sentinel이 복제 서버를 새 쓰기 서버로 바꾸는 순서와 Spring이 주문을 다시 처리하는 과정을 알아본다."><title>Redis 10 · Redis Sentinel: 서버가 바뀐 뒤 앱은 어떻게 다시 연결할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-10.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 10 / 30 · 기초부터 읽기</p><h1>Redis Sentinel: 서버가 바뀐 뒤 앱은 어떻게 다시 연결할까?</h1><p class="lead">기존 Redis 서버가 멈췄을 때 Sentinel이 복제 서버를 새 쓰기 서버로 바꾸는 순서와 Spring이 주문을 다시 처리하는 과정을 알아본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">앱이 원본 Redis A에 쓰기 명령을 전송하던 중 A에 장애가 발생했다고 하자. Sentinel은 상태 확인 명령에 대한 A의 응답을 일정 시간 동안 검사한다. 다른 Sentinel에서 받은 장애 판단 정보와 전환 실행 승인 조건을 확인한 뒤 복제 Redis B에 원본 역할 변경 명령을 전송한다. 앱은 Sentinel에서 새 원본 주소를 조회해 B에 연결해야 다시 쓰기 요청을 처리할 수 있다. 이 글에서는 이 과정에서 실제로 어떤 요청이 오가고 각 단계에 시간이 얼마나 걸리는지 설명한다.</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>SDOWN은 Sentinel 하나가 Redis의 유효한 응답을 받지 못해 장애로 표시한 상태다. ODOWN은 원본에 장애가 있다고 판단한 Sentinel 수가 설정한 quorum 이상인 상태다.</li><li>복제 서버 B의 역할이 원본으로 바뀐 뒤에도 앱이 B의 IP 주소와 포트로 새 연결을 만들어 실제 쓰기 명령을 실행해야 한다.</li><li>실패했던 차감 요청을 다시 보내기 전에 주문 ID로 실제 처리 결과를 확인한다.</li></ul></div>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">1. Sentinel은 어떻게 장애를 발견할까?</h2>
-<p>A는 평소 주문을 받는 원본 Redis(primary), B는 A의 데이터를 복사하는 복제 Redis(replica)다. Sentinel은 두 서버가 살아 있는지 살피는 프로그램이다.</p>
-<ul class="study-points"><li>Sentinel 3개 S1, S2, S3이 각각 A에게 주기적으로 응답을 요청한다. </li><li>down-after-milliseconds가 5,000이면 유효한 응답 없이 5,000밀리초(5초)가 지나야 장애라고 판단할 수 있다. </li><li>먼저 S1이 혼자 'A가 응답하지 않는다'고 표시했다고 하자. </li><li>이 상태를 SDOWN(subjectively down)이라고 부른다.</li></ul>
-<ul class="study-points"><li>다른 Sentinel인 S2는 아직 A가 정상적으로 응답한다고 생각할 수도 있다. </li><li>S1의 네트워크만 끊겼을 수도 있기 때문이다. </li><li>바로 B를 원본으로 바꾸기 전에 다른 감시자의 판단을 기다린다.</li></ul>
-<h2 id="lesson-2">2. 감시자가 동의하고 전환 담당자를 정한다</h2>
-<figure class="study-visual sv-flow sv-long"><figcaption>Sentinel 1대의 판단에서 실제 전환까지</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">S1이 A의 응답을 못 받음</span><span class="sv-node-detail">SDOWN: 감시자 1대의 판단</span></div><div class="sv-edge"><span>다른 감시자 판단을 확인</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">S2도 장애에 동의</span><span class="sv-node-detail">ODOWN: 정족수 2 충족</span></div><div class="sv-edge"><span>담당자 승인 투표</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">S1이 2표 이상 승인</span><span class="sv-node-detail">전환 실행 담당자로 선정</span></div><div class="sv-edge"><span>역할 변경 명령</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Redis B</span><span class="sv-node-detail">새 주 서버로 승격</span></div></div><p class="sv-takeaway">5초 이상 응답이 없다는 사실만으로 복제 서버가 새 주 서버가 되는 것은 아니다.</p></figure>
-<ul class="study-points"><li>S1과 S2가 모두 A를 사용할 수 없다고 생각하고 있다고 하자. </li><li>quorum을 2로 정했다면 장애 판단에 필요한 2개의 의견을 얻었다. </li><li>이렇게 여러 Sentinel의 동의로 원본이 고장이라고 판단하는 상태를 ODOWN(objectively down)이라고 부른다.</li></ul>
-<ul class="study-points"><li>하지만 ODOWN이 되었다고 B가 원본이 된 것은 아니다. </li><li>누가 실제 역할 변경을 실행할지 정해야 한다. </li><li>Sentinel 3개 중 과반수, 즉 2개 이상의 승인을 받을 담당자가 필요하다. </li><li>quorum을 더 높게 설정했다면 그 숫자도 충족해야 한다. </li><li>S1이 필요한 승인을 받아 전환을 맡았다고 하자.</li></ul>
+<p>A는 앱의 쓰기 명령을 처리하는 원본 Redis(primary)이고 B는 A가 전송한 변경 명령을 실행해 자신의 RAM에 데이터를 저장하는 복제 Redis(replica)다. Sentinel은 Redis로 주기적으로 상태 확인 명령을 보내 응답과 역할을 확인하는 별도 프로세스다.</p>
+<ul class="study-points"><li>Sentinel S1, S2, S3은 각각 A에 주기적으로 PING 등의 상태 확인 명령을 전송하고 정상 응답 시간을 기록한다.</li><li>down-after-milliseconds가 5,000이면 Sentinel에서 마지막 유효 응답을 받은 뒤 5,000밀리초(5초)를 초과하도록 다음 유효 응답이 오지 않을 때 해당 Redis를 장애 상태로 표시할 수 있다.</li><li>예를 들어 S1이 A에 전송한 명령의 유효 응답을 정해진 시간 동안 받지 못해 A를 장애 상태라고 판단했다고 하자.</li><li>이 상태를 SDOWN(subjectively down)이라고 부른다.</li></ul>
+<ul class="study-points"><li>하지만 Sentinel S2에서 A로 전송한 상태 확인 명령은 계속 정상 응답을 받을 수도 있다.</li><li>S1과 A 사이의 네트워크만 끊어진 경우가 있을 수 있기 때문이다.</li><li>그러므로 자동 장애 전환을 위해서는 S1이 다른 Sentinel의 원본 장애 판단 정보를 확인해야 한다.</li></ul>
+<h2 id="lesson-2">2. 원본 장애 판단 조건과 실제 전환 실행 승인 조건</h2>
+<figure class="study-visual sv-flow sv-long"><figcaption>Sentinel 1대의 판단에서 실제 전환까지</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">S1에서 A의 유효 응답 없음</span><span class="sv-node-detail">SDOWN: S1이 장애 상태로 표시</span></div><div class="sv-edge"><span>S1이 다른 Sentinel에 장애 여부 조회</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">S2도 A를 장애 상태로 보고</span><span class="sv-node-detail">ODOWN: quorum 2 충족</span></div><div class="sv-edge"><span>전환 실행 승인 요청</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">S1이 필요한 과반수 승인 응답 확보</span><span class="sv-node-detail">S1이 실제 전환 실행</span></div><div class="sv-edge"><span>REPLICAOF NO ONE 요청 전송</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">Redis B</span><span class="sv-node-detail">B가 원본 역할로 변경</span></div></div><p class="sv-takeaway">Redis에서 5초 이상 유효한 응답이 없다는 것만으로 역할을 변경하지 않는다. 다른 Sentinel의 장애 판단 및 전환 실행 승인, 복제 서버의 역할 변경이 필요하다.</p></figure>
+<ul class="study-points"><li>S1과 S2가 A를 각각 확인한 결과 A로부터 유효 응답이 없다고 판단했다고 하자.</li><li>quorum이 2이면 원본 장애 상태를 보고한 Sentinel이 2개 이상이므로 공동 장애 판단 조건을 충족한다.</li><li>이처럼 원본의 장애를 보고한 Sentinel 수가 quorum을 충족한 상태를 ODOWN(objectively down)이라고 한다.</li></ul>
+<ul class="study-points"><li>ODOWN은 원본 Redis의 장애 상태를 판단한 것이다. 복제 서버 B의 Redis 역할은 아직 변경되지 않았을 수 있다.</li><li>실제 역할 변경 명령을 실행할 Sentinel을 별도로 정해야 한다.</li><li>Sentinel이 3개라면 전환을 시작할 Sentinel에 대해 필요한 과반수는 2개다.</li><li>quorum이 과반수보다 높다면 해당 숫자 이상의 승인도 필요하다.</li><li>S1이 이러한 승인 조건을 충족하여 실제 역할 변경 명령을 실행하는 Sentinel로 결정됐다고 하자.</li></ul>
 <h2 id="lesson-3">3. 복제 서버 B를 새로운 주 서버로 바꾼다</h2>
-<ul class="study-points"><li>이제 S1은 복제 서버 중 원본이 될 수 있는 B를 선택한다. </li><li>B에게 REPLICAOF NO ONE에 해당하는 요청을 보내 A를 더 이상 복제하지 않고 스스로 쓰기를 받을 수 있게 한다. </li><li>복제 서버가 새 원본 역할을 맡는 것을 승격이라고 한다.</li></ul>
-<ul class="study-points"><li>S1은 B가 실제로 원본으로 응답하는지 확인한다. </li><li>다른 복제 Redis가 있다면 새로운 원본 B의 변경을 받아 적도록 설정한다. </li><li>A가 돌아왔을 때도 보통 B의 복제 서버로 바뀐다. </li><li>Sentinel은 현재 쓰기를 맡은 서버가 B라는 정보를 다른 감시자에게 알리고 앱이 주소를 물으면 B를 안내한다.</li></ul>
-<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">장애 전환의 가상 시간 순서</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">t=0</span><span class="redis-diagram-value">A의 응답이 끊김</span></li><li><span class="redis-diagram-label">t=5</span><span class="redis-diagram-value">감시자들이 장애 판단 및 서버 역할 변경 승인</span></li><li><span class="redis-diagram-label">t=8</span><span class="redis-diagram-value">Replica B가 Primary로 승격</span></li><li><span class="redis-diagram-label">t=13</span><span class="redis-diagram-value">Spring이 B에 연결해 첫 주문 성공</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
+<ul class="study-points"><li>S1은 복제 연결 상태, 승격 우선순위 및 복제 위치 등의 조건을 비교해 새 원본으로 변경할 수 있는 복제 Redis B를 선택한다.</li><li>S1은 B에게 REPLICAOF NO ONE에 해당하는 명령을 전송하여 B가 A에 대한 복제를 중단하고 앱의 쓰기 요청을 처리하는 원본 Redis가 되도록 설정한다.</li><li>Redis 프로세스의 역할을 복제 서버에서 원본 서버로 변경하는 일을 승격이라고 한다.</li></ul>
+<ul class="study-points"><li>S1은 B에 상태 및 역할 조회 명령을 전송하여 B가 원본 역할로 변경됐는지 확인한다.</li><li>이후 다른 복제 Redis가 있다면 S1은 새 원본 B에 연결해 B의 전체 데이터나 새 변경 명령을 수신하고 실행하도록 복제 대상 설정을 변경한다.</li><li>이전 원본 A가 다시 실행되면 보통 Sentinel이 A를 새 원본 B의 복제 서버로 변경한다.</li><li>Sentinel은 현재 원본 Redis의 IP 주소와 포트를 B의 주소로 변경하고 다른 Sentinel에 해당 정보를 전송한다. 앱이 원본 주소 조회 명령을 보내면 B의 주소를 반환한다.</li></ul>
+<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">장애 전환의 가상 시간 순서</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">t=0</span><span class="redis-diagram-value">A의 응답이 끊김</span></li><li><span class="redis-diagram-label">t=5</span><span class="redis-diagram-value">Sentinel이 원본 장애 판단 및 전환 실행 승인 조건을 충족함</span></li><li><span class="redis-diagram-label">t=8</span><span class="redis-diagram-value">B가 복제 역할에서 원본 역할로 변경</span></li><li><span class="redis-diagram-label">t=13</span><span class="redis-diagram-value">Spring이 B에 새로 연결해 첫 주문 요청 처리 성공</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
 <h2 id="lesson-4">4. Spring이 B로 다시 연결해야 주문이 성공한다</h2>
-<figure class="study-visual sv-timeline sv-long"><figcaption>새 주 서버는 8초에 준비됐지만 고객은 13초 기다렸다</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">0초</span><span class="sv-node-detail">A의 첫 요청 실패</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">8초</span><span class="sv-node-detail">B가 새 주 서버가 됨</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">8~13초</span><span class="sv-node-detail">앱이 주소를 찾고 새 연결·로그인</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">13초</span><span class="sv-node-detail">첫 실제 주문 성공</span></div></div><p class="sv-takeaway">장애 시간을 줄이려면 Sentinel의 역할 전환뿐 아니라 앱의 연결 복구 시간도 본다.</p></figure>
-<ul class="study-points"><li>앱이 Redis A에 연결해 주문을 보내고 있었다고 하자. </li><li>Spring에서는 쓰던 연결을 바로 닫지 않고 다음에도 빌려 쓰도록 모아 두는 연결 풀을 사용하기도 한다. </li><li>A가 고장 나면 풀에 남은 연결로 요청을 보내다 실패한다. </li><li>A가 복제 서버로 돌아왔는데 계속 SET을 보내면 READONLY(읽기 전용 서버에 쓰려 했다는 오류)를 볼 수 있다.</li></ul>
-<ul class="study-points"><li>Sentinel을 지원하는 Redis 클라이언트가 Sentinel에게 현재 주소를 다시 물어 보고 B에 새로 연결하고 로그인해야 주문이 돌아온다. </li><li>예를 들어 8초에 B가 새 원본이 됐지만 첫 주문은 13초에 성공할 수 있다. </li><li>앱이 기존 연결을 바꾸고 다시 접속하는 데 5초가 더 걸린 것이다. </li><li>숫자는 이해를 위한 예다.</li></ul>
-<ul class="study-points"><li>A가 주문을 처리한 뒤 응답을 보내기 전에 고장 났을 수도 있다. </li><li>반대로 실행 전에 멈췄을 수도 있다. </li><li>결과를 모르는 상태에서 같은 차감이나 결제를 다시 실행하면 2번 처리할 수 있다. </li><li>주문마다 ID를 붙이고 실제 DB에 이미 기록돼 있는지 확인할 방법을 마련한다.</li></ul>
+<figure class="study-visual sv-timeline sv-long"><figcaption>새 주 서버는 8초에 준비됐지만 고객은 13초 기다렸다</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">0초</span><span class="sv-node-detail">A의 첫 요청 실패</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">8초</span><span class="sv-node-detail">B가 새 주 서버가 됨</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">8~13초</span><span class="sv-node-detail">앱이 B의 주소를 조회하고 새 TCP 연결 및 인증 수행</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">13초</span><span class="sv-node-detail">첫 실제 주문 성공</span></div></div><p class="sv-takeaway">전체 주문 실패 시간에서 원본 Redis 역할 변경에 걸린 시간과 앱이 새 연결을 만들어 명령을 처리하기까지 걸린 시간을 각각 측정한다.</p></figure>
+<ul class="study-points"><li>앱이 Redis A에 연결해 주문을 보내고 있었다고 하자. </li><li>Spring의 Redis 클라이언트는 매 요청마다 TCP 연결을 새로 생성하지 않기 위해 기존 연결을 계속 사용하거나 여러 연결을 미리 만들어 재사용하는 연결 풀(connection pool)을 사용할 수 있다.</li><li>A가 종료되어 이전 TCP 연결을 사용할 수 없으면 앱에서 기존 연결을 사용해 전송한 명령은 실패할 수 있다.</li><li>A가 복제 서버로 변경돼 실행 중이라도 앱이 계속 A에 SET을 전송하면 READONLY(읽기 전용 복제 서버가 쓰기 명령을 거절한 오류)를 받을 수 있다.</li></ul>
+<ul class="study-points"><li>Sentinel을 지원하는 Redis 클라이언트는 Sentinel에 현재 원본 주소 조회 명령을 다시 보내고 반환된 B의 IP 주소와 포트로 TCP 연결을 생성하고 인증한 뒤 주문 명령을 실행해야 한다.</li><li>예를 들어 8초에 B가 새 원본이 됐지만 첫 주문은 13초에 성공할 수 있다. </li><li>Sentinel이 역할 변경을 마친 후 앱에서 주소를 조회하고 기존 연결을 새 B 연결로 교체해 쓰기 명령을 실행하는 데 추가 5초가 걸린 예시다.</li><li>숫자는 이해를 위한 예다.</li></ul>
+<ul class="study-points"><li>A가 주문을 처리한 뒤 응답을 보내기 전에 고장 났을 수도 있다. </li><li>반대로 실행 전에 멈췄을 수도 있다. </li><li>결과를 모르는 상태에서 같은 차감이나 결제를 다시 실행하면 2번 처리할 수 있다. </li><li>주문마다 고유 ID를 부여하고 DB의 처리 기록으로 이미 완료된 주문인지 확인하여 같은 요청을 다시 실행하더라도 재고가 중복 차감되지 않도록 구현한다.</li></ul>
 <h2 id="lesson-5">5. 실제 장애 시간은 어떻게 확인할까?</h2>
-<p>감지 시간을 5초에서 3초로 바꾸면 전체 복구도 반드시 2초 줄어들까? 아니다. 다른 Sentinel의 승인, 복제 Redis의 역할 변경, 앱에서 B의 주소 조회와 새 연결까지 각각 시간이 든다. 너무 짧게 감지하도록 설정하면 잠깐 느려진 서버를 고장 났다고 잘못 판단할 수 있다.</p>
-<ul class="study-points"><li>로그를 볼 때 앱의 첫 요청 실패, Sentinel의 SDOWN과 ODOWN, 전환 승인, 새 원본 역할 확인, 앱에서 실제 첫 주문 성공 시간을 나눠 기록한다. </li><li>Pub/Sub은 이벤트를 받겠다고 신청한 프로그램에게 변화 알림을 보내는 기능이다. </li><li>연결이 끊긴 동안 놓친 알림이 자동으로 다시 오지는 않는다.</li></ul>
-<ul class="study-points"><li>SENTINEL MASTER는 감시 그룹의 상태, SENTINEL GET-MASTER-ADDR-BY-NAME은 현재 원본 주소를 읽는 명령이다. </li><li>SENTINEL CKQUORUM은 장애에 동의하고 전환을 승인할 Sentinel 수가 충분한지 확인한다. </li><li>이 명령만으로 실제 전환에 성공했다는 뜻은 아니다. </li><li>SENTINEL FAILOVER는 강제로 전환을 요청하는 명령이므로 자동 감지 시험과 구별한다.</li></ul>
-<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">실습: 현재 주 서버 주소와 장애 판단 조건 확인</h2><p class="redis-lab-link"><a href="/posts/redis-study-09.html#section-7">Sentinel 실습 환경 준비 (09편) →</a></p><p>09편의 격리 Sentinel 실습을 준비한 뒤 읽기 전용 조회만 사용한다. 아래 예시는 강제 전환하지 않고 현재 구성을 확인하는 것이다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL MASTER logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>flags, ip, port 등</p><p>이 Sentinel이 알고 있는 주 서버의 IP 주소, 포트, 장애 여부 등을 읽는다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL CKQUORUM logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK 또는 NOQUORUM</p><p>감시자가 현재 장애 판단과 전환 승인에 필요한 수를 확보할 수 있는지 확인한다. OK가 반환돼도 실제 새 주 서버 전환이 성공한 것은 아니다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>현재 주소</p><p>전환 전과 후에 같은 감시 그룹을 조회해 현재 포트가 어떻게 바뀌었는지 확인한다.</p></li></ol><div class="redis-lab-conclusion"><p>실제 자동 전환은 심화 로컬 실습에서 직접 만든 primary에 대해 진행한다. 장애 감지 시간과 새 역할 선정 시간, 앱 재연결 시간을 따로 기록한다. S1/S2/S3이 각자 무엇을 보는지 확인하면 단순히 down-after-milliseconds만 줄여도 전체 장애 시간이 줄어들 것이라는 오해를 피할 수 있다.</p></div></section>
-<p><code>SENTINEL MASTER</code>는 이 Sentinel이 알고 있는 감시 대상 상태를, <code>SENTINEL GET-MASTER-ADDR-BY-NAME</code>은 현재 주소를 조회하는 명령이다. <code>SENTINEL CKQUORUM</code>은 감시자 수와 통신 상태 등 장애 판단 및 승인 조건을 점검할 뿐 실제 전환 완료를 보장하지 않는다. <code>SENTINEL FAILOVER</code>를 실행하면 운영자가 강제로 전환을 요청하는 시험이므로 주 서버를 종료하고 자동 전환을 확인하는 시험과는 구분한다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>0초: 앱에서 기존 원본 A에 연결하지 못함
-5초: Sentinel이 장애 판단 및 전환 승인
-8초: 복제 서버 B가 새 원본이 됨
-13초: 앱이 B에 연결해 첫 주문이 성공함</code></pre><section class="try-it" id="lesson-check"><h3>B에 직접 쓸 수 있으면 모든 앱의 복구도 끝났을까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>앱별 연결과 성공 기록도 확인한다</summary><p><strong>맞습니다.</strong> 앱마다 오래된 연결을 정리하는 시점이 다를 수 있습니다.</p></details><details name="choice" class="choice"><summary>전환 완료 로그 한 줄이면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> B가 준비됐다는 사실만으로 앱이 B를 사용하고 있는지 알 수 없습니다.</p></details></section><a class="continue" href="/posts/redis-study-11.html">다음 글 · Redis Sentinel: 로그인은 되는데 왜 서버 전환은 실패할까? →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle">전환까지 걸린 시간과 앱이 다시 동작하는 시간은 왜 다를까?</p>
-<p>단계를 나누면 서버 복구와 연결 복구, 복제 서버 준비 상황을 구분할 수 있다.</p>
+<p>down-after-milliseconds를 5,000에서 3,000으로 변경하면 Sentinel 하나가 원본 장애로 표시하는 데 필요한 응답 단절 시간 조건은 2초 줄어든다. 그러나 다른 Sentinel의 장애 판단과 전환 실행 승인, 복제 Redis 역할 변경, 앱의 주소 조회와 연결까지 걸리는 시간이 있으므로 전체 주문 중단 시간은 반드시 2초 줄어들지 않는다. 너무 작은 값은 잠시 응답이 지연된 정상 Redis를 장애라고 판단할 가능성도 높인다.</p>
+<ul class="study-points"><li>로그에서 앱의 첫 요청 실패 시각, Sentinel의 SDOWN(개별 장애 판단), ODOWN(공동 장애 판단), 전환 실행 승인, B의 원본 역할 확인, 앱의 첫 쓰기 요청 성공 시각을 각각 기록한다.</li><li>Pub/Sub은 구독 명령(SUBSCRIBE 등)을 사용해 특정 채널의 메시지를 받는 연결을 등록하면, 발행된 새 메시지를 해당 연결로 전달하는 기능이다. Sentinel은 원본 역할 변경 등의 상태 이벤트를 이 방식으로 확인할 수 있게 제공한다.</li><li>Pub/Sub은 구독 연결이 끊긴 동안 발행한 이벤트를 별도 로그에 저장했다가 그 구독자에게 자동으로 다시 전달하지 않는다.</li></ul>
+<ul class="study-points"><li>SENTINEL MASTER는 Sentinel이 아는 지정 감시 그룹의 상태를, SENTINEL GET-MASTER-ADDR-BY-NAME은 현재 원본 Redis의 IP 주소와 포트를 반환하는 명령이다.</li><li>SENTINEL CKQUORUM은 이 Sentinel이 알고 있는 다른 Sentinel의 수와 통신 상태를 기준으로 원본 장애 판단 및 실제 전환 실행 승인에 필요한 수의 응답을 확보할 수 있는지 검사한다.</li><li>이 명령만으로 실제 전환에 성공했다는 뜻은 아니다. </li><li>SENTINEL FAILOVER는 강제로 전환을 요청하는 명령이므로 자동 감지 시험과 구별한다.</li></ul>
+<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">실습: 현재 주 서버 주소와 장애 판단 조건 확인</h2><p class="redis-lab-link"><a href="/posts/redis-study-09.html#section-7">Sentinel 실습 환경 준비 (09편) →</a></p><p>09편의 격리 Sentinel 실습을 준비한 뒤 읽기 전용 조회만 사용한다. 아래 예시는 강제 전환하지 않고 현재 구성을 확인하는 것이다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL MASTER logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>flags, ip, port 등</p><p>이 Sentinel이 알고 있는 주 서버의 IP 주소, 포트, 장애 여부 등을 읽는다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL CKQUORUM logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK 또는 NOQUORUM</p><p>현재 Sentinel 구성에서 장애 판단에 필요한 quorum 및 전환 승인에 필요한 수의 응답을 얻을 수 있는지 검사한다. OK를 반환해도 새 원본 후보가 있거나 실제 역할 변경이 성공했다는 뜻은 아니다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME logistics-main</code></div><p class="redis-lab-expected"><strong>예상: </strong>현재 주소</p><p>전환 전과 후에 같은 감시 그룹을 조회해 현재 포트가 어떻게 바뀌었는지 확인한다.</p></li></ol><div class="redis-lab-conclusion"><p>실제 자동 전환은 별도 로컬 실습용 원본 Redis를 정상 종료해서 확인한다. 각 Sentinel의 상태 확인 응답 기록, 공동 장애 판단 및 승인, 새 원본 Redis의 역할 변경, 앱의 연결 변경을 구분해 시간을 기록한다. 장애 감지 시간 조건을 낮추는 것만으로 전체 주문 중단 시간이 줄어드리라 가정하지 않는다.</p></div></section>
+<p><code>SENTINEL MASTER</code>는 이 Sentinel이 알고 있는 감시 대상 상태를, <code>SENTINEL GET-MASTER-ADDR-BY-NAME</code>은 현재 주소를 조회하는 명령이다. <code>SENTINEL CKQUORUM</code>은 감시자 수와 통신 상태 등 장애 판단 및 승인 조건을 점검할 뿐 실제 전환 완료를 보장하지 않는다. <code>SENTINEL FAILOVER</code>를 실행하면 운영자가 강제로 전환을 요청하는 시험이므로 주 서버를 종료하고 자동 전환을 확인하는 시험과는 구분한다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>0초: 앱이 기존 원본 A에 쓰기 요청을 보내다 연결 오류 발생
+5초: Sentinel이 A의 장애 판단 및 실제 전환 실행 승인 조건 충족
+8초: Sentinel이 복제 서버 B에 역할 변경 명령을 보내 B가 원본으로 동작함
+13초: 앱이 B의 주소를 조회하고 연결·인증한 뒤 첫 주문 요청 성공</code></pre><section class="try-it" id="lesson-check"><h3>B에 직접 쓸 수 있으면 모든 앱의 복구도 끝났을까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>앱별 연결과 성공 기록도 확인한다</summary><p><strong>맞습니다.</strong> 앱마다 이전 원본에 향하던 TCP 연결을 종료하고 새 원본으로 접속하는 시간이 다를 수 있습니다.</p></details><details name="choice" class="choice"><summary>전환 완료 로그 한 줄이면 충분하다</summary><p><strong>다시 생각해 보세요.</strong> B가 준비됐다는 사실만으로 앱이 B를 사용하고 있는지 알 수 없습니다.</p></details></section><a class="continue" href="/posts/redis-study-11.html">다음 글 · Redis Sentinel: 로그인은 되는데 왜 서버 전환은 실패할까? →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle">전환까지 걸린 시간과 앱이 다시 동작하는 시간은 왜 다를까?</p>
+<p>Sentinel의 장애 판단 및 원본 역할 변경이 완료되는 시간, 앱이 새 원본에 접속해 명령을 처리하는 시간, 나머지 복제 서버까지 동기화되는 시간을 따로 확인한다.</p>
 <p class="note">아래 시각은 예시다. 로컬 시험 범위와 실제 확인한 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-7">실습 환경 준비</a> · <a href="#worked-example">사용자가 겪은 중단을 5초로 보고해도 될까?</a> · <a href="#section-17">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">고객이 주문하지 못한 시간은 어떻게 잴까?</a></li>
 <li><a href="#section-2">장애를 발견한 뒤 새 Redis에 연결되기까지</a></li>
 <li><a href="#section-3">현재 쓰기 서버와 감시자 상태 조회하기</a></li>
@@ -35,12 +35,12 @@
 <li><a href="#section-5">Sentinel 상태를 읽는 명령과 설정을 바꾸는 명령</a></li>
 <li><a href="#section-6">역할 변경 알림을 받으면 무엇을 확인할까?</a></li>
 <li><a href="#section-7">실습 준비 · Sentinel과 데이터 서버 연결 확인</a></li>
-<li><a href="#section-8">주문 요청이 실패하고 다시 성공할 때까지 따라가기</a></li>
+<li><a href="#section-8">주문 요청이 실패한 뒤 새 원본에서 성공할 때까지</a></li>
 <li><a href="#section-9">로그를 읽어 어느 단계에서 멈췄는지 찾기</a></li>
 <li><a href="#section-10">감지 시간을 줄이면 고객은 더 빨리 주문할까?</a></li>
 <li><a href="#section-11">Java 예제: 단계마다 걸린 시간 계산하기</a></li>
 <li><a href="#section-12">Sentinel 조회 명령은 어떤 질문에 답할까?</a></li>
-<li><a href="#section-13">Java 예제: 알려 준 주소가 실제 원본인지 확인</a></li>
+<li><a href="#section-13">Java 예제: 조회한 주소의 Redis가 원본 역할인지 확인</a></li>
 <li><a href="#section-14">강제 전환 시험과 자동 장애 전환 시험의 차이</a></li>
 <li><a href="#section-15">알림을 놓쳐도 새 주 서버를 어떻게 찾을까?</a></li>
 <li><a href="#section-16">이전 주 서버 A가 돌아올 때 확인할 것</a></li>
@@ -49,19 +49,19 @@
 <li><a href="#section-18">몇 초 기다리면 전환이 끝났다고 볼 수 있을까?</a></li>
 <li><a href="#section-19">새 Redis로 전환됐는데 아직 확인할 일이 있을까?</a></li>
 <li><a href="#section-20">공식 문서와 참고 자료</a></li></ol></details></aside><h3>1. 장애 판단과 기본 조회</h3><details class="redis-topic"><summary><h2 id="section-1">고객이 주문하지 못한 시간은 어떻게 잴까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>10시 정각 주문 요청이 실패했다. </li><li>10시 00분 08초에 Sentinel은 B가 새 원본이 되었다고 기록했지만 고객은 13초에 첫 주문이 성공했다. </li><li>그러면 고객은 13초 동안 주문하지 못했다. </li><li>서버 역할을 바꾼 시간과 고객의 서비스가 돌아온 시간은 다를 수 있다. </li><li>아래 시간은 시계가 같다고 가정한 예시다.</li></ul>
-<table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>10시 00분 05초</td><td>승격된 노드가 자신을 primary로 보고한다.</td></tr>
-<tr><td>10시 00분 07초</td><td>앱이 Sentinel에서 새 주소를 얻는다.</td></tr>
-<tr><td>10시 00분 12초</td><td>연결 풀 교체 후 첫 검수 요청이 완료된다.</td></tr></tbody></table>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>10시 정각 주문 요청이 실패했다. </li><li>10시 00분 08초에 B가 새 원본으로 변경됐다는 Sentinel 기록이 있고, 앱의 첫 주문 처리 성공은 10시 00분 13초라고 하자.</li><li>그러면 고객은 13초 동안 주문하지 못했다. </li><li>Sentinel의 역할 변경 완료와 고객의 주문 요청 성공은 다른 작업이므로 각 시간이 다를 수 있다.</li><li>아래 표는 별도의 12초 복구 사례로, 각 서버의 시계가 같다고 가정한 학습용 예시다.</li></ul>
+<table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>10시 00분 05초</td><td>ROLE 또는 INFO를 통해 복제 Redis가 새 원본 역할임을 확인한다.</td></tr>
+<tr><td>10시 00분 07초</td><td>앱이 Sentinel에 주소 조회 명령을 보내 새 원본의 IP 주소와 포트를 받는다.</td></tr>
+<tr><td>10시 00분 12초</td><td>앱의 Redis 연결을 교체한 뒤 첫 검수 요청이 성공한다.</td></tr></tbody></table>
 <details><summary>기존 실습에서 확인한 범위</summary><p>로컬에서는 Redis 7.2.5에서 주 서버를 정상 종료했더니 복제 서버가 자동으로 주 서버가 되는지, 이전 서버가 다시 돌아와 복제하는지 확인했다. 주소 조회 전용 계정으로 조회는 허용되고 강제 전환은 거부되는지도 시험했다. <a href="/learning/redis/sentinel-checks.json">로컬 Sentinel 통합 시험</a></p>
 <p>실제 호스트 장애, 네트워크 단절, 정전, Spring 클라이언트의 재연결은 이 시험에서 확인하지 않았다. Java 예제는 소스 파일 일치와 컴파일, 독립 main 실행 결과를 따로 기록했다. <a href="/learning/redis/expansion-code-checks.json">Java 예제 검사</a></p></details>
-<ul class="study-points"><li>SDOWN은 감시자 1개가 원본에서 답을 받지 못했다고 판단한 상태, ODOWN은 필요한 수의 감시자가 동의한 상태다. </li><li>B가 원본이라고 확인됐어도 앱은 옛 A 주소로 재시도하거나 신규 주소에서 인증 및 네트워크 오류를 겪을 수 있다. </li><li>각 상태와 앱의 실제 성공을 구별한다.</li></ul>
+<ul class="study-points"><li>SDOWN은 Sentinel 1개가 원본에서 유효 응답을 받지 못해 장애 상태로 표시한 상태다. ODOWN은 해당 원본을 장애로 판단한 Sentinel 수가 quorum 조건을 충족한 상태다.</li><li>B의 원본 역할이 확인됐더라도 앱은 이전 원본 A 주소로 명령을 보내거나 B에 연결할 때 네트워크 및 인증 오류가 생겨 주문 요청을 처리하지 못할 수 있다.</li><li>각 상태와 앱의 실제 성공을 구별한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">장애를 발견한 뒤 새 Redis에 연결되기까지</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>A에 연락한 S1이 5초 동안 유효한 답을 받지 못하면 혼자 장애라고 표시할 수 있다(SDOWN). </li><li>quorum을 2로 설정하고 S2도 A가 장애라고 동의하면 여러 감시자의 장애 판단(ODOWN)이 성립한다. </li><li>그 다음 실제 전환을 맡을 Sentinel을 과반수 등의 조건에 따라 정한다. </li><li>B를 새 원본으로 바꾸고 다른 복제 서버에 B를 복사하라고 안내하며 앱에 새 주소를 알려 준다.</li></ul>
-<p>고객 입장에서는 앱이 B에 연결하고 실제 주문을 처리할 때 복구가 느껴진다. 로그에서 각 단계의 끝난 시각을 나눠 확인할 수 있다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>S1이 A에 상태 조회 명령을 주기적으로 전송해 5초 동안 유효한 응답을 받지 못하면 A를 SDOWN 상태로 표시할 수 있다.</li><li>quorum이 2이고 S2도 A에 장애가 있다고 보고하면 두 Sentinel의 장애 판단으로 ODOWN 조건이 성립한다.</li><li>그 이후 누구에게 실제 역할 변경 명령을 실행할지 정하기 위해 전환 승인 요청을 보내 과반수 등의 승인 조건을 충족해야 한다.</li><li>승인된 Sentinel이 B에 원본 역할 변경 명령을 전송하고, 다른 복제 서버가 새 원본 B의 명령을 받도록 복제 대상을 변경한다. 앱이 현재 주소를 조회하면 B의 주소를 반환한다.</li></ul>
+<p>고객의 주문 요청 성공 여부는 앱이 B에 실제 연결해 필요한 쓰기 명령을 성공적으로 실행했는지로 확인한다. 각 장애 판단·승인·역할 변경 및 주문 성공 로그를 비교해 걸린 시간을 기록한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-3">현재 쓰기 서버와 감시자 상태 조회하기</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>Sentinel에게 '지금 어느 Redis에 주문을 보낼까?'라고 물어보려면 SENTINEL GET-MASTER-ADDR-BY-NAME 뒤에 그룹 이름을 넣는다. </li><li>SENTINEL MASTERS는 감시하는 모든 그룹, SENTINEL MASTER 이름은 특정 그룹의 상태, SENTINEL REPLICAS 이름은 데이터 복제 서버 목록, SENTINEL SENTINELS 이름은 다른 감시자 목록을 알려 준다. </li><li>이 명령들은 상태를 조회하며 역할을 바꾸지는 않는다.</li></ul>
-<p>운영 그래프나 로그에 주소, 서버 역할, 상태 표시(flags), 장애 판단에 필요한 감시자 수(quorum), 발견한 감시자 수, 최근 응답 시각을 남기면 좋다. 실제 필요한 항목만 고른다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>현재 원본 Redis의 주소를 조회하려면 Sentinel에 SENTINEL GET-MASTER-ADDR-BY-NAME과 감시 그룹 이름을 전송한다.</li><li>SENTINEL MASTERS는 감시하는 모든 그룹, SENTINEL MASTER 이름은 특정 그룹의 상태, SENTINEL REPLICAS 이름은 데이터 복제 서버 목록, SENTINEL SENTINELS 이름은 다른 감시자 목록을 알려 준다. </li><li>이 명령들은 상태를 조회하며 역할을 바꾸지는 않는다.</li></ul>
+<p>운영 로그에서 Sentinel 주소, 감시 그룹 이름, Redis 역할, 장애 상태 표시(flags), quorum 값, 다른 Sentinel 수 및 최근 응답 정보를 기록하면 어떤 조건을 충족하지 않았는지 확인할 수 있다.</p>
 <pre><code class="language-bash">redis-cli -p 26379 SENTINEL MASTERS
 redis-cli -p 26379 SENTINEL MASTER logistics-main
 redis-cli -p 26379 SENTINEL CKQUORUM logistics-main
@@ -69,7 +69,7 @@ redis-cli -p 26380 SENTINEL GET-MASTER-ADDR-BY-NAME logistics-main
 redis-cli -p 26381 SENTINEL GET-MASTER-ADDR-BY-NAME logistics-main
 </code></pre>
 <p>이름은 Redis에 저장한 키나 DNS 이름이 아니라 Sentinel에 감시 그룹을 등록할 때 지정한 이름이다. 예를 들어 logistics-main을 사용한다면 Spring에서도 같은 이름으로 조회해야 한다.</p>
-<p>다른 감시 그룹 이름을 질의하면 원하는 주소를 얻지 못한다. 조회한 주소를 계속 기억하고 사용하면 장애 전환 뒤에는 복제 서버에 쓰기를 보내거나 연결이 끊어질 수 있다.</p>
+<p>다른 감시 그룹 이름을 조회하면 원하는 Redis 주소를 반환받지 못한다. 한번 반환받은 주소를 고정해 계속 연결하면 장애 전환 뒤 그 Redis가 복제 서버로 변경됐거나 연결 불가능한 상태일 수 있다.</p>
 <p>Sentinel 지원 클라이언트가 기존 연결 실패와 역할 변경을 감지하고 새 주소를 다시 찾는지 사용하는 라이브러리로 시험한다.</p>
 </div></details><h3>2. 전환 실습과 변경 시 주의</h3><details class="redis-topic"><summary><h2 id="section-4">실습: 주 서버 종료 후 새 주 서버 확인</h2>
 </summary><div class="redis-topic-body"><ul class="study-points"><li>09편에서 만든 테스트 Redis A는 6379, 복제 Redis들은 6380과 6381 포트를 쓰고 Sentinel은 26379~26381 포트를 쓰는 구성이다. </li><li>실습 전에 현재 주 서버가 정말 6379인지 조회하고 그 테스트 프로그램만 정상 종료한다. </li><li>전원 장애가 아니라 Redis 프로세스 종료 시험이다. </li><li>파일 저장을 끈 연습 환경이며 재시작 후 데이터 보존을 시험하는 것도 아니다.</li></ul>
@@ -82,22 +82,22 @@ tail -f "$LAB/26379/sentinel.log"
 # 시간이 지난 후 각 Sentinel에서 다시 조회한다.
 redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME logistics-main
 </code></pre>
-<ul class="study-points"><li>복제 서버 6380 또는 6381 중 선택된 서버가 주 서버가 되고 Sentinel의 현재 주소가 바뀔 것으로 예상한다. </li><li>어떤 포트가 될지는 상태, 우선순위, 복제 정도에 따라 달라진다. </li><li>로그의 <code>+sdown</code>은 장애 의심, <code>+odown</code>은 공동 장애 판단, <code>+switch-master</code>는 새 주 서버 주소가 바뀌었다는 알림이다. </li><li>정확한 이름과 순서는 버전에 따라 다르므로 로그 1줄로 전체 전환 완료를 판단하지 않는다.</li></ul>
-<ul class="study-points"><li>새 주소에 <code>ROLE</code>을 실행해 역할을 확인하고 실제 실습용 읽기와 쓰기를 확인한다. </li><li>종료했던 6379를 같은 설정으로 다시 시작하면 B를 복제하는 서버가 되는지도 관찰한다. </li><li>예전 주 서버가 바로 주도권을 되찾는 것은 아니다. </li><li>다시 데이터를 복사하는 동안 지연과 네트워크 사용량도 확인한다.</li></ul>
+<ul class="study-points"><li>복제 서버 6380 또는 6381 중 선택된 서버가 주 서버가 되고 Sentinel의 현재 주소가 바뀔 것으로 예상한다. </li><li>어떤 포트가 될지는 상태, 우선순위, 복제 정도에 따라 달라진다. </li><li>로그의 <code>+sdown</code>은 Sentinel 1개의 장애 판단, <code>+odown</code>은 quorum 조건으로 공동 장애 판단 성립, <code>+switch-master</code>는 Sentinel이 현재 원본 주소를 변경했다는 이벤트다.</li><li>이벤트 이름과 발생 순서는 버전 및 실행 조건에 따라 다를 수 있다. 새 주소 변경 이벤트만으로 앱이 새 원본에 연결해 명령을 완료했다고 판단하지 않는다.</li></ul>
+<ul class="study-points"><li>새 주소에 <code>ROLE</code>을 실행해 역할을 확인하고 실제 실습용 읽기와 쓰기를 확인한다. </li><li>종료했던 포트 6379의 Redis를 같은 설정으로 다시 실행하고 ROLE 및 INFO replication으로 해당 Redis가 새로운 원본의 복제 서버가 되었는지 확인한다.</li><li>이전 원본 Redis의 프로세스가 다시 시작되더라도 자동으로 이전 원본 역할을 되찾지는 않는다.</li><li>이전 원본이 새 원본으로부터 전체 또는 부분 재동기화를 하는 동안 복제 지연, 네트워크 사용량과 CPU·RAM도 확인한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-5">Sentinel 상태를 읽는 명령과 설정을 바꾸는 명령</h2>
 </summary><div class="redis-topic-body"><ul class="study-points"><li>감시 상태를 읽는 SENTINEL MASTER와 설정을 직접 바꾸는 SENTINEL SET을 혼동하지 말자. </li><li>SENTINEL SET은 특정 감시 그룹의 설정을, SENTINEL CONFIG SET은 지원되는 전역 설정을 변경한다. </li><li>버전마다 지원이 다를 수 있다.</li></ul>
-<ul class="study-points"><li>S1에서 장애 감지 시간을 바꿨다고 S2와 S3도 자동으로 같은 시간이 되는 것은 아니다. </li><li>새 원본 주소를 서로 알리는 일과 사람이 정한 운영 설정을 모든 Sentinel에 배포하는 일은 별개다. </li><li>변경 대상마다 적용한 값을 다시 조회한다.</li></ul>
+<ul class="study-points"><li>S1에서 장애 감지 시간을 바꿨다고 S2와 S3도 자동으로 같은 시간이 되는 것은 아니다. </li><li>새 원본 주소가 변경된 사실을 Sentinel끼리 전달하는 기능과 관리자가 설정한 장애 판단 시간 및 정책값을 Sentinel마다 변경하는 작업은 별개다.</li><li>변경 대상마다 적용한 값을 다시 조회한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-6">역할 변경 알림을 받으면 무엇을 확인할까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>Sentinel이 switch-master라는 새 원본 알림을 보낼 때, 앱이 알림을 받겠다고 연결된 상태여야 받아볼 수 있다. </li><li>이런 기능이 Pub/Sub이다. </li><li>앱이 꺼져 있으면 알림을 놓칠 수 있고 나중에 자동으로 다시 전달되지는 않는다. </li><li>알림이 없었다고 전환이 없었다고 단정하지 않는다. </li><li>현재 주소와 역할을 직접 조회한다.</li></ul>
-<ul class="study-points"><li>웹훅은 변화가 생겼을 때 외부 HTTP 주소로 알려 주는 요청이다. </li><li>웹훅 전송 실패와 Redis 장애는 다른 일이다. </li><li>알림이 중복으로 와도 동일한 조치를 반복하지 않도록 하고 인증 정보를 로그에 노출하지 않는다. </li><li>주소 변경과 재연결은 Sentinel을 지원하는 검증된 Redis 라이브러리를 사용한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Sentinel의 switch-master 이벤트를 Pub/Sub으로 수신하려면 해당 채널을 구독한 연결이 이벤트 발행 당시 유지되고 있어야 한다.</li><li>이 기능은 채널에 이벤트를 발행하는 프로그램과 해당 이벤트를 구독하는 프로그램 사이에서 메시지를 전달하는 Pub/Sub 방식이다.</li><li>앱의 구독 연결이 끊겨 있던 동안 발행된 Pub/Sub 메시지는 앱이 접속할 때 자동으로 재전송되지 않는다.</li><li>알림이 없었다고 전환이 없었다고 단정하지 않는다. </li><li>Sentinel에 현재 원본 주소 조회 명령을 보내고 해당 Redis의 ROLE을 조회한다.</li></ul>
+<ul class="study-points"><li>웹훅은 특정 사건이 발생하면 미리 지정한 외부 HTTP 주소로 요청을 전송하여 그 사건을 전달하는 방식이다.</li><li>웹훅 HTTP 요청이 실패했다고 해당 Redis의 원본 역할 변경 자체가 실패했다고 판단해서는 안 된다.</li><li>알림이 중복으로 와도 동일한 조치를 반복하지 않도록 하고 인증 정보를 로그에 노출하지 않는다. </li><li>주소 변경과 재연결은 Sentinel을 지원하는 검증된 Redis 라이브러리를 사용한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-7">실습 환경 준비</h2>
 </summary><div class="redis-topic-body"><ul class="study-points"><li>이 글은 09편의 Redis 3개와 Sentinel 3개 테스트 서버를 이어서 쓴다. </li><li>실제 업무 Redis에 실행하지 않는다. </li><li>현재 원본 주소와 테스트 Sentinel 포트를 확인한 뒤 명령을 시작하자.</li></ul>
-<p>참고: <a href="/posts/redis-study-09.html#section-7">09편의 공통 실습 준비</a>.</p></div></details><h3>3. 장애 시간 계산과 클라이언트 확인</h3><details class="redis-topic"><summary><h2 id="section-8">주문 요청이 실패하고 다시 성공할 때까지 따라가기</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>출고 조회 앱이 A에 연결하다 응답을 기다리는 시간 제한(timeout)을 넘겼다고 하자. </li><li>Sentinel은 아직 A가 멈췄다고 결론 내리기 전일 수도 있다. </li><li>앱은 이미 고객에게 실패를 알려 주었지만 Redis의 역할 변경은 아직 진행 중이다.</li></ul>
+<p>참고: <a href="/posts/redis-study-09.html#section-7">09편의 공통 실습 준비</a>.</p></div></details><h3>3. 장애 시간 계산과 클라이언트 확인</h3><details class="redis-topic"><summary><h2 id="section-8">주문 요청이 실패한 뒤 새 원본에서 성공할 때까지</h2>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>출고 조회 앱이 A에 연결하다 응답을 기다리는 시간 제한(timeout)을 넘겼다고 하자. </li><li>이 순간 Sentinel은 아직 A로부터 유효한 응답이 없는 시간이 장애 판단 조건을 만족하지 않았을 수 있다.</li><li>앱은 고객에게 조회 실패 오류를 응답했지만 Sentinel은 아직 기존 원본의 장애 판단, 승인 또는 역할 변경을 진행 중일 수 있다.</li></ul>
 <table>
 <thead>
 <tr>
-<th>상대 시점</th>
+<th>장애 이후 순서</th>
 <th>Sentinel 관찰</th>
 <th>클라이언트 관찰</th>
 <th>해석</th>
@@ -107,41 +107,41 @@ redis-cli -p 26379 SENTINEL GET-MASTER-ADDR-BY-NAME logistics-main
 <td>T0</td>
 <td>아직 기존 primary를 가리킴</td>
 <td>한 요청에서 timeout</td>
-<td>명령 미실행 여부는 모름</td>
+<td>기존 명령이 Redis에서 실행됐는지 알 수 없음</td>
 </tr>
 <tr>
 <td>T1</td>
-<td>한 감시자의 SDOWN</td>
+<td>Sentinel 1개의 개별 장애 판단(SDOWN)</td>
 <td>기존 연결 반복 실패</td>
 <td>감시자 1대의 장애 판단</td>
 </tr>
 <tr>
 <td>T2</td>
 <td>공동 장애 판단 및 전환 담당자 선택</td>
-<td>새 연결도 실패할 수 있음</td>
-<td>판단과 전환 수행이 진행 중</td>
+<td>새 TCP 연결 시도도 실패할 수 있음</td>
+<td>ODOWN과 전환 실행 승인 절차 진행 중</td>
 </tr>
 <tr>
 <td>T3</td>
 <td>INFO로 새 주 서버 역할을 확인</td>
-<td>일부 클라이언트가 새 주소 발견</td>
-<td>서버 전환과 클라이언트 전환이 겹침</td>
+<td>일부 앱이 Sentinel에서 새 원본 주소를 조회함</td>
+<td>B의 역할 변경 직후 앱은 아직 연결 교체 중일 수 있음</td>
 </tr>
 <tr>
 <td>T4</td>
-<td>감시자들이 같은 새 주소를 안내</td>
-<td>새 연결의 조회 성공</td>
-<td>서비스 회복 증거 확보</td>
+<td>Sentinel들의 주소 조회 결과가 B로 일치</td>
+<td>B의 새 연결에서 실제 조회 성공</td>
+<td>해당 앱의 조회 요청은 새 Redis에서 정상 처리됨</td>
 </tr>
 <tr>
 <td>T5</td>
-<td>나머지 replica 재구성</td>
+<td>다른 복제 Redis가 B를 원본으로 복제하도록 설정</td>
 <td>정상 성공률 유지</td>
-<td>필요한 복제 서버가 정상 동작하는지 확인</td>
+<td>필요한 복제본이 새로운 원본에 정상 연결하고 변경 명령을 처리하는지 확인</td>
 </tr>
 </tbody></table>
 <p>아래 표의 시각은 순서를 설명하는 예시다. 실측 기록은 아니다. 실제 로그에서는 네트워크 지연과 서버마다 시계가 조금씩 다른 상태도 고려해야 한다.</p>
-<p>로그에는 실제 시각과 요청이 걸린 시간, 여러 프로그램에서 같은 요청을 찾을 수 있는 요청 ID(correlation ID)를 남긴다. 전체 시간이 아니라 어느 단계에서 지연이 생겼는지 찾기 위한 방법이다.</p>
+<p>서버 로그에 요청 시각, 처리 시간과 각 프로그램의 로그를 같은 주문 요청으로 연결할 수 있게 하는 ID(correlation ID)를 남긴다. 이렇게 각 로그를 비교해 어느 작업에 오래 걸렸는지 찾을 수 있다.</p>
 <h3>Spring에서 새 primary에 다시 연결할 때 필요한 처리</h3>
 <pre><code class="language-java">// 라이브러리 구현을 대체하는 코드가 아닌 장애 처리 상태 모델이다.
 enum RedisPathState {
@@ -149,29 +149,29 @@ enum RedisPathState {
     VERIFYING_ROLE, RECONNECTING, RECOVERED, DEADLINE_EXCEEDED
 }
 </code></pre>
-<ul class="study-points"><li><code>REQUEST_UNCERTAIN</code>은 응답을 못 받았지만 서버가 쓰기를 실행했는지 모르는 상태다. </li><li>예를 들어 출고 수량에 <code>INCR</code>로 1을 더하고 응답이 끊겼다면 다시 INCR했을 때 1이 중복으로 더해질 수 있다. </li><li>원래 주문 ID가 기록돼 있는지 확인하고 재실행해도 중복되지 않도록 처리한다. </li><li>단순 재연결과 업무 요청 재실행은 다른 작업이다.</li></ul>
-<p>클라이언트는 Sentinel에서 현재 주 서버 정보를 다시 얻고 실제로 연결한 곳이 쓰기를 받을 역할인지 확인한다.</p>
-<p>Sentinel 1대에 연결할 수 없다면 다른 주소(seed, 처음 접속할 감시자 주소)를 시도해야 한다. 예전 주 서버 주소만 계속 재시도하면 새 주 서버 B가 이미 정상이어도 주문은 계속 실패한다.</p>
+<ul class="study-points"><li><code>REQUEST_UNCERTAIN</code>은 응답을 못 받았지만 서버가 쓰기를 실행했는지 모르는 상태다. </li><li>예를 들어 출고 수량에 <code>INCR</code>로 1을 더하고 응답이 끊겼다면 다시 INCR했을 때 1이 중복으로 더해질 수 있다. </li><li>고유 주문 ID를 실제 업무 DB 기록으로 조회하여 이전 명령을 다시 실행해야 할지 판단하고 중복 실행을 막도록 구현한다.</li><li>단순 재연결과 업무 요청 재실행은 다른 작업이다.</li></ul>
+<p>Redis 클라이언트가 Sentinel에 현재 원본 주소 조회 명령을 다시 보내고, 반환한 Redis에 연결한 뒤 역할 정보와 실제 쓰기 요청을 확인한다.</p>
+<p>첫 Sentinel 주소로 접속할 수 없다면 설정한 다른 Sentinel 주소로 연결해 원본 주소를 조회할 수 있어야 한다. 이전 원본 A 주소에만 계속 연결하면 B가 새 원본 역할로 정상 실행 중이어도 주문은 실패한다.</p>
 <p>실제로 사용하는 라이브러리 버전에서 연결 시간 제한, 재연결, 이전 연결 풀 폐기와 새 연결 만들기가 어떻게 동작하는지 시험한다.</p>
-<h3>운영 API 출력에서 다음 행동을 고르기</h3>
-<ul class="study-points"><li><code>CKQUORUM</code>이 실패했는데 복제 서버는 정상이라면 먼저 감시자 간 통신과 발견한 감시자 수를 확인한다. </li><li>강제로 복제 서버를 주 서버로 바꾸면 원인을 놓치고 다른 주 서버와 쓰기가 겹칠 수 있다. <code>CKQUORUM</code>이 성공했더라도 승격 조건에 맞는 복제 서버가 없을 수 있다. </li><li>후보의 장애 상태와 주 서버와 끊긴 시간을 확인한다.</li></ul>
+<h3>Sentinel 조회 결과에 따라 장애의 원인을 확인하는 방법</h3>
+<ul class="study-points"><li><code>CKQUORUM</code>이 실패했는데 복제 서버가 정상 실행 중이라면 서로 연결 가능한 Sentinel 수와 조회된 다른 Sentinel 목록을 확인한다.</li><li>원본 장애 판단이나 다른 Sentinel의 통신 조건을 확인하지 않고 B의 역할을 강제로 변경하면, 여전히 실행 중인 이전 원본에서도 쓰기 요청을 받아 데이터가 서로 달라질 수 있다. <code>CKQUORUM</code>이 성공해도 역할 변경 가능한 복제 Redis가 존재하는지 별도 확인한다.</li><li>후보의 장애 상태와 주 서버와 끊긴 시간을 확인한다.</li></ul>
 <p>복제 서버 우선순위(priority)와 인증도 확인한다. 새 주소를 받았는데 앱만 실패한다면 앱 계정의 ACL(접근 권한), Sentinel이 알려준 실제 주소, 네트워크, 클라이언트 설정이 원인일 수 있다.</p>
-<ul class="study-points"><li><code>SENTINEL FAILOVER</code>를 실행했다면 수동 강제 전환이라고 기록한다. </li><li>자동 장애 감지와 승인 조건 전체를 검증한 것이 아니다. </li><li>기존 주 서버가 멀쩡한 상태에서 수행한 강제 Sentinel 전환도 Cluster에서 별도로 제공하는 정상 협력형 전환의 무손실 절차로 생각하지 않는다.</li></ul>
+<ul class="study-points"><li><code>SENTINEL FAILOVER</code>를 실행했다면 수동 강제 전환이라고 기록한다. </li><li>자동 장애 감지와 승인 조건 전체를 검증한 것이 아니다. </li><li>원본이 응답하는 상태에서 실행한 SENTINEL FAILOVER는 복제 서버가 원본의 최근 복제 오프셋까지 데이터를 수신하고 처리하도록 기존 원본이 협력하는 Redis Cluster의 정상 수동 전환과도 다른 기능이다.</li></ul>
 <h3>감시자 수를 바꾸는 작업의 완료 조건</h3>
-<p>새 Sentinel을 추가할 때는 현재 주 서버를 가리키도록 초기 설정한다. 기존 감시자들이 새 감시자를 발견했는지 확인한 뒤 다음 감시자를 추가한다.</p>
-<p>Sentinel을 제거할 때는 해당 프로세스를 끄는 것과 나머지 Sentinel이 기억하고 있는 멤버 목록을 정리하는 일이 다르다. 사용하지 않는 감시자나 복제 서버 정보가 즉시 사라진다고 가정하지 않는다.</p>
-<p>RESET은 기존 발견 정보를 지우고 다시 채우도록 할 수 있는 상태 변경 명령이다. 감시자가 실제로 어떤 서버를 알고 있는지 확인하고 승인된 절차에 따라 각 인스턴스에 적용한다.</p>
-<p>전환 후 3가지를 확인한다. 여러 Sentinel이 새 주 서버를 같은 주소로 안내하는지, 여러 앱 서버에서 연결해 실제 업무 명령이 성공하는지 확인한다.</p>
-<ul class="study-points"><li>마지막으로 필요한 복제 서버 수가 B를 제대로 복제하는지 확인한다. </li><li>주소만 바뀌어도 앱이 연결하지 못할 수 있다. </li><li>앱이 성공해도 복제 서버가 부족하면 다음 장애에 대비가 안 된 상태일 수 있다.</li></ul>
+<p>새 Sentinel을 추가할 때 현재 원본의 실제 IP 주소와 포트를 초기 설정에 지정한다. 기존 Sentinel의 SENTINEL SENTINELS 조회로 새 Sentinel을 발견했는지 확인한 뒤 다음 Sentinel을 추가한다.</p>
+<p>Sentinel을 제거할 때 해당 운영 프로세스를 종료하더라도 다른 Sentinel이 관리하는 발견된 Sentinel 목록에는 해당 주소가 남아 있을 수 있다. 따라서 목록 및 구성원을 정리하는 절차를 별도로 수행해야 한다.</p>
+<p>SENTINEL RESET은 해당 Sentinel의 감시 그룹에서 발견한 다른 Sentinel 및 복제 서버 정보를 초기화하고 다시 발견하게 할 수 있는 상태 변경 명령이다. 각 인스턴스가 실제로 알고 있는 데이터 Redis 및 다른 Sentinel 목록을 조회하고 승인된 운영 절차에 따라 실행한다.</p>
+<p>전환 후 다음 3가지를 확인한다. 첫째, 여러 Sentinel에서 같은 새 원본 주소를 반환하는가? 둘째, 각 앱 서버가 반환 주소에 연결해 실제 쓰기·읽기 명령을 처리하는가?</p>
+<ul class="study-points"><li>셋째, 필요한 복제 서버 수가 B에 연결되어 초기 데이터 복원을 완료했고 새 변경 명령을 계속 수신해 실행하는가?</li><li>Sentinel에 등록된 주소가 새 원본으로 변경됐더라도 각 앱이 해당 Redis 주소에 실제 연결하지 못하면 그 앱의 요청은 실패한다.</li><li>앱의 쓰기 명령이 새 원본에서 성공해도 필요한 복제 서버가 아직 초기 데이터를 복원하는 중이라면 새 원본의 추가 장애 시 최근 변경을 잃을 가능성이 있다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-9">로그를 읽어 어느 단계에서 멈췄는지 찾기</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>Sentinel 로그를 보고 원본 전환이 어디에서 늦어졌는지 확인하자. </li><li>제일 먼저 한 Sentinel의 장애 판단(SDOWN)을 찾고 다른 Sentinel이 동의한 상태(ODOWN), 실제 전환 담당자의 승인, 새 Redis의 역할 변경, 새 원본 주소 알림(switch-master), 앱의 재연결을 찾아 시간을 비교한다. </li><li>로그 이름과 정확한 순서는 Redis 버전과 상황에 따라 달라질 수 있다.</li></ul>
-<ul class="study-points"><li>switch-master가 찍혀도 다른 복제 서버가 새 원본의 데이터를 받는 중일 수 있다. </li><li>앱이 주문을 처리할 수 있더라도 다음 장애에 대비할 복제 서버 수가 충분한지 확인한다. </li><li>감시자마다 기록 시각이 다를 수 있으니 컴퓨터 주소, 프로그램, 감시 그룹, 시각을 함께 남겨 어느 감시자의 판단인지 확인한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Sentinel 로그를 보고 원본 전환이 어디에서 늦어졌는지 확인하자. </li><li>개별 Sentinel이 원본을 장애로 표시한 SDOWN 로그, quorum 조건을 충족한 ODOWN 로그, 실제 전환 실행 승인 기록, B에 전환 명령을 보내고 원본 역할을 확인한 기록, switch-master 이벤트와 앱의 새 연결·업무 요청 성공 시간을 비교한다.</li><li>로그 이름과 정확한 순서는 Redis 버전과 상황에 따라 달라질 수 있다.</li></ul>
+<ul class="study-points"><li>switch-master 이벤트의 발생 시각 이후에도 다른 복제 Redis는 B에서 전체 RDB 데이터를 받거나 이전 변경 명령을 실행하는 중일 수 있다.</li><li>앱이 새 B Redis에서 주문을 처리하더라도 필요한 복제 서버 수와 각 서버의 실제 복제 오프셋 및 연결 상태를 따로 확인한다.</li><li>감시자마다 기록 시각이 다를 수 있으니 컴퓨터 주소, 프로그램, 감시 그룹, 시각을 함께 남겨 어느 감시자의 판단인지 확인한다.</li></ul>
 <table>
 <thead>
 <tr>
 <th>종류</th>
 <th>이 단계의 질문</th>
-<th>증거의 예</th>
+<th>조회 값이나 로그의 예</th>
 <th>이것만으로 완료라 할 수 없는 것</th>
 </tr>
 </thead>
@@ -179,82 +179,82 @@ enum RedisPathState {
 <td>관찰</td>
 <td>유효 응답이 사라졌는가?</td>
 <td>특정 Sentinel의 SDOWN·응답 기록</td>
-<td>공동 판단과 승격</td>
+<td>공동 장애 판단 조건과 실제 원본 역할 변경</td>
 </tr>
 <tr>
 <td>판단</td>
-<td>장애 판단·수행 권한이 충족됐는가?</td>
+<td>원본 장애 판단 조건 및 전환 실행 승인 조건이 성립했는가?</td>
 <td>ODOWN·선출 관련 로그</td>
-<td>적격 후보의 실제 승격</td>
+<td>복제 Redis가 실제 원본 역할로 변경됐는지</td>
 </tr>
 <tr>
 <td>실행</td>
 <td>후보에 역할 변경을 요청했는가?</td>
-<td>후보 선택·전환 시도</td>
-<td>요청이 적용됐는가</td>
+<td>새 원본 선택 및 역할 변경 명령 전송 로그</td>
+<td>복제 Redis가 명령을 처리해 원본 역할로 변경됐는지</td>
 </tr>
 <tr>
 <td>확인</td>
-<td>새 노드가 primary로 동작하는가?</td>
+<td>새 Redis에서 ROLE 또는 INFO를 조회했을 때 원본으로 표시되는가?</td>
 <td>INFO·ROLE·전환 상태</td>
-<td>애플리케이션의 새 연결</td>
+<td>앱이 새 Redis에 접속했는지</td>
 </tr>
 <tr>
-<td>안내·서비스</td>
-<td>새 주소를 발견하고 요청이 성공하는가?</td>
-<td>주소 질의·클라이언트 로그·업무 결과</td>
-<td>필요한 복제 서버 수와 모든 기능의 정상</td>
+<td>앱 연결 및 요청 실행</td>
+<td>앱이 새 IP 주소와 포트로 접속하여 실제 명령에 성공했는가?</td>
+<td>Sentinel 주소 조회·클라이언트 연결 로그·실제 업무 결과</td>
+<td>필요한 복제 서버가 모두 동기화됐는지와 다른 업무 요청들도 성공하는지</td>
 </tr>
 </tbody></table>
 </div></details><details class="redis-topic"><summary><h2 id="section-10">감지 시간을 줄이면 고객은 더 빨리 주문할까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>원본 A가 응답하지 않을 때 5초 동안 기다리도록 설정하면 Sentinel은 그 뒤 A의 장애를 의심한다. </li><li>down-after-milliseconds는 그 대기 시간을 나타낸다. </li><li>장애 뒤 서비스를 얼마 안에 다시 열어야 하는지 정한 목표(RTO)와는 다른 설정이다.</li></ul>
-<ul class="study-points"><li>0초에 주문 실패, 5초에 감지, 7초에 전환 승인, 9초에 새 원본 확인, 12초에 앱이 새 주소 발견, 14초에 첫 주문 성공, 30초에 필요한 복제 서버가 전부 정상 복제를 회복했다고 가정하자. </li><li>감지에는 5초, 새 원본까지 9초, 첫 주문까지 14초, 복제 준비까지 30초가 걸렸다. </li><li>실제 측정에서 단계가 겹치거나 다시 시도할 수 있으므로 각 사건의 시작과 완료 시각을 직접 기록한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>down-after-milliseconds를 5,000으로 지정하면 Redis로부터 유효한 응답이 없는 상태가 5초를 넘었을 때 Sentinel이 해당 Redis를 장애 상태로 표시할 수 있다.</li><li>down-after-milliseconds는 그 대기 시간을 나타낸다. </li><li>RTO는 장애 발생 후 업무 서비스를 다시 사용할 수 있을 때까지 허용할 최대 시간을 정한 목표다. Sentinel의 유효 응답 대기 시간과는 다르다.</li></ul>
+<ul class="study-points"><li>0초에 주문 요청 실패, 5초에 최초 장애 판단, 7초에 전환 실행 승인, 9초에 B의 원본 역할 확인, 12초에 앱의 새 원본 주소 조회, 14초에 첫 주문 성공, 30초에 필요한 복제 서버가 초기 데이터 복원 및 이후 변경 명령 처리를 완료했다고 가정하자.</li><li>감지에는 5초, 새 원본까지 9초, 첫 주문까지 14초, 복제 준비까지 30초가 걸렸다. </li><li>실제 측정에서 단계가 겹치거나 다시 시도할 수 있으므로 각 사건의 시작과 완료 시각을 직접 기록한다.</li></ul>
 <table>
 <thead>
 <tr>
 <th align="right">가상 시각</th>
 <th>사건</th>
-<th>줄일 시간을 찾는 관점</th>
+<th>해당 시간을 줄이기 위해 확인할 사항</th>
 </tr>
 </thead>
 <tbody><tr>
 <td align="right">0초</td>
 <td>첫 사용자 실패</td>
-<td>실제 영향 시작을 어떻게 관측했나</td>
+<td>실제 주문 요청에서 실패 응답이 처음 기록된 시간은 언제인가?</td>
 </tr>
 <tr>
 <td align="right">5초</td>
 <td>장애 감지</td>
-<td>응답 기준과 관찰 간격은 어떤가</td>
+<td>down-after-milliseconds 설정과 Sentinel 상태 확인 응답 간격은 얼마인가?</td>
 </tr>
 <tr>
 <td align="right">7초</td>
-<td>수행 실행 승인</td>
-<td>감시자 통신과 승인 조건은 충분한가</td>
+<td>전환 실행 승인</td>
+<td>Sentinel끼리 TCP 접속할 수 있고 quorum 및 과반수 등의 승인 조건을 충족하는가?</td>
 </tr>
 <tr>
 <td align="right">9초</td>
 <td>primary 역할 확인</td>
-<td>후보의 준비와 제어 명령은 정상인가</td>
+<td>복제 Redis의 상태가 새 원본 역할로 변경 가능한지, 역할 변경 명령이 실행됐는지 확인</td>
 </tr>
 <tr>
 <td align="right">12초</td>
 <td>클라이언트 새 주소 발견</td>
-<td>재발견 주기와 실패 처리 경로는 어떤가</td>
+<td>앱이 이전 Redis 연결의 실패를 감지하고 Sentinel에서 새 주소를 다시 조회하는 데 얼마나 걸리는가?</td>
 </tr>
 <tr>
 <td align="right">14초</td>
 <td>첫 업무 쓰기 성공</td>
-<td>새 연결·인증·요청 재개는 정상인가</td>
+<td>B에 새 TCP 연결 및 인증 후 실제 쓰기 명령을 실행하는 데 얼마나 걸리는가?</td>
 </tr>
 <tr>
 <td align="right">30초</td>
-<td>필요한 필요한 복제 서버 수 회복</td>
-<td>재동기화와 자원 여유는 충분한가</td>
+<td>필요한 복제 서버들의 초기 동기화 완료</td>
+<td>전체 데이터 복원 및 복제 명령 전송에 걸린 시간과 CPU·RAM·네트워크 사용량 확인</td>
 </tr>
 </tbody></table>
 </div></details><details class="redis-topic"><summary><h2 id="section-11">Java 예제: 단계마다 걸린 시간 계산하기</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>Java 코드로 시간이 얼마나 걸렸는지 계산해 보자. </li><li>0초에 오류가 났고 8초에 새 원본, 13초에 첫 주문 성공이라면 앱의 첫 회복까지 13초가 걸렸다. </li><li>아래 코드는 실제 Redis를 실행하지 않고 주어진 사건의 시간을 밀리초로 받아 차이를 계산한다. </li><li>실제 장애 로그의 시계 차이, 누락된 기록, 동시에 일어난 작업은 별도로 고려해야 한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Java 코드로 시간이 얼마나 걸렸는지 계산해 보자. </li><li>0초에 첫 주문 요청 실패, 8초에 B의 원본 역할 확인, 13초에 첫 주문 성공이라면 해당 요청이 처음 실패하고 다시 성공하기까지 13초가 걸렸다.</li><li>아래 코드는 실제 Redis를 실행하지 않고 주어진 사건의 시간을 밀리초로 받아 차이를 계산한다. </li><li>실제 장애 로그의 시계 차이, 누락된 기록, 동시에 일어난 작업은 별도로 고려해야 한다.</li></ul>
 <pre><code class="language-java">public final class SentinelFailoverTimelineLesson {
     record Timeline(long impactStart, long detected, long authorized,
                     long promoted, long discovered, long firstWrite,
@@ -294,33 +294,33 @@ enum RedisPathState {
 }
 </code></pre>
 <p>예제에서는 모든 사건이 정해진 순서대로 일어났다고 가정한다. 실제 서비스에서는 서버의 시계 차이, 동시에 발생한 작업, 누락된 로그도 고려해야 한다.</p>
-<p>이 코드로 확인하는 것은 새 주 서버가 만들어질 때까지의 시간, 앱의 첫 쓰기 성공까지의 시간, 복제 서버의 준비까지의 시간이 다르다는 관계다. 실제 RTO를 잰 결과는 아니다.</p>
+<p>예제 코드에서는 원본 역할 변경, 앱의 첫 쓰기 성공, 필요한 복제 서버 동기화 완료까지의 시간을 각각 계산한다. 실제 장애 복구 시간을 측정한 결과는 아니다.</p>
 <p>첫 주문 1건이 성공해도 다른 Spring 서버들은 계속 이전 주소를 사용하고 있을 수 있다. 모든 서비스의 연결과 명령, 오류율, 중요 재고 값 등을 확인하고 전체 복구 시각은 따로 기록한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-12">Sentinel 조회 명령은 어떤 질문에 답할까?</h2>
 </summary><div class="redis-topic-body"><ul class="study-points"><li>현재 주문을 받을 Redis 주소가 궁금하면 GET-MASTER-ADDR-BY-NAME, 어떤 상태인지 궁금하면 MASTER, 복제 서버 목록을 보고 싶다면 REPLICAS, 다른 Sentinel 목록을 보려면 SENTINELS를 사용한다. </li><li>CKQUORUM은 현재 장애 판단과 전환 승인에 필요한 감시자 수가 충분한지 확인한다.</li></ul>
-<ul class="study-points"><li>주소를 받았더라도 실제 데이터 Redis에 ROLE을 보내 원본 역할인지 보고 앱에서 접속해 본다. </li><li>복제 서버 목록에 등장한다고 새 원본으로 바꿀 수 있는 모든 조건이 맞는 것은 아니다. </li><li>CKQUORUM이 성공해도 후보의 CPU, RAM, 인증 및 앱 연결은 검사하지 않는다. </li><li>필요한 조회 정보와 시각만 기록하고 비밀번호나 전체 설정을 공개 로그에 남기지 않는다. </li><li>자동 파서는 줄 순서나 공백이 바뀌어도 읽을 수 있도록 실제 출력 형식을 확인한다.</li></ul>
+<ul class="study-points"><li>Sentinel의 주소 응답을 받은 후 해당 Redis에 실제로 연결하여 ROLE 명령으로 원본 역할인지 확인한다.</li><li>복제 서버 목록에 등장한다고 새 원본으로 바꿀 수 있는 모든 조건이 맞는 것은 아니다. </li><li>CKQUORUM이 성공해도 후보의 CPU, RAM, 인증 및 앱 연결은 검사하지 않는다. </li><li>필요한 조회 정보와 시각만 기록하고 비밀번호나 전체 설정을 공개 로그에 남기지 않는다. </li><li>조회 결과를 프로그램에서 파싱할 때 표시 줄의 순서나 공백만 가정하지 말고 사용하는 Redis 버전의 실제 응답 형식을 확인한다.</li></ul>
 <table>
 <thead>
 <tr>
 <th>물어보려는 것</th>
-<th>조회의 출발점</th>
+<th>Sentinel에 보낼 조회 명령</th>
 <th>후속 확인</th>
 </tr>
 </thead>
 <tbody><tr>
 <td>현재 primary 주소</td>
 <td>GET-MASTER-ADDR-BY-NAME</td>
-<td>받은 주소의 역할과 연결·인증 가능 여부</td>
+<td>반환된 Redis 주소에 연결 및 인증한 뒤 ROLE과 쓰기 성공 여부 확인</td>
 </tr>
 <tr>
 <td>감시 그룹 상태</td>
 <td>MASTER</td>
-<td>플래그의 의미와 실제 노드 상태</td>
+<td>상태 표시(flags)와 실제 Redis 및 Sentinel 접속 상태</td>
 </tr>
 <tr>
 <td>알려진 replica</td>
 <td>REPLICAS</td>
-<td>승격 가능 여부, 자원과 연결 상태</td>
+<td>새 원본 변경 가능 조건, CPU·RAM·디스크와 네트워크 연결 상태</td>
 </tr>
 <tr>
 <td>발견한 감시자 목록</td>
@@ -328,14 +328,14 @@ enum RedisPathState {
 <td>다른 감시자의 조회 결과와 통신 상태</td>
 </tr>
 <tr>
-<td>실제 서비스 회복</td>
+<td>실제 주문 요청 재개 확인</td>
 <td>애플리케이션 결과</td>
-<td>여러 인스턴스와 업무 조건</td>
+<td>앱 서버별 새 Redis 연결 여부·요청 성공률·대표 주문 값 확인</td>
 </tr>
 </tbody></table>
-</div></details><details class="redis-topic"><summary><h2 id="section-13">Java 예제: 알려 준 주소가 실제 원본인지 확인</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>Sentinel S1이 A 주소를 알려 준 직후 B가 새 원본으로 바뀌었다고 하자. </li><li>앱이 A에 연결할 때는 이미 복제 서버일 수 있다. </li><li>따라서 새 주소를 알려 주는 데이터와 실제 연결한 Redis의 역할을 함께 확인한다. </li><li>ROLE은 Redis가 현재 원본인지 복제 서버인지 말해 주는 명령이다. </li><li>아래 Java 모델은 이미 같은 감시 그룹의 후보 주소와 역할을 알아냈다고 가정해 선택하는 예제이며 실제 네트워크와 재연결을 구현하지 않는다.</li></ul>
-<p>직접 모든 재연결 규칙을 구현하려면 공식 Sentinel 클라이언트 명세를 확인해야 한다. 일반적으로는 Sentinel을 지원하는 검증된 드라이버를 사용한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-13">Java 예제: 조회한 주소의 Redis가 원본 역할인지 확인</h2>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Sentinel S1이 원본 주소로 A의 IP 주소와 포트를 반환한 직후 B가 새 원본으로 변경됐다고 하자.</li><li>앱이 A에 연결할 때는 이미 복제 서버일 수 있다. </li><li>따라서 반환된 IP 주소에 연결했을 때 ROLE 등의 명령으로 해당 Redis의 실제 역할을 확인한다.</li><li>ROLE은 해당 Redis가 현재 원본인지 복제 서버인지 등 역할 정보를 조회하는 명령이다.</li><li>아래 Java 예제는 같은 감시 그룹에 속하는 Redis의 주소와 역할을 이미 조회했다는 가정에서 원본 역할인 서버를 선택한다. 실제 TCP 연결, 인증 및 재연결을 구현한 것은 아니다.</li></ul>
+<p>직접 주소 조회와 재연결 처리를 구현할 때는 공식 Sentinel 클라이언트 명세를 확인해야 한다. 일반적으로는 Sentinel을 지원하는 Redis 클라이언트 라이브러리를 사용한다.</p>
 <p>아래 Java 예제는 이미 주소와 역할을 조사했다고 가정한 서버 목록에서 원하는 역할인 서버를 고르는 모형이다. 실제 네트워크나 인증, 재연결은 구현하지 않았다.</p>
 <pre><code class="language-java">import java.util.List;
 
@@ -376,57 +376,57 @@ public final class SentinelDiscoveryValidationLesson {
     }
 }
 </code></pre>
-<p>서버가 주 서버라고 응답했어도 실제 쓰기 전에 다른 서버로 전환될 수 있다. 따라서 명령 오류를 처리하고 새 주소를 다시 찾는 기능도 필요하다.</p>
-<p>이 예제를 그대로 운영 클라이언트로 사용하지 않는다. 실제 라이브러리가 연결을 유지할 시간과 오류 시 재시도하는 순서를 사용하는 버전에서 확인한다.</p>
-<p>또한 후보 중 PRIMARY라고 응답하는 서버 아무 곳이나 연결한다고 정당한 주 서버라는 보장이 있는 것은 아니다. 예제에서는 올바른 Sentinel 감시 그룹에서 얻은 후보만 입력했다고 가정한다.</p>
+<p>서버가 ROLE 조회에서 원본이라고 응답한 뒤 실제 앱이 SET 명령을 실행하기 전에 장애 전환이 발생할 수도 있다. READONLY, 연결 오류 등을 처리하고 Sentinel로 원본 주소를 다시 조회하는 방법도 필요하다.</p>
+<p>이 예제를 운영 Redis 클라이언트로 바로 쓰지 않는다. 실제 라이브러리의 연결 재사용, 주소 재조회, 오류 처리 및 명령 재시도 동작을 사용하는 버전에서 확인한다.</p>
+<p>Redis가 원본 역할이라고 응답하는 사실만으로 해당 감시 그룹의 올바른 원본이라는 뜻은 아니다. 이 예제는 정상 Sentinel 조회로 알아낸 같은 감시 그룹의 주소 목록을 입력했다고 가정한다.</p>
 <p>출처를 모르는 서버를 모아서 응답 문자열을 검사하는 것으로 실제 주 서버를 결정하는 알고리즘은 아니다.</p>
 </div></details><h3>4. 전환 시험, 알림과 재복제</h3><details class="redis-topic"><summary><h2 id="section-14">강제 전환 시험과 자동 장애 전환 시험의 차이</h2>
-</summary><div class="redis-topic-body"><p>SENTINEL FAILOVER를 실행해 A가 정상인데도 B를 새 원본으로 만드는 것은 강제 전환 시험이다. A를 종료한 뒤 Sentinel이 스스로 응답 끊김을 발견하고 다른 감시자의 동의와 승인을 얻는 자동 전환 시험과 다르다.</p>
-<ul class="study-points"><li>강제 전환이 성공했다고 자동 감지나 Sentinel끼리의 통신이 정상이라는 뜻은 아니다. </li><li>시험 시작 조건, 감지와 승인, B의 역할 변경 및 앱 재연결을 나눠 기록한다. </li><li>앱은 주소를 조회할 권한만 필요할 수 있으므로 관리자 계정이 아닌 운영에 필요한 권한으로도 시험한다. </li><li>감시자 한 곳의 설정이 바뀌어도 필요한 나머지 서버에서 실제 설정값을 확인한다.</li></ul>
+</summary><div class="redis-topic-body"><p>A가 정상 실행 중일 때 SENTINEL FAILOVER로 B를 원본으로 바꾸는 시험은 관리 명령에 의한 강제 전환 시험이다. 원본 A를 종료해 Sentinel이 상태 확인 응답 단절을 발견하고 다른 Sentinel의 장애 판단 및 전환 승인 조건을 충족하는 자동 전환 시험과 다르다.</p>
+<ul class="study-points"><li>강제 전환이 성공했다고 자동 감지나 Sentinel끼리의 통신이 정상이라는 뜻은 아니다. </li><li>시험 시작 조건, 감지와 승인, B의 역할 변경 및 앱 재연결을 나눠 기록한다. </li><li>앱은 보통 Sentinel에서 원본 주소를 조회하기 위한 권한만 필요하므로 실제 앱의 제한된 계정으로 주소 조회 및 전환 뒤 연결을 시험한다.</li><li>감시자 한 곳의 설정이 바뀌어도 필요한 나머지 서버에서 실제 설정값을 확인한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-15">알림을 놓쳐도 새 주 서버를 어떻게 찾을까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>Pub/Sub에서 알림을 받는 프로그램이 2초 동안 꺼져 있었다. </li><li>그 사이 A에서 B로 원본이 바뀌었어도 알림을 돌려받지 못할 수 있다. </li><li>현재 Sentinel에게 원본 주소를 직접 물어보고 Redis의 실제 역할을 확인한다. </li><li>알림을 받았을 때와 상관없이 일정 간격으로 조회하는 방법을 같이 쓸 수 있다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Pub/Sub의 특정 채널을 구독하던 프로그램이 2초 동안 종료되어 구독 연결도 없는 상황을 가정한다.</li><li>그동안 원본 주소가 A에서 B로 바뀌고 switch-master 이벤트가 발행돼도 프로그램이 다시 실행될 때 해당 이벤트가 재전송되지 않을 수 있다.</li><li>Sentinel에 현재 원본 주소 조회 명령을 다시 보내고 응답으로 받은 Redis의 역할을 ROLE로 확인한다.</li><li>알림을 받았을 때와 상관없이 일정 간격으로 조회하는 방법을 같이 쓸 수 있다.</li></ul>
 <ul class="study-points"><li>알림을 HTTP 또는 메신저로 전송하는 데 실패해도 Redis 역할 변경은 성공했을 수 있다. </li><li>반대로 알림은 성공했지만 앱 재연결이 실패할 수도 있다. </li><li>같은 알림이 다시 도착하거나 오래된 알림이 늦게 와도 옛 주소로 잘못 변경되지 않게 설계한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-16">이전 주 서버 A가 돌아올 때 확인할 것</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>A가 고장 나서 B가 새 원본이 됐다. </li><li>뒤늦게 A가 돌아오더라도 예전에 원본이었다는 이유로 자동으로 다시 원본이 되지는 않는다. </li><li>Sentinel은 보통 A가 새 원본 B의 데이터를 복제하도록 바꾼다.</li></ul>
-<ul class="study-points"><li>A가 혼자 받아 둔 주문과 B에서 새로 받은 주문을 Redis가 자동으로 합치는 것은 아니다. </li><li>A에만 있던 기록은 사라질 수 있으므로 실제 업무 기록과 비교해 누락된 주문을 처리한다. </li><li>A 포트에 접속이 된다고 복제가 완료됐다고 판단하지 않고 ROLE, 복제 대상, 연결, 전체 복사 진행 상태와 대표 값을 확인한다. </li><li>복제 중의 메모리, 네트워크, 응답 시간도 조사한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>기존 원본 Redis A에 장애가 발생해 복제 Redis B의 역할이 새 원본으로 변경됐다.</li><li>A를 다시 실행하면 자동으로 원래의 원본 역할로 돌아가지는 않는다.</li><li>Sentinel은 일반적으로 A에 새 원본 B의 IP 주소와 포트를 복제 대상으로 설정하는 REPLICAOF 명령을 전송한다. A는 B의 변경 기록을 수신하고 실행하는 복제 서버로 동작한다.</li></ul>
+<ul class="study-points"><li>A가 장애 전에 단독으로 처리한 변경 명령과 B가 새 원본으로 변경된 뒤 처리한 변경 명령을 Redis가 업무 번호 기준으로 자동 병합하지는 않는다.</li><li>A가 B의 데이터로 전체 재동기화되면 A에만 있던 기존 데이터가 대체될 수 있다. 업무 DB 및 주문 이벤트 이력과 비교해 누락 주문을 복구할 방법을 마련한다.</li><li>A의 IP 주소와 포트에 접속할 수 있다고 전체 복제가 완료된 뜻은 아니다. ROLE과 INFO replication으로 복제 대상 주소, 연결 상태, 초기 복원 진행 상태 및 오프셋 차이를 확인한다.</li><li>복제 중의 메모리, 네트워크, 응답 시간도 조사한다.</li></ul>
 </div></details><h2 id="worked-example">사용자가 겪은 중단을 5초로 보고해도 될까?</h2>
-<details class="question"><summary>풀이 보기</summary><div class="answer"><ul class="study-points"><li>10시 정각부터 첫 검수 성공까지는 12초다. </li><li>새 원본이 정해지는 데 5초, 앱이 새 주소를 찾아 접속하는 데 추가 7초가 걸렸다. </li><li>고객의 중단은 12초이며, 앱 연결 과정이 느렸다면 감지 시간을 줄이기보다 주소를 다시 찾고 연결을 바꾸는 경로부터 살펴본다.</li></ul>
+<details class="question"><summary>풀이 보기</summary><div class="answer"><ul class="study-points"><li>10시 정각부터 첫 검수 성공까지는 12초다. </li><li>B가 원본 역할로 변경되기까지 5초, 이후 앱이 새 원본 주소를 조회해 연결을 만들고 실제 검수 요청을 처리하는 데 7초가 더 걸렸다.</li><li>이 예에서 고객의 검수 요청 중단 시간은 12초다. 앱의 재연결 과정이 오래 걸렸다면 Sentinel의 장애 감지 시간을 변경하기보다 앱의 주소 재조회와 연결 교체에 걸린 시간을 살펴본다.</li></ul>
 </div></details>
 <h2 id="section-17">면접 질문과 답변</h2>
 
 <details class="question"><summary>SDOWN 로그가 보이면 장애 전환이 완료된 건가요?</summary><div class="answer">
 
-<ul class="study-points"><li>SDOWN은 Sentinel 1개가 원본에서 오랫동안 정상 응답을 받지 못했다고 판단한 상태다. </li><li>다른 Sentinel의 동의(ODOWN), 전환 승인과 새 원본 선택, 앱 재연결이 남아 있다. </li><li>B의 실제 역할과 주문 요청이 성공하는지도 확인해야 한다.</li></ul>
+<ul class="study-points"><li>SDOWN은 Sentinel 1개가 원본에서 오랫동안 정상 응답을 받지 못했다고 판단한 상태다. </li><li>원본 장애 판단에 필요한 quorum 조건(ODOWN), 실제 자동 전환 실행 승인, 복제 서버 선택 및 원본 역할 변경, 앱의 새 연결 작업이 남을 수 있다.</li><li>B의 실제 역할과 주문 요청이 성공하는지도 확인해야 한다.</li></ul>
 </div></details>
 
 <details class="question"><summary>장애 감지를 5초로 하면 고객도 5초 뒤 주문할 수 있을까?</summary><div class="answer">
 
-<ul class="study-points"><li>down-after 5초는 Sentinel이 유효 응답 없이 기다리는 시간이다. </li><li>장애 판단 후 다른 감시자의 승인, B의 역할 변경, 새 주소를 찾고 앱이 재접속하는 데 더 걸린다. </li><li>RTO는 고객의 서비스가 다시 정상화될 때까지 허용하는 전체 시간이다.</li></ul>
+<ul class="study-points"><li>down-after-milliseconds를 5,000으로 설정하면 Sentinel이 마지막 유효 응답을 받은 뒤 5초를 초과할 때 장애라고 판단할 수 있다.</li><li>이후 다른 Sentinel의 장애 판단 및 전환 승인, B의 실제 역할 변경과 앱의 주소 조회 및 연결 작업이 추가로 필요하다.</li><li>RTO는 고객의 서비스가 다시 정상화될 때까지 허용하는 전체 시간이다.</li></ul>
 </div></details>
 
 <details class="question"><summary>한 번 받은 원본 주소를 계속 사용해도 될까?</summary><div class="answer">
 
-<ul class="study-points"><li>현재 Sentinel이 아는 원본 주소를 반환한다. </li><li>그 답을 받은 뒤 전환이 일어나면 주소가 오래될 수 있다. </li><li>Sentinel을 지원하는 클라이언트가 연결 오류나 READONLY 오류 뒤 새 주소를 다시 찾고 기존 연결을 교체하는 과정을 시험한다.</li></ul>
+<ul class="study-points"><li>SENTINEL GET-MASTER-ADDR-BY-NAME은 조회받은 Sentinel이 알고 있는 현재 원본 Redis의 IP 주소와 포트를 반환한다.</li><li>그 응답을 받은 뒤 원본 Redis 역할이 변경되면 이전에 받은 주소로 쓰기 명령을 보내는 데 실패할 수 있다.</li><li>Sentinel을 지원하는 클라이언트가 연결 오류나 READONLY 오류 뒤 새 주소를 다시 찾고 기존 연결을 교체하는 과정을 시험한다.</li></ul>
 </div></details>
 
 <details class="question"><summary>CKQUORUM이 성공하면 무엇을 확인한 걸까?</summary><div class="answer">
 
-<p>CKQUORUM은 감시자가 알고 있는 Sentinel 수와 연락 상태가 장애 판단 및 전환 승인에 필요한 수를 충족하는지 검사한다. 새 원본 후보의 데이터와 쓰기 권한, 앱의 접속 가능성까지 확인하는 기능은 아니다.</p>
+<p>CKQUORUM은 조회받은 Sentinel이 현재 알고 있는 다른 Sentinel 수와 통신 상태를 기준으로 quorum 및 전환 실행 승인에 필요한 수의 응답을 확보할 수 있는지 검사한다. 역할을 변경할 복제 Redis의 데이터 상태, 필요한 명령 권한과 앱의 연결 가능성까지 검사하지는 않는다.</p>
 </div></details>
 
 <details class="question"><summary>SENTINEL FAILOVER로 자동 장애 감지까지 시험할 수 있을까?</summary><div class="answer">
 
-<ul class="study-points"><li>SENTINEL FAILOVER는 운영자가 강제 전환을 요청하는 명령이다. </li><li>A가 정말 멈춰서 Sentinel이 스스로 감지하고 동의하는 과정과 동일한 시험은 아니다. </li><li>테스트 서버의 정상 종료 후 자동 전환도 따로 시험한다.</li></ul>
+<ul class="study-points"><li>SENTINEL FAILOVER는 운영자가 강제 전환을 요청하는 명령이다. </li><li>원본 A가 멈췄을 때 Sentinel이 응답 단절을 검사하고 장애 판단 및 전환 승인 조건을 충족하는 자동 전환을 시험하는 절차와 다르다.</li><li>테스트 서버의 정상 종료 후 자동 전환도 따로 시험한다.</li></ul>
 </div></details>
 
 <details class="question"><summary>한 Sentinel의 SET 변경이 모든 곳에 배포되나요?</summary><div class="answer">
 
-<ul class="study-points"><li>S1에서 설정을 바꿨다고 S2와 S3에 자동으로 모두 적용되지는 않는다. </li><li>새 원본 주소가 바뀌었음을 서로 알리는 과정과 사람이 정한 운영 설정을 배포하는 과정은 다르다. </li><li>필요한 Sentinel에서 값을 변경한 뒤 각각 조회해 확인한다.</li></ul>
+<ul class="study-points"><li>S1에서 설정을 바꿨다고 S2와 S3에 자동으로 모두 적용되지는 않는다. </li><li>Sentinel끼리 새로운 원본 IP 주소를 전달하는 동작과 관리자가 설정한 운영 정책값을 각 Sentinel에 변경하는 작업은 다르다.</li><li>필요한 Sentinel에서 값을 변경한 뒤 각각 조회해 확인한다.</li></ul>
 </div></details>
 
 <details class="question"><summary>원본이 바뀌었다는 알림 뒤 다른 복제 서버도 준비됐을까?</summary><div class="answer">
 
-<ul class="study-points"><li>switch-master 알림은 새 원본 주소가 바뀌었다는 뜻이다. </li><li>나머지 복제 서버가 새 원본에서 데이터를 모두 받은 것은 아닐 수 있다. </li><li>고객 요청 성공과 다음 장애에 대비할 복제 서버 수를 따로 확인한다.</li></ul>
+<ul class="study-points"><li>switch-master 알림은 새 원본 주소가 바뀌었다는 뜻이다. </li><li>그 이벤트는 나머지 복제 Redis에서 새 원본의 RDB 데이터 복원과 그 이후 변경 명령의 실행이 모두 완료됐다는 뜻은 아니다.</li><li>앱의 명령 성공과 원본에 연결된 복제 서버 수 및 복제 오프셋 처리 상태를 각각 확인한다.</li></ul>
 </div></details>
 
 <details class="question"><summary>Pub/Sub 알림이 없으면 전환이 없었던 건가요?</summary><div class="answer">
@@ -436,27 +436,27 @@ public final class SentinelDiscoveryValidationLesson {
 
 
 <details class="redis-topic"><summary><h2 id="section-18">몇 초 기다리면 전환이 끝났다고 볼 수 있을까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>장애 전환을 요청한 다음 무조건 5초 기다린 뒤 주문을 보내는 프로그램을 생각해 보자. </li><li>B가 3초 만에 준비되면 2초를 불필요하게 기다리고, B가 8초에 준비되면 아직 원본이 없는데 주문을 보낼 수 있다. </li><li>실제 주소 및 ROLE을 확인하고 테스트 읽기와 쓰기에 성공할 때 준비 완료로 판단한다.</li></ul>
-<ul class="study-points"><li>예를 들어 최대 30초 동안 1초마다 다시 조회한다. </li><li>상태를 조회할 수 없다는 것은 아직 전환이 끝나지 않았다는 대답과 다르므로 마지막 오류를 구별해 기록한다. </li><li>진행 중인 전환을 강제로 다시 요청하면 작업이 겹칠 수 있다. </li><li>운영에서는 현재 상태를 읽고 진행 여부를 판단한 뒤 승인된 절차로 필요한 변경을 실행한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>장애 전환을 요청한 다음 무조건 5초 기다린 뒤 주문을 보내는 프로그램을 생각해 보자. </li><li>B가 3초 만에 원본으로 전환됐다면 추가 2초를 기다리게 된다. B가 원본이 되기까지 8초가 걸린다면 5초에 요청을 보내도 새 원본이 아직 준비되지 않아 실패할 수 있다.</li><li>Sentinel에서 현재 원본 주소를 조회하고 해당 Redis의 ROLE을 확인하며 실제 테스트용 읽기와 쓰기를 실행해 성공 여부를 검사한다.</li></ul>
+<ul class="study-points"><li>예를 들어 최대 30초 동안 1초마다 다시 조회한다. </li><li>조회 명령을 보내 응답을 받지 못한 것과 정상 응답에 아직 원본 역할 변경이 완료되지 않았다는 정보가 반환된 것은 다르다. 조회 여부와 마지막 오류를 각각 기록한다.</li><li>진행 중인 전환을 강제로 다시 요청하면 작업이 겹칠 수 있다. </li><li>운영에서는 현재 상태를 읽고 진행 여부를 판단한 뒤 승인된 절차로 필요한 변경을 실행한다.</li></ul>
 </div></details><h2 id="section-19">새 Redis로 전환됐는데 아직 확인할 일이 있을까?</h2>
 <details class="question"><summary>새 primary가 확인됐는데 사용자 오류가 계속되면 어디부터 볼까요?</summary><div class="answer">
 
-<ul class="study-points"><li>앱 오류가 A에서 발생하는지 B에서 발생하는지 주소부터 확인한다. </li><li>새 Sentinel 주소를 얻었는지, B 포트로 실제 연결되는지, 인증과 쓰기 권한이 맞는지 살핀다. </li><li>첫 주문 1건 성공 뒤에도 전체 앱 서버의 오류율과 중요한 주문 데이터, 응답 시간을 확인한다.</li></ul>
+<ul class="study-points"><li>실패한 앱 로그에서 실제 명령을 전송한 Redis의 IP 주소와 포트를 확인한다. 기존 A 주소인지 새 원본 B 주소인지 확인한다.</li><li>앱이 Sentinel에서 현재 새 원본 B의 IP 주소와 포트를 조회해 사용하는지, 그 주소로 TCP 연결과 인증이 가능한지, 실제 쓰기 명령 권한이 있는지 확인한다.</li><li>첫 주문 1건 성공 뒤에도 전체 앱 서버의 오류율과 중요한 주문 데이터, 응답 시간을 확인한다.</li></ul>
 </div></details>
 
 <details class="question"><summary>전환 승인 감시자는 충분한데 승격 후보가 0개라면?</summary><div class="answer">
 
-<ul class="study-points"><li>replica-priority가 0이면 그 복제 서버를 새 원본 후보에서 제외한다. </li><li>모든 복제 서버가 0이면 감시자 수가 충분해 CKQUORUM이 성공해도 승격할 후보가 없다. </li><li>후보의 설정, 자원, 권한과 네트워크를 확인하고 앱에서 새 서버에 접속할 수 있는지도 시험한다.</li></ul>
+<ul class="study-points"><li>replica-priority가 0이면 그 복제 서버를 새 원본 후보에서 제외한다. </li><li>모든 복제 서버의 replica-priority 설정이 0이면 감시자 수가 충분하여 CKQUORUM이 성공해도 원본으로 변경할 수 있는 복제 Redis가 없다.</li><li>복제 Redis의 우선순위와 연결 상태, 역할 변경 명령을 실행할 권한 및 새 원본 역할의 CPU·RAM·디스크 용량을 확인한다. 앱이 실제로 해당 주소로 접속할 수 있는지도 시험한다.</li></ul>
 </div></details>
 
 <details class="question"><summary>강제 전환과 원본 종료 실습을 같은 시험으로 보아도 될까?</summary><div class="answer">
 
-<ul class="study-points"><li>두 시험을 별도로 기록한다. </li><li>강제 전환은 역할 변경과 새 주소 찾기의 일부 경로를 확인하지만 원본이 멈췄을 때 자동 감지와 승인이 정상인지 확인하지는 않는다. </li><li>어느 조건에서 시작했고 어떤 단계가 성공했는지 각각 적는다.</li></ul>
+<ul class="study-points"><li>두 시험을 별도로 기록한다. </li><li>강제 전환은 역할 변경과 새 원본 주소 조회 과정의 일부를 검증한다. 원본 종료 시험은 실제 상태 확인 응답의 단절을 감지하고 자동 장애 판단 및 전환 실행 승인이 정상적으로 성립하는지를 확인한다.</li><li>어느 조건에서 시작했고 어떤 단계가 성공했는지 각각 적는다.</li></ul>
 </div></details>
 
 <details class="question"><summary>알림 수집 프로그램을 재시작한 뒤 현재 primary를 어떻게 확인하나요?</summary><div class="answer">
 
-<ul class="study-points"><li>알림 프로그램이 꺼진 동안 놓친 알림은 자동으로 다시 오지 않을 수 있다. </li><li>GET-MASTER-ADDR-BY-NAME으로 현재 원본 주소를 다시 찾고 직접 ROLE을 보내 원본인지 확인한다. </li><li>실제 주문 성공과 복제 서버 상태도 확인한다.</li></ul>
+<ul class="study-points"><li>알림 프로그램이 꺼진 동안 놓친 알림은 자동으로 다시 오지 않을 수 있다. </li><li>Sentinel에 GET-MASTER-ADDR-BY-NAME을 전송해 현재 원본의 IP 주소를 받고 해당 Redis에 직접 ROLE 명령을 보내 역할을 확인한다.</li><li>앱이 새 Redis 주소로 접속해 실제 주문 명령을 처리하는지, 다른 복제 Redis의 연결과 복제 오프셋도 검사한다.</li></ul>
 </div></details>
 
 <details class="redis-topic"><summary><h2 id="section-20">공식 문서와 참고 자료</h2>
