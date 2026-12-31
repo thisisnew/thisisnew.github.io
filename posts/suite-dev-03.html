@@ -1,20 +1,22 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="겹치는 지시를 줄이고 작업 4개를 독립된 스킬로 분리한 1월 22일 정리 기록."><title>INBOUND-AI-SUITE 개발기 03 · 3,532줄을 1,217줄로 줄인 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/suite-dev-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="겹치는 지시를 줄이고 작업 4개를 독립된 스킬로 분리한 1월 22일 정리 기록."><title>INBOUND-AI-SUITE 개발기 03 · 3,532줄을 1,217줄로 줄인 이유 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/suite-dev-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/dougle-dev.css"><link rel="stylesheet" href="/assets/study-visual.css"></head>
 <body data-series="suite">
 <main class="dougle-story">
 <a class="series-home" href="/?category=suite#archive">INBOUND-AI-SUITE 개발기 · 전체 목록 →</a>
 <header><p class="meta">INBOUND-AI-SUITE 개발기 03 / 03</p><h1>3,532줄을 1,217줄로 줄인 이유</h1></header>
 <article>
-<p><code>/work</code>를 만든 지 2주쯤 지나 파일을 다시 열어 보니 똑같은 지시가 여러 곳에 있었다. 티켓을 분석하는 방법을 단계별 설명 파일에도 적어 뒀고 담당 AI의 지시문 파일에도 적어 뒀다. 작업 절차가 바뀌면 파일 2개를 모두 바꿔야 한다. 한쪽을 고치는 것을 잊으면 AI가 서로 다른 내용의 지시를 받게 된다.</p>
-<p>1월 22일에 중복을 정리했다. 별도의 단계 설명 파일을 없애고 거의 비어 있던 지식 폴더도 삭제했다. 이때 파일은 26개에서 14개로, 글의 총 줄 수는 3,532줄에서 1,217줄로 줄었다.</p>
+<ul class="study-points"><li><code>/work</code>를 만든 지 2주쯤 지나 파일을 다시 열어 보니 똑같은 지시가 여러 곳에 있었다. </li><li>티켓을 분석하는 방법을 단계별 설명 파일에도 적어 뒀고 담당 AI의 지시문 파일에도 적어 뒀다. </li><li>작업 절차가 바뀌면 파일 2개를 모두 바꿔야 한다. </li><li>한쪽을 고치는 것을 잊으면 AI가 서로 다른 내용의 지시를 받게 된다.</li></ul>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>중복 지시를 합쳐 26개 파일 3,532줄에서 14개 파일 1,217줄로 줄였다.</li><li>각 단계를 스킬로 분리해 코드 검토만 따로 실행할 수 있게 했다.</li><li>폴더를 삭제했다면 해당 경로를 가리키는 지시가 남아 있는지도 확인해야 한다.</li></ul></div>
+<ul class="study-points"><li>1월 22일에 중복을 정리했다. </li><li>별도의 단계 설명 파일을 없애고 거의 비어 있던 지식 폴더도 삭제했다. </li><li>이때 파일은 26개에서 14개로, 글의 총 줄 수는 3,532줄에서 1,217줄로 줄었다.</li></ul>
 <h2>필요한 작업만 골라 실행할 수 있게 했다</h2>
-<p>코드 검토만 부탁하고 싶은 경우에도 원래는 티켓 분석부터 순서대로 시작해야 했다. 그래서 4단계를 따로 호출할 수 있게 분리했다. AI에게 특정 작업을 시킬 때 필요한 지시문과 참고 파일을 묶어 둔 것을 여기서는 스킬이라고 부른다. <code>/work</code>는 작업 메뉴를 보여 주는 명령으로 바꿨다. 코드를 검토할 것인지, 구현할 것인지 필요한 항목만 선택할 수 있다. 처음부터 끝까지 진행하고 싶다면 순서대로 선택하면 된다.</p>
-<p>또 AI가 어떤 역할을 맡을지는 에이전트 파일에 적고, 실제로 무엇을 어떤 순서로 수행해야 할지는 액션 파일에 적었다. 스킬 파일은 사용할 에이전트와 액션 파일을 지정한다. 같은 지시를 여러 파일에 적지 않기 위해서다.</p>
+<figure class="study-visual sv-branch"><figcaption>하나의 메뉴에서 필요한 지시만 실행하는 구조</figcaption><div class="sv-branch"><div class="sv-node"><span class="sv-node-label">/work 메뉴</span><span class="sv-node-detail">수행할 스킬을 고른다</span></div><div class="sv-branch-children" style="--sv-cols:2"><div class="sv-branch-lane"><div class="sv-edge"><span>담당 역할 연결</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">에이전트 파일</span><span class="sv-node-detail">누가 어떤 역할을 맡을지 정의</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>실행 절차 연결</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">액션 파일</span><span class="sv-node-detail">실제 작업과 순서를 정의</span></div></div></div></div><p class="sv-takeaway">스킬 파일은 에이전트와 액션 파일을 지정한다. 같은 지시를 여러 설명 파일에 반복하지 않도록 나눴다.</p></figure>
+<ul class="study-points"><li>코드 검토만 부탁하고 싶은 경우에도 원래는 티켓 분석부터 순서대로 시작해야 했다. </li><li>그래서 4단계를 따로 호출할 수 있게 분리했다. </li><li>AI에게 특정 작업을 시킬 때 필요한 지시문과 참고 파일을 묶어 둔 것을 여기서는 스킬이라고 부른다. <code>/work</code>는 작업 메뉴를 보여 주는 명령으로 바꿨다. </li><li>코드를 검토할 것인지, 구현할 것인지 필요한 항목만 선택할 수 있다. </li><li>처음부터 끝까지 진행하고 싶다면 순서대로 선택하면 된다.</li></ul>
+<ul class="study-points"><li>또 AI가 어떤 역할을 맡을지는 에이전트 파일에 적고, 실제로 무엇을 어떤 순서로 수행해야 할지는 액션 파일에 적었다. </li><li>스킬 파일은 사용할 에이전트와 액션 파일을 지정한다. </li><li>같은 지시를 여러 파일에 적지 않기 위해서다.</li></ul>
 <p>에이전트 이름은 꼼꼼한 BA(요구사항 분석 담당), 호기심 많은 탐험가, TDD 장인(테스트 코드를 먼저 써서 구현할 동작을 정하는 담당), 꼼꼼한 릴리스 매니저 4명이다.</p>
 <h2>삭제한 파일을 가리키는 지시가 남아 있었다</h2>
-<p>이번에 개발기를 쓰면서 확인해 보니 지식 폴더를 지웠는데도 액션 파일에는 그 폴더를 참고하라는 지시가 5곳 남아 있었다. 확인할 당시 공개 저장소에도 그대로였다. 파일을 없앴다고 끝이 아니라 다른 문서에서 없어진 파일을 읽으라는 지시까지 정리해야 한다는 것을 보여 준다.</p>
-<p>약 1개월 뒤 <a href="/?category=douglas#archive">DOUGLAS</a>를 만들기 시작했다. 역할을 나눠 에이전트에게 작업을 맡기는 건 비슷하다. INBOUND-AI-SUITE에서는 내가 메뉴에서 필요한 작업을 고르는 반면 DOUGLAS는 앱이 필요한 작업과 담당자를 고른다.</p>
+<ul class="study-points"><li>이번에 개발기를 쓰면서 확인해 보니 지식 폴더를 지웠는데도 액션 파일에는 그 폴더를 참고하라는 지시가 5곳 남아 있었다. </li><li>확인할 당시 공개 저장소에도 그대로였다. </li><li>파일을 없앴다고 끝이 아니라 다른 문서에서 없어진 파일을 읽으라는 지시까지 정리해야 한다는 것을 보여 준다.</li></ul>
+<ul class="study-points"><li>약 1개월 뒤 <a href="/?category=douglas#archive">DOUGLAS</a>를 만들기 시작했다. </li><li>역할을 나눠 에이전트에게 작업을 맡기는 건 비슷하다. </li><li>INBOUND-AI-SUITE에서는 내가 메뉴에서 필요한 작업을 고르는 반면 DOUGLAS는 앱이 필요한 작업과 담당자를 고른다.</li></ul>
 </article>
 <nav class="dougle-nav" aria-label="INBOUND-AI-SUITE 개발기 연재 이동"><a rel="prev" href="/posts/suite-dev-02.html">← 02. 티켓부터 PR까지 이어지는 4단계</a><a href="/?category=suite#archive">연재 목록</a></nav>
 </main>

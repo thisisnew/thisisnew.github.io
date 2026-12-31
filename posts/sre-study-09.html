@@ -11,8 +11,9 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 09</p><h1>복잡한 운영 코드와 API를 단순하게 만들기</h1></header><article><aside class="callout">서비스 설계의 단순성</aside><nav class="toc"><a href="#s0">1. 입고 확정 API의 복잡한 옵션</a><a href="#s1">2. 기능 개발 속도와 변경 위험</a><a href="#s2">3. 업무에 필요한 복잡성과 불필요한 복잡성</a><a href="#s3">4. 불리언 옵션 6개의 조합</a><a href="#s4">5. 사용하지 않는 코드를 안전하게 삭제하기</a><a href="#s5">6. 역할에 맞춰 API를 분리하기</a><a href="#s6">7. 데이터 의미의 호환성</a><a href="#s7">8. 변경 작업을 나눠 배포하기</a></nav><h2 id="s0">1. 입고 확정 API의 복잡한 옵션</h2>
-<p>입고 시스템의 화면에서 확정 버튼을 누르면 서버 프로그램이 입고를 처리한다. 화면에서 서버 기능을 호출하는 방법과 입력값을 정해 놓은 것을 API라고 한다. Java 메서드에도 호출할 때 넘겨야 하는 인자가 있다.</p><p>확정 버튼은 하나뿐인데 서버 메서드에 true 또는 false로 정하는 옵션 6개가 있다고 하자. 이 값들은 불리언(boolean), 즉 참과 거짓을 나타내는 값이다. 각 옵션이 무엇을 바꾸고 어떤 조합이 정상 업무인지 확인하려면 코드를 찾아보아야 한다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><link rel="stylesheet" href="/assets/study-visual.css"></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 09</p><h1>복잡한 운영 코드와 API를 단순하게 만들기</h1></header><article><aside class="callout">서비스 설계의 단순성</aside><nav class="toc"><a href="#s0">1. 입고 확정 API의 복잡한 옵션</a><a href="#s1">2. 기능 개발 속도와 변경 위험</a><a href="#s2">3. 업무에 필요한 복잡성과 불필요한 복잡성</a><a href="#s3">4. 불리언 옵션 6개의 조합</a><a href="#s4">5. 사용하지 않는 코드를 안전하게 삭제하기</a><a href="#s5">6. 역할에 맞춰 API를 분리하기</a><a href="#s6">7. 데이터 의미의 호환성</a><a href="#s7">8. 변경 작업을 나눠 배포하기</a></nav><h2 id="s0">1. 입고 확정 API의 복잡한 옵션</h2>
+<ul class="study-points"><li>입고 시스템의 화면에서 확정 버튼을 누르면 서버 프로그램이 입고를 처리한다. </li><li>화면에서 서버 기능을 호출하는 방법과 입력값을 정해 놓은 것을 API라고 한다. </li><li>Java 메서드에도 호출할 때 넘겨야 하는 인자가 있다.</li></ul><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>도착 수량과 판매 가능 수량은 필수 구분이다.</li><li>오래 안 쓰는 옵션도 외부 설정과 정기 작업부터 확인한다.</li><li>새 계산을 비교할 때 실제 재고를 2번 수정하지 않는다.</li></ul></div>
+<ul class="study-points"><li>확정 버튼은 하나뿐인데 서버 메서드에 true 또는 false로 정하는 옵션 6개가 있다고 하자. </li><li>이 값들은 불리언(boolean), 즉 참과 거짓을 나타내는 값이다. </li><li>각 옵션이 무엇을 바꾸고 어떤 조합이 정상 업무인지 확인하려면 코드를 찾아보아야 한다.</li></ul>
 <p><code>confirm(receiptId, true, false, false, true, false, true)</code></p>
 <p>무슨 일이 일어날까? 두 번째 true를 false로 바꾸면 재고가 안 올라갈까, 아니면 알림이 안 갈까? 메서드 정의를 찾아보면 각 인자의 이름은 안다. 그래도 어느 조합이 업무상 허용되는지는 호출하는 화면과 배치 코드를 전부 뒤져 봐야 한다.</p>
 <p>더 곤란한 질문은 이거다. “새벽에 이 호출이 실패했는데 똑같이 한 번 더 실행해도 됩니까?”</p>
@@ -21,61 +22,63 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <h2 id="s1">2. 기능 개발 속도와 변경 위험</h2>
 <p>부분 입고 기능을 추가하기 위해 기존 확정 메서드에 조건문을 넣자는 제안이 나왔다. 그런데 과거 같은 메서드의 변경으로 반품 보정 배치까지 영향을 받은 적이 있는 상황이다.</p>
 <p>그 배치가 왜 입고 확정 메서드를 호출했을까? 2년 전 재고 반영 코드를 재사용하려고 했다. 그 뒤로 반품에서는 검수를 건너뛰고, 알림도 빼고, 일부 이력만 남기기 위해 옵션이 붙었다.</p>
-<p>결국 기능을 추가하려는 사람도 변경을 검토하는 사람도 같은 곳에서 시간을 쓴다. 새 조건이 입고 외에 어떤 경로를 건드리는지 확인하는 일이다. 여기서 책임을 분리하면 운영 중 뜻밖의 동작이 줄어들고 다음 기능의 검토 범위도 작아진다.</p>
+<ul class="study-points"><li>결국 기능을 추가하려는 사람도 변경을 검토하는 사람도 같은 곳에서 시간을 쓴다. </li><li>새 조건이 입고 외에 어떤 경로를 건드리는지 확인하는 일이다. </li><li>여기서 책임을 분리하면 운영 중 뜻밖의 동작이 줄어들고 다음 기능의 검토 범위도 작아진다.</li></ul>
 <h3>책에서 말하는 ‘지루한 코드’의 장점</h3>
-<p>당직자가 처음 보는 코드라도 함수 이름에서 짐작한 일이 그대로 일어나면 안심할 수 있다. 재고를 조회하는 함수를 불렀는데 내부에서 누락분을 발견해 몰래 수정한다면 어떨까? 조회 화면을 새로고침하는 행동까지 장애 대응 때 조심해야 한다.</p>
+<ul class="study-points"><li>당직자가 처음 보는 코드라도 함수 이름에서 짐작한 일이 그대로 일어나면 안심할 수 있다. </li><li>재고를 조회하는 함수를 불렀는데 내부에서 누락분을 발견해 몰래 수정한다면 어떨까? </li><li>조회 화면을 새로고침하는 행동까지 장애 대응 때 조심해야 한다.</li></ul>
 <p>자동 복구가 필요한 시스템이라면 수정하는 주체와 실행 조건을 드러내면 된다. 조회와 복구를 각각 관찰하고 복구만 잠시 중단할 수 있게 만드는 편이 당직자에게 훨씬 예측 가능하다.</p>
 <h2 id="s2">3. 업무에 필요한 복잡성과 불필요한 복잡성</h2>
 <p>발주한 상품 10개 중 아침에 6개가 도착했고 그중 1개가 파손됐다. 오후에 4개가 더 왔다. 파손된 상품은 판매할 수 없으므로 도착 수량과 판매 가능 수량은 별개로 관리해야 한다.</p>
 <div class="grid"><table><tr><th>시점</th><th>누적 도착</th><th>누적 파손</th><th>판매 가능 수량</th></tr>
 <tr><td>아침</td><td>6</td><td>1</td><td>5</td></tr>
 <tr><td>오후</td><td>10</td><td>1</td><td>9</td></tr></table></div>
-<p>이때 ‘도착 완료’와 ‘판매 가능 10개’는 같은 말이 아니다. 코드를 간단히 만들려고 수량 열 하나만 남기면 도착하지 않은 건지, 도착했지만 파손된 건지 구별할 수 없다. 문제 자체가 요구하는 이런 구분을 본질적 복잡성이라고 한다.</p>
-<p>반면 어떤 화면은 파손 수량을 음수로 보내고 어떤 배치는 양수로 보내고 또 다른 API는 문자열로 보낸다면 어떨까? 계산할 때마다 입력의 출처를 확인해야 한다. 시스템을 만드는 과정에서 덧붙은 이런 부담을 우발적 복잡성이라고 한다.</p>
+<ul class="study-points"><li>이때 ‘도착 완료’와 ‘판매 가능 10개’는 같은 말이 아니다. </li><li>코드를 간단히 만들려고 수량 열 하나만 남기면 도착하지 않은 건지, 도착했지만 파손된 건지 구별할 수 없다. </li><li>문제 자체가 요구하는 이런 구분을 본질적 복잡성이라고 한다.</li></ul>
+<ul class="study-points"><li>반면 어떤 화면은 파손 수량을 음수로 보내고 어떤 배치는 양수로 보내고 또 다른 API는 문자열로 보낸다면 어떨까? </li><li>계산할 때마다 입력의 출처를 확인해야 한다. </li><li>시스템을 만드는 과정에서 덧붙은 이런 부담을 우발적 복잡성이라고 한다.</li></ul>
 <aside class="callout">‘이 규칙을 지우면 실제 업무의 어떤 차이를 표현할 수 없게 되지?’라고 물어보자. 답이 있다면 지우기보다 잘 보이게 만들 필요가 있다.</aside>
-<details><summary>그럼 외부 파트너가 음수로 보낼 때는 어떻게 할까?</summary><div class="answer"><p>파트너 규격은 당장 바꿀 수 없는 제약일 수 있다. 입력을 받아들이는 경계에서 우리 시스템의 수량 표현으로 한 번 변환하고 원본은 추적할 수 있게 남긴다. 모든 내부 함수가 파트너별 부호 규칙을 알아야 할 필요는 없다.</p></div></details>
+<details><summary>그럼 외부 파트너가 음수로 보낼 때는 어떻게 할까?</summary><div class="answer"><ul class="study-points"><li>파트너 규격은 당장 바꿀 수 없는 제약일 수 있다. </li><li>입력을 받아들이는 경계에서 우리 시스템의 수량 표현으로 한 번 변환하고 원본은 추적할 수 있게 남긴다. </li><li>모든 내부 함수가 파트너별 부호 규칙을 알아야 할 필요는 없다.</li></ul></div></details>
 <h2 id="s3">4. 불리언 옵션 6개의 조합</h2>
+<figure class="study-visual sv-bars"><figcaption>참·거짓 옵션을 늘리면 조합이 급증한다</figcaption><div class="sv-bars"><div class="sv-bar-row"><div class="sv-bar-info"><span class="sv-node-label">옵션 2개</span><span class="sv-node-detail">4가지</span></div><div class="sv-bar-track" aria-hidden="true"><div class="sv-bar-fill" style="--sv-value:2.08%"></div></div></div><div class="sv-bar-row"><div class="sv-bar-info"><span class="sv-node-label">옵션 6개</span><span class="sv-node-detail">64가지</span></div><div class="sv-bar-track" aria-hidden="true"><div class="sv-bar-fill" style="--sv-value:33.33%"></div></div></div><div class="sv-bar-row"><div class="sv-bar-info"><span class="sv-node-label">옵션 6개 × 상태 3개</span><span class="sv-node-detail">192가지</span></div><div class="sv-bar-track" aria-hidden="true"><div class="sv-bar-fill" style="--sv-value:100.00%"></div></div></div></div><p class="sv-takeaway">업무에 불필요한 조합은 테스트와 변경을 어렵게 한다.</p></figure>
 <p>켜거나 끌 수 있는 옵션이 2개라면 가능한 조합은 4가지다. 옵션을 하나씩 추가할 때마다 조합은 2배로 늘어난다.</p>
 <p>서로 독립적으로 전달할 수 있는 참·거짓 옵션이 6개면 2를 6번 곱한 64가지 입력이 생긴다. 여기에 입고 상태가 대기, 검수 중, 확정의 3종류라면 입력과 상태의 조합은 최대 192가지다.</p>
 <section class="callout"><b>직접 계산해 보기</b><label>참·거짓 옵션 수 <input type="number" value="6" min="0" max="30"></label><label>업무 상태 수 <input type="number" value="3" min="1" max="1000000"></label><label>지원하는 입력 형식 수 <input type="number" value="1" min="1" max="100"></label><output aria-live="polite"></output><p>옵션 수를 6에서 3으로 바꿔 보자. 모든 선택이 독립적으로 가능하다고 가정한 상한이다.</p></section><script>const fields=[...document.querySelectorAll('input')],out=document.querySelector('output'),fmt=x=>Number(x.toFixed(4)).toLocaleString('ko-KR');function calc(a,b,c){return '옵션 조합 '+fmt(2**a)+'개 · 상태와 입력 형식까지 최대 '+fmt(2**a*b*c)+'가지'}function render(){out.textContent=fields.every(f=>f.value!==''&&f.validity.valid)?calc(...fields.map(f=>f.valueAsNumber)):'입력 범위 안의 정수를 넣어 주세요.'}fields.forEach(f=>f.oninput=render);render()</script>
-<p>192개 테스트를 무조건 만들자는 뜻은 아니다. 예를 들어 검수하지 않았는데 정상 확정하는 조합은 처음부터 허용하지 않을 수 있다. 위험한 조합이 호출 가능한 형태로 남아 있으면 누군가 그 의미를 알아내고 막아야 한다.</p>
+<ul class="study-points"><li>192개 테스트를 무조건 만들자는 뜻은 아니다. </li><li>예를 들어 검수하지 않았는데 정상 확정하는 조합은 처음부터 허용하지 않을 수 있다. </li><li>위험한 조합이 호출 가능한 형태로 남아 있으면 누군가 그 의미를 알아내고 막아야 한다.</li></ul>
 <h3>옵션을 객체로 바꾸는 것만으로 해결될까?</h3>
 <p><code>confirm(receiptId, new Options(true, false, false, true, false, true))</code></p>
-<p>인자의 개수는 둘로 줄었다. 호출자가 선택할 수 있는 조합은 여전히 64가지다. 이름 있는 빌더를 쓰면 읽기는 편해질 수 있다. 그래도 검수를 건너뛰면서 정상 확정을 할 수 있는지까지 결정해 주지는 않는다.</p>
+<ul class="study-points"><li>인자의 개수는 둘로 줄었다. </li><li>호출자가 선택할 수 있는 조합은 여전히 64가지다. </li><li>이름 있는 빌더를 쓰면 읽기는 편해질 수 있다. </li><li>그래도 검수를 건너뛰면서 정상 확정을 할 수 있는지까지 결정해 주지는 않는다.</li></ul>
 <p>그래서 먼저 기존 호출을 업무 목적별로 적어 본다. 실제로 확인해 보니 3가지였다고 하자.</p>
 <div class="grid"><table><tr><th>호출 목적</th><th>입력이 필요한 이유</th><th>서버가 책임질 규칙</th></tr>
 <tr><td>정상 입고 확정</td><td>어느 입고 작업을 끝낼지 지정</td><td>검수 완료 확인과 재고 반영</td></tr>
 <tr><td>파손 수량 보정</td><td>잘못 기록한 수량과 근거 전달</td><td>기존 기록 대조와 변경 이력</td></tr>
 <tr><td>알림 다시 보내기</td><td>어느 확정 건의 알림인지 지정</td><td>기존 확정 결과만 읽고 발송</td></tr></table></div>
 <p>알림을 다시 보낼 때는 재고를 늘릴지 선택할 이유 자체가 없다. 재고를 건드릴 수 없는 동작으로 분리하면 호출자가 ‘재고 반영 끄기’를 기억할 필요도 없다.</p>
-<details><summary>메서드가 하나에서 3개로 늘었는데 단순해졌다고 할 수 있나?</summary><div class="answer"><p>공개된 이름 수는 늘었다. 대신 알림 담당자가 검수와 재고 옵션의 의미를 알아야 할 이유가 사라졌다. 단순함을 평가할 때는 호출자가 올바르게 사용하기 위해 알아야 할 규칙과 잘못 사용했을 때 가능한 피해도 비교한다.</p></div></details>
+<details><summary>메서드가 하나에서 3개로 늘었는데 단순해졌다고 할 수 있나?</summary><div class="answer"><ul class="study-points"><li>공개된 이름 수는 늘었다. </li><li>대신 알림 담당자가 검수와 재고 옵션의 의미를 알아야 할 이유가 사라졌다. </li><li>단순함을 평가할 때는 호출자가 올바르게 사용하기 위해 알아야 할 규칙과 잘못 사용했을 때 가능한 피해도 비교한다.</li></ul></div></details>
 <h2 id="s4">5. 사용하지 않는 코드를 안전하게 삭제하기</h2>
 <p>행사가 끝난 지 1년이 지난 전용 옵션을 삭제하고 싶다. 검색했을 때 직접 호출하는 곳이 없더라도 설정이나 외부 요청에서 사용하고 있는지를 함께 확인해야 한다.</p>
-<p>외부에서 보내는 문자열이나 설정 파일에서 런타임에 선택하는 경로는 단순한 코드 검색에 안 잡힐 수 있다. 분기 말에만 실행하는 보정 작업은 지난 일주일 동안 호출이 없을 수 있다. 오래된 코드는 안 쓰는 이유보다 아직 지우지 못한 이유를 먼저 확인하는 게 좋다.</p>
+<ul class="study-points"><li>외부에서 보내는 문자열이나 설정 파일에서 런타임에 선택하는 경로는 단순한 코드 검색에 안 잡힐 수 있다. </li><li>분기 말에만 실행하는 보정 작업은 지난 일주일 동안 호출이 없을 수 있다. </li><li>오래된 코드는 안 쓰는 이유보다 아직 지우지 못한 이유를 먼저 확인하는 게 좋다.</li></ul>
 <ul><li>누가 이 동작을 요청했고 언제 종료하기로 했는지 확인한다. 최근 변경 기록과 기존 테스트를 함께 본다.</li><li>실제 실행 횟수를 관측한다. 1개월에 한 번 실행되는 작업이라면 관측 기간이 그 주기를 포함해야 한다.</li><li>동작을 없앴을 때 유지할 결과를 테스트로 남긴다. 쓰던 사람이 있다면 대체 경로로 옮기고 어느 시점에 종료할지 합의한다.</li><li>작게 제거한다. 분기 하나를 없애며 무관한 저장 방식까지 같이 바꾸면 문제가 생겼을 때 되돌리기 어렵다.</li></ul>
 <h3>책의 ‘마이너스 코드 줄 수’가 뜻하는 것</h3>
-<p>기능은 그대로인데 관리할 코드가 줄었다면 다음 사람이 읽고 테스트하고 수정할 대상도 줄어든다. 그래서 지운 코드도 기여로 볼 수 있다. 줄 수 자체를 평가 목표로 삼으면 여러 줄짜리 명확한 검사를 한 줄짜리 난해한 표현으로 압축하는 일이 생긴다.</p>
+<ul class="study-points"><li>기능은 그대로인데 관리할 코드가 줄었다면 다음 사람이 읽고 테스트하고 수정할 대상도 줄어든다. </li><li>그래서 지운 코드도 기여로 볼 수 있다. </li><li>줄 수 자체를 평가 목표로 삼으면 여러 줄짜리 명확한 검사를 한 줄짜리 난해한 표현으로 압축하는 일이 생긴다.</li></ul>
 <p>이 예제에서 더 의미 있는 성과는 삭제한 200줄보다 ‘알림을 재발송하다 재고를 2번 올릴 수 있던 경로 하나가 사라졌다’는 사실이다.</p>
 <details><summary>안 쓰는 기능을 플래그로 꺼 두면 충분할까?</summary><div class="answer"><p>당장 접근을 막는 데는 유용하다. 다만 설정 하나로 다시 켜질 수 있고 코드를 고칠 때 그 분기도 검토해야 한다. 잠시 꺼 둔 기능이라면 소유자와 제거 예정 시점을 함께 기록한다.</p></div></details>
 <h2 id="s5">6. 역할에 맞춰 API를 분리하기</h2>
+<figure class="study-visual sv-branch"><figcaption>확정 API의 복잡한 옵션을 업무별로 나누기</figcaption><div class="sv-branch"><div class="sv-node"><span class="sv-node-label">기존 확정 메서드</span><span class="sv-node-detail">다른 업무가 옵션으로 분기</span></div><div class="sv-branch-children" style="--sv-cols:3"><div class="sv-branch-lane"><div class="sv-edge"><span>입고 확정</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">정상 확정</span><span class="sv-node-detail">검수 작업 번호 입력</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>파손 처리</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">파손 보정</span><span class="sv-node-detail">수량과 사유 입력</span></div></div><div class="sv-branch-lane"><div class="sv-edge"><span>알림만 발송</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">알림 재발송</span><span class="sv-node-detail">기존 확정 번호 입력</span></div></div></div></div><p class="sv-takeaway">각 업무에 꼭 필요한 입력만 받아 변경 영향을 줄인다.</p></figure>
 <p>정상 확정은 작업 번호로, 파손 보정은 보정 내용과 사유로, 알림 재발송은 기존 확정 번호로 각각 요청하도록 분리한다.</p>
 <p><code>receiving.confirm(inspectionId)</code></p>
 <p><code>corrections.recordDamage(receiptId, quantity, reason)</code></p>
 <p><code>notifications.resend(confirmationId)</code></p>
 <p>첫 번째 호출에서 검수 완료 여부를 인자로 받지 않는다. 서버가 실제 검수 기록을 조회해 확인한다. 호출자가 임의로 ‘검수 완료’를 참으로 보낼 수 없게 만드는 것이다.</p>
-<p>기능을 메서드 3개로 나누었다고 각각 별도의 서버를 만들 필요는 없다. 하나의 Java 프로그램에서 다른 코드가 호출할 수 있는 메서드와 그 안에서만 사용할 메서드를 정할 수 있다. 여러 서버로 분리하면 네트워크가 느리거나 일부 서버만 실패하는 문제도 처리해야 한다. 단순히 호출 규칙이 복잡한 경우라면 우선 하나의 프로그램 안에서 메서드 역할을 정리한다.</p>
+<ul class="study-points"><li>기능을 메서드 3개로 나누었다고 각각 별도의 서버를 만들 필요는 없다. </li><li>하나의 Java 프로그램에서 다른 코드가 호출할 수 있는 메서드와 그 안에서만 사용할 메서드를 정할 수 있다. </li><li>여러 서버로 분리하면 네트워크가 느리거나 일부 서버만 실패하는 문제도 처리해야 한다. </li><li>단순히 호출 규칙이 복잡한 경우라면 우선 하나의 프로그램 안에서 메서드 역할을 정리한다.</li></ul>
 <h3>한 번에 다 바꿀 수 없는 이유</h3>
 <p>문제는 이전 PDA 앱이 여전히 6개 옵션을 전송한다는 점이다. 서버를 먼저 바꿔 기존 요청을 거부하면 오늘 아침에 앱을 업데이트하지 않은 작업자가 멈춘다.</p>
-<p>기존 API를 잠시 유지하고 실제로 쓰는 조합을 새 동작으로 변환한다. 어떤 조합인지 확정할 수 없다면 함부로 정상 확정으로 처리하지 않는다. 기존 동작과 대조하고, 호출자를 차례로 옮기고, 예전 형식의 사용이 끝난 뒤 변환 코드를 걷어 낸다.</p>
-<details><summary>버전을 나누면 복잡성이 영원히 늘지 않나?</summary><div class="answer"><p>이전 버전과 새 버전이 공존하는 기간에는 늘어난다. 그 대신 여러 팀이 같은 날 동시에 배포해야 하는 부담을 줄인다. 종료 조건과 사용량 확인 방법이 없으면 임시 호환 코드가 영구적으로 남을 수 있다.</p></div></details>
+<ul class="study-points"><li>기존 API를 잠시 유지하고 실제로 쓰는 조합을 새 동작으로 변환한다. </li><li>어떤 조합인지 확정할 수 없다면 함부로 정상 확정으로 처리하지 않는다. </li><li>기존 동작과 대조하고, 호출자를 차례로 옮기고, 예전 형식의 사용이 끝난 뒤 변환 코드를 걷어 낸다.</li></ul>
+<details><summary>버전을 나누면 복잡성이 영원히 늘지 않나?</summary><div class="answer"><ul class="study-points"><li>이전 버전과 새 버전이 공존하는 기간에는 늘어난다. </li><li>그 대신 여러 팀이 같은 날 동시에 배포해야 하는 부담을 줄인다. </li><li>종료 조건과 사용량 확인 방법이 없으면 임시 호환 코드가 영구적으로 남을 수 있다.</li></ul></div></details>
 <h2 id="s6">7. 데이터 의미의 호환성</h2>
 <p>같은 수량 필드에 10이라는 숫자가 있어도 기존 프로그램은 도착 수량으로, 새 프로그램은 판매 가능 수량으로 해석할 수 있다. 자료형 검증만으로는 이 차이를 발견하지 못한다.</p>
 <p>이 경우에는 기존 수량의 의미를 유지하고 판매 가능 수량을 별도 필드로 추가하는 편이 안전하다. 새 필드가 없는 과거 데이터를 만났을 때 ‘모름’을 0개로 오해하지 않도록 처리 방식도 정한다.</p>
-<p>책은 서로 다른 버전의 프로그램이 데이터를 같은 방식으로 해석할 수 있도록 메시지 구조를 정의하는 Protocol Buffers(프로토콜 버퍼)를 예로 든다. 예를 들어 새 API에서 추가 정보를 넣더라도 이전 앱이 원래 필요했던 값을 읽을 수 있는지 시험한다. 메시지를 오류 없이 읽었다고 뜻이 맞는 것까지 보장되지는 않으므로 실제 업무 결과도 검증해야 한다.</p>
-<details><summary>새 필드가 없으면 도착 수량에서 파손 수량을 빼면 되지 않을까?</summary><div class="answer"><p>이 예제에서는 파손 외에 다른 제외 사유가 없고 값 2개가 모두 정확하다면 가능하다. 만약 검품 보류나 회수 대상까지 제외해야 한다면 계산 규칙이 달라진다. 빠진 정보를 복원할 근거가 있는지 먼저 확인한다.</p></div></details>
+<ul class="study-points"><li>책은 서로 다른 버전의 프로그램이 데이터를 같은 방식으로 해석할 수 있도록 메시지 구조를 정의하는 Protocol Buffers(프로토콜 버퍼)를 예로 든다. </li><li>예를 들어 새 API에서 추가 정보를 넣더라도 이전 앱이 원래 필요했던 값을 읽을 수 있는지 시험한다. </li><li>메시지를 오류 없이 읽었다고 뜻이 맞는 것까지 보장되지는 않으므로 실제 업무 결과도 검증해야 한다.</li></ul>
+<details><summary>새 필드가 없으면 도착 수량에서 파손 수량을 빼면 되지 않을까?</summary><div class="answer"><ul class="study-points"><li>이 예제에서는 파손 외에 다른 제외 사유가 없고 값 2개가 모두 정확하다면 가능하다. </li><li>만약 검품 보류나 회수 대상까지 제외해야 한다면 계산 규칙이 달라진다. </li><li>빠진 정보를 복원할 근거가 있는지 먼저 확인한다.</li></ul></div></details>
 <h2 id="s7">8. 변경 작업을 나눠 배포하기</h2>
 <p>API 분리부터 메시지 형식 변경, 재고 계산 변경, 옵션 삭제까지 한 번에 배포하면 장애가 났을 때 어떤 변경부터 되돌려야 할지 알기 어렵다.</p>
-<p>첫 배포에서는 기존 동작을 바꾸지 않고 옵션 사용량을 잰다. 다음에는 새 경로로 계산한 결과만 기록해 기존 결과와 비교한다. 이때 실제 재고를 2번 수정하지 않도록 비교용 계산과 쓰기를 분리한다.</p>
+<ul class="study-points"><li>첫 배포에서는 기존 동작을 바꾸지 않고 옵션 사용량을 잰다. </li><li>다음에는 새 경로로 계산한 결과만 기록해 기존 결과와 비교한다. </li><li>이때 실제 재고를 2번 수정하지 않도록 비교용 계산과 쓰기를 분리한다.</li></ul>
 <p>결과가 맞는 범위부터 전환한다. 한동안 기존 앱도 동작하게 유지한 뒤 예전 경로를 제거한다. 8장에서 본 작은 릴리스가 유용한 이유다. 각 단계에서 확인하려는 질문이 하나씩 남는다.</p>
 <aside class="callout">처음의 질문에 다시 답해 보자. 알림 재발송은 재고를 건드리지 않는다. 입고 확정의 재실행은 해당 작업이 이미 반영됐는지와 중복 방지 규칙을 확인하고 결정한다.</aside>
 <details><summary>복습 · 파손 수량 열을 없애면 단순해질까?</summary><div class="answer"><p>도착 수량과 판매 가능 수량이 왜 다른지 설명할 근거가 사라진다면 필요한 정보를 지운 것이다. 같은 사실을 중복 저장하는지, 서로 다른 사실을 표현하는지부터 따져 본다.</p></div></details>

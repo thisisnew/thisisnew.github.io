@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="JVM이 main을 호출하기 전에 클래스를 초기화하는 이유를 static 블록의 출력 순서로 이해합니다."><title>JVM 02 · 자바의 실행 순서: 클래스 초기화와 main | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 02 / 16 · 클래스 초기화 · Java 21</p><h1>자바의 실행 순서: 클래스 초기화와 main</h1><p class="lead">Java 프로그램은 main 메서드(실행 시작점)를 통해 시작하는 경우가 많습니다. main 메서드가 속한 클래스는 프로그램에 어떤 변수와 메서드가 있는지 정의하는 틀입니다. JVM이 클래스를 실행할 수 있게 준비하는 과정에는 클래스 파일을 읽고, 연결을 확인하고, 클래스의 처음 값을 설정하는 일이 포함됩니다.</p><p>static 블록은 클래스가 처음 초기화될 때 실행되는 코드입니다. 아래 예제처럼 static 블록과 main에서 각각 글자를 출력해 보면 실제 Java 코드가 파일에 적힌 순서와 클래스 초기화 시점의 실행 순서가 다를 수 있음을 이해할 수 있습니다.</p></header><article><section class="walk beginner"><pre><code>class Start {
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="JVM이 main을 호출하기 전에 클래스를 초기화하는 이유를 static 블록의 출력 순서로 이해합니다."><title>JVM 02 · 자바의 실행 순서: 클래스 초기화와 main | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-02.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/study-visual.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 02 / 16 · 클래스 초기화 · Java 21</p><h1>자바의 실행 순서: 클래스 초기화와 main</h1><p class="lead">Java 프로그램은 main 메서드(실행 시작점)를 통해 시작하는 경우가 많습니다. main 메서드가 속한 클래스는 프로그램에 어떤 변수와 메서드가 있는지 정의하는 틀입니다. JVM이 클래스를 실행할 수 있게 준비하는 과정에는 클래스 파일을 읽고, 연결을 확인하고, 클래스의 처음 값을 설정하는 일이 포함됩니다.</p><p>static 블록은 클래스가 처음 초기화될 때 실행되는 코드입니다. 아래 예제처럼 static 블록과 main에서 각각 글자를 출력해 보면 실제 Java 코드가 파일에 적힌 순서와 클래스 초기화 시점의 실행 순서가 다를 수 있음을 이해할 수 있습니다.</p></header><article><section class="walk beginner"><pre><code>class Start {
     static { System.out.println("A"); }
 
     public static void main(String[] args) {
         System.out.println("B");
     }
-}</code></pre><p><code>println</code>은 한 줄을 출력합니다. 아래 두 출력의 순서를 이해하려면 메서드 호출과 클래스 초기화를 먼저 구분해야 합니다.</p><h3><span class="seq">1</span> Start 클래스 준비</h3>
+}</code></pre><p><code>println</code>은 한 줄을 출력합니다. 아래 두 출력의 순서를 이해하려면 메서드 호출과 클래스 초기화를 먼저 구분해야 합니다.</p><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>JVM은 main을 호출하기 전에 해당 클래스를 초기화한다.</li><li>static 블록의 코드 위치를 main 아래로 옮겨도 초기화 순서가 바뀌지 않는다.</li><li>서버 준비 시간과 첫 요청 시간을 나눠 측정한다.</li></ul></div>
+<figure class="study-visual sv-timeline sv-long"><figcaption>java Start 실행 직후 A가 B보다 먼저 나오는 이유</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">실행 명령</span><span class="sv-node-detail">java Start 입력</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">클래스 준비</span><span class="sv-node-detail">Start를 읽고 사용할 준비를 한다</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">static 초기화</span><span class="sv-node-detail">A를 출력한다</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">main 호출</span><span class="sv-node-detail">B를 출력한다</span></div></div><p class="sv-takeaway">static 블록의 소스 위치 때문이 아니라 클래스 초기화가 main보다 먼저 실행되기 때문이다.</p></figure>
+<h3><span class="seq">1</span> Start 클래스 준비</h3>
 <p><code>java Start</code>를 입력하면 JVM은 Start 클래스를 읽고 main을 호출할 준비를 합니다. 첫 사용 전에 클래스의 초기화 코드부터 실행합니다.</p>
 <h3><span class="seq">2</span> static 블록 실행</h3>
 <p><code>static { … }</code> 블록은 클래스 초기화 때 실행하는 코드입니다. 여기서는 A를 출력합니다. main을 아직 호출하지 않았습니다.</p>
@@ -18,9 +20,9 @@
 }</code></pre>
 <p><code>Start.java</code>로 저장하고 <code>javac Start.java</code>를 실행합니다. 성공했다면 <code>Start.class</code>가 생깁니다. 터미널에는 아직 2단어 중 어느 것도 찍히지 않습니다.</p>
 <h3>java Start를 입력한 뒤</h3>
-<p>JVM이 Start를 읽고 실행할 준비를 합니다. 중괄호 앞에 <code>static</code>이 붙은 블록은 클래스가 초기화될 때 실행할 코드입니다. 여기서 <code>init</code>이 찍힙니다. 그다음 <code>main</code>에 들어가 두 번째 줄에 <code>main</code>을 찍습니다.</p>
+<ul class="study-points"><li>JVM이 Start를 읽고 실행할 준비를 합니다. </li><li>중괄호 앞에 <code>static</code>이 붙은 블록은 클래스가 초기화될 때 실행할 코드입니다. </li><li>여기서 <code>init</code>이 찍힙니다. </li><li>그다음 <code>main</code>에 들어가 두 번째 줄에 <code>main</code>을 찍습니다.</li></ul>
 <h3>그럼 첫 요청이 유독 느린 이유도 설명할 수 있을까?</h3>
-<p>주문 서버가 시작할 때는 영수증을 만들지 않는다고 해 봅시다. 첫 주문이 들어와 영수증 클래스의 정적 메서드를 처음 호출할 때, 그 클래스의 초기화 코드가 글꼴 파일을 읽을 수 있습니다. 이때 첫 주문을 보낸 사용자는 파일을 읽는 시간까지 기다립니다.</p><details class="check"><summary>static 블록을 main 아래로 옮기면 순서가 뒤집힐까?</summary><p>여전히 init이 먼저입니다. main은 호출되어야 본문이 실행됩니다. 반면 같은 클래스 안에 static 블록이 2개라면 블록 2개의 상대적인 순서는 소스에 적힌 순서를 따릅니다.</p></details></section><h2 id="practice">실습: 초기화 로그</h2><details class="topic" id="section-5"><summary>직접 실행하는 작은 프로그램</summary><section>
+<ul class="study-points"><li>주문 서버가 시작할 때는 영수증을 만들지 않는다고 해 봅시다. </li><li>첫 주문이 들어와 영수증 클래스의 정적 메서드를 처음 호출할 때, 그 클래스의 초기화 코드가 글꼴 파일을 읽을 수 있습니다. </li><li>이때 첫 주문을 보낸 사용자는 파일을 읽는 시간까지 기다립니다.</li></ul><details class="check"><summary>static 블록을 main 아래로 옮기면 순서가 뒤집힐까?</summary><p>여전히 init이 먼저입니다. main은 호출되어야 본문이 실행됩니다. 반면 같은 클래스 안에 static 블록이 2개라면 블록 2개의 상대적인 순서는 소스에 적힌 순서를 따릅니다.</p></details></section><h2 id="practice">실습: 초기화 로그</h2><details class="topic" id="section-5"><summary>직접 실행하는 작은 프로그램</summary><section>
 <pre><code class="language-java">// file: Lesson02.java
 public class Lesson02 {
     static {
@@ -44,8 +46,8 @@ java Lesson02
 javap -c -p Lesson02
 java -Xlog:class+load=info,class+init=info Lesson02
 </code></pre>
-<p>일반 실행의 논리적 출력은 <code>init</code>, <code>main</code>, <code>42</code> 순서입니다. 로그 옵션을 켜면 JVM이 사용하는 표준 클래스 로그가 함께 많이 나옵니다. class 로드 로그가 나온 사실과 그 클래스의 static 블록이 실행된 사실을 혼동하지 마세요. 2종류 로그를 나누어 관찰합니다.</p>
-<p><code>javap</code>의 <code>add</code> 메서드에는 보통 <code>iload_0</code>, <code>iload_1</code>, <code>iadd</code>, <code>ireturn</code>이 보입니다. 지역변수 슬롯의 값 2개를 피연산자 스택으로 올려 계산하고 반환하는 과정입니다. <code>javac</code>가 결과 전체를 OS 실행 파일로 만든 것이 아니라 메서드별 JVM 명령으로 만든 사실을 확인할 수 있습니다.</p>
+<ul class="study-points"><li>일반 실행의 논리적 출력은 <code>init</code>, <code>main</code>, <code>42</code> 순서입니다. </li><li>로그 옵션을 켜면 JVM이 사용하는 표준 클래스 로그가 함께 많이 나옵니다. </li><li>class 로드 로그가 나온 사실과 그 클래스의 static 블록이 실행된 사실을 혼동하지 마세요. </li><li>2종류 로그를 나누어 관찰합니다.</li></ul>
+<ul class="study-points"><li><code>javap</code>의 <code>add</code> 메서드에는 보통 <code>iload_0</code>, <code>iload_1</code>, <code>iadd</code>, <code>ireturn</code>이 보입니다. </li><li>지역변수 슬롯의 값 2개를 피연산자 스택으로 올려 계산하고 반환하는 과정입니다. <code>javac</code>가 결과 전체를 OS 실행 파일로 만든 것이 아니라 메서드별 JVM 명령으로 만든 사실을 확인할 수 있습니다.</li></ul>
 </section></details><details class="topic" id="section-11"><summary>main이 시작됐는데 아직 실행 준비가 끝나지 않은 이유</summary><section>
 <h3>첫 호출에서만 드는 준비 시간</h3>
 <p>서버가 요청을 받을 준비를 마친 뒤에도 아직 쓰지 않은 클래스가 있습니다. 그중 하나를 처음 사용하는 요청에 초기화 시간이 얼마나 더해지는지 로그를 나눠 찍어 봅니다.</p>
@@ -74,7 +76,7 @@ label=43</code></pre><p>실행 명령은 <code>java Deep02</code>입니다.</p><
 java Deep02
 java -Xlog:class+load=info,class+init=info Deep02
 </code></pre>
-<p>일반 실행의 출력 순서는 <code>main entered</code>, <code>type found</code>, <code>printer initialized</code>, <code>label=42</code>, <code>label=43</code>입니다. 첫 번째 로딩 요청은 초기화를 요청하지 않습니다. static 메서드를 처음 사용하는 시점에 초기화가 필요하며, 같은 클래스의 두 번째 호출에서는 완료된 초기화를 다시 수행하지 않습니다. 로그를 켠 실행에서는 JDK 내부 클래스의 기록도 섞이므로 자기 클래스 이름을 찾아 구분합니다.</p>
+<ul class="study-points"><li>일반 실행의 출력 순서는 <code>main entered</code>, <code>type found</code>, <code>printer initialized</code>, <code>label=42</code>, <code>label=43</code>입니다. </li><li>첫 번째 로딩 요청은 초기화를 요청하지 않습니다. </li><li>static 메서드를 처음 사용하는 시점에 초기화가 필요하며, 같은 클래스의 두 번째 호출에서는 완료된 초기화를 다시 수행하지 않습니다. </li><li>로그를 켠 실행에서는 JDK 내부 클래스의 기록도 섞이므로 자기 클래스 이름을 찾아 구분합니다.</li></ul>
 <h3>하나의 호출을 질문 4개로 분해하기</h3>
 <table>
 <thead>
@@ -105,17 +107,18 @@ java -Xlog:class+load=info,class+init=info Deep02
 <td>개선 원인이 반드시 JIT라는 주장</td>
 </tr>
 </tbody></table>
-<p>처음 API를 호출할 때는 클래스 초기화, 캐시에 데이터 준비, DB와 최초 연결, DNS(서버 이름에서 주소를 찾는 기능) 조회 등이 함께 일어날 수 있습니다. 2번째 요청이 빨랐다는 것만으로 JIT 컴파일이 이유라고 판단하기 어렵습니다. JFR(Java Flight Recorder)은 JVM에서 일어난 일을 기록하는 도구입니다. JIT 컴파일 기록과 DB 연결, 외부 요청에 걸린 시간을 나눠 확인합니다.</p>
+<ul class="study-points"><li>처음 API를 호출할 때는 클래스 초기화, 캐시에 데이터 준비, DB와 최초 연결, DNS(서버 이름에서 주소를 찾는 기능) 조회 등이 함께 일어날 수 있습니다. </li><li>2번째 요청이 빨랐다는 것만으로 JIT 컴파일이 이유라고 판단하기 어렵습니다. </li><li>JFR(Java Flight Recorder)은 JVM에서 일어난 일을 기록하는 도구입니다. </li><li>JIT 컴파일 기록과 DB 연결, 외부 요청에 걸린 시간을 나눠 확인합니다.</li></ul>
 <h3>readiness와 warm-up을 연결하는 방법</h3>
 <p>실제 HTTP 포트가 열렸다는 확인은 “요청을 받을 수 있다”는 제한된 증거입니다. 중요한 입고 등록 경로의 첫 호출에서만 특정 라이브러리가 로드된다면 기동 검사로 그 결함을 잡지 못할 수 있습니다.</p>
-<p>필수 설정과 연결, 직렬화가 정상인지 부작용 없는 준비 작업으로 확인하세요. 워밍업을 한다며 모든 업무 요청을 실제로 실행하는 방식은 피해야 합니다. 재고를 바꾸는 요청을 준비 확인용으로 호출하면 검증 자체가 데이터 변경이 됩니다.</p>
-<p>서버가 준비되는 시간과 트래픽을 받기 시작한 이후의 지연 시간을 별도 기록하세요. 새 인스턴스만 p99가 높다면 초기화 로그와 연결 풀 생성, JIT 활동, CPU 제한을 같은 시간축에서 비교합니다. 전체 기동 시간이 늘었지만 첫 요청 지연이 줄었다면 비용이 사라진 것이 아니라 <strong>사용자 요청 전으로 이동했을 수 있습니다</strong>.</p>
-<details class="question"><summary>심화 면접. 모든 클래스를 미리 로딩하면 첫 요청 지연이 없어지나요?</summary><div class="answer"><p><strong>답변:</strong> 없어지지 않습니다. 로딩과 초기화, JIT 컴파일, 외부 연결 준비는 다른 작업이고 실제 요청 데이터에 따라 필요한 경로도 달라집니다.</p><p><strong>설계:</strong> 사용자 지연에 민감한 핵심 경로를 선정하고 필요한 준비를 측정 가능한 단계로 나누겠습니다. 불필요한 초기화는 기동 시간과 메모리를 늘릴 수 있으므로 무조건 모든 클래스를 건드리는 접근은 피하겠습니다.</p><p><strong>꼬리질문:</strong> 워밍업 후에도 느리면? 같은 입력·부하로 외부 호출 시간, CPU 프로파일, 락 대기를 비교해 초기화 외의 원인을 확인하겠습니다. 준비 완료와 처리 용량 확보는 서로 다른 검증입니다.</p></div></details>
+<ul class="study-points"><li>필수 설정과 연결, 직렬화가 정상인지 부작용 없는 준비 작업으로 확인하세요. </li><li>워밍업을 한다며 모든 업무 요청을 실제로 실행하는 방식은 피해야 합니다. </li><li>재고를 바꾸는 요청을 준비 확인용으로 호출하면 검증 자체가 데이터 변경이 됩니다.</li></ul>
+<ul class="study-points"><li>서버가 준비되는 시간과 트래픽을 받기 시작한 이후의 지연 시간을 별도 기록하세요. </li><li>새 인스턴스만 p99가 높다면 초기화 로그와 연결 풀 생성, JIT 활동, CPU 제한을 같은 시간축에서 비교합니다. </li><li>전체 기동 시간이 늘었지만 첫 요청 지연이 줄었다면 비용이 사라진 것이 아니라 <strong>사용자 요청 전으로 이동했을 수 있습니다</strong>.</li></ul>
+<details class="question"><summary>심화 면접. 모든 클래스를 미리 로딩하면 첫 요청 지연이 없어지나요?</summary><div class="answer"><p><strong>답변:</strong> 없어지지 않습니다. 로딩과 초기화, JIT 컴파일, 외부 연결 준비는 다른 작업이고 실제 요청 데이터에 따라 필요한 경로도 달라집니다.</p><p><strong>설계:</strong> 사용자 지연에 민감한 핵심 경로를 선정하고 필요한 준비를 측정 가능한 단계로 나누겠습니다. 불필요한 초기화는 기동 시간과 메모리를 늘릴 수 있으므로 무조건 모든 클래스를 건드리는 접근은 피하겠습니다.</p><ul class="study-points"><li><strong>꼬리질문:</strong> 워밍업 후에도 느리면? </li><li>같은 입력·부하로 외부 호출 시간, CPU 프로파일, 락 대기를 비교해 초기화 외의 원인을 확인하겠습니다. </li><li>준비 완료와 처리 용량 확보는 서로 다른 검증입니다.</li></ul></div></details>
 
 <p>추가 근거: <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html#jvms-5.2">JVMS 실행 시작과 초기화</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Class.html#forName(java.lang.String,boolean,java.lang.ClassLoader)">Class.forName의 initialize 인자</a>.</p>
-</section></details><h2 id="case-study">첫 요청에서 클래스 로딩이 발생할 때</h2><p class="companion"><a href="#section-11">Deep02.java 코드 보기</a></p>
-<p><code>Deep02</code>는 main entered와 type found를 찍은 뒤에야 printer initialized를 출력합니다. 클래스 정보를 찾는 단계와 실제로 라벨을 만드는 단계 사이에 초기화가 끼어 있습니다. 두 번째 라벨을 만들 때는 초기화 로그가 더 나오지 않습니다.</p>
-<p>첫 요청이 800ms, 다음 요청이 30ms였다고 해 봅시다. 이 차이만으로 JIT에 770ms가 걸렸다고 계산할 수 없습니다. 클래스 초기화, 첫 DB 연결, 캐시 조회 시간을 각각 재야 어느 구간이 짧아졌는지 알 수 있습니다.</p>
+</section></details><h2 id="case-study">첫 요청에서 클래스 로딩이 발생할 때</h2><figure class="study-visual sv-compare"><figcaption>첫 요청과 이후 요청이 다른 이유</figcaption><div class="sv-compare"><div class="sv-node is-warn"><span class="sv-state">주의</span><span class="sv-node-label">첫 요청</span><span class="sv-node-detail">아직 필요 클래스 초기화가 끝나지 않았으면 기다린다</span></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">다음 요청</span><span class="sv-node-detail">이미 초기화한 클래스라면 그 준비를 반복하지 않는다</span></div></div><p class="sv-takeaway">클래스 초기화 외에도 JIT, 연결 생성 등 다른 첫 요청 비용이 있다.</p></figure>
+<p class="companion"><a href="#section-11">Deep02.java 코드 보기</a></p>
+<ul class="study-points"><li><code>Deep02</code>는 main entered와 type found를 찍은 뒤에야 printer initialized를 출력합니다. </li><li>클래스 정보를 찾는 단계와 실제로 라벨을 만드는 단계 사이에 초기화가 끼어 있습니다. </li><li>두 번째 라벨을 만들 때는 초기화 로그가 더 나오지 않습니다.</li></ul>
+<ul class="study-points"><li>첫 요청이 800ms, 다음 요청이 30ms였다고 해 봅시다. </li><li>이 차이만으로 JIT에 770ms가 걸렸다고 계산할 수 없습니다. </li><li>클래스 초기화, 첫 DB 연결, 캐시 조회 시간을 각각 재야 어느 구간이 짧아졌는지 알 수 있습니다.</li></ul>
 <details class="question"><summary>서버 기동 검사에서 단순히 200을 받았다면 어디까지 확인한 걸까요?</summary><div class="answer"><p>검사에 사용한 URL이 응답했다는 사실까지입니다. 그 경로에서 라벨 출력 기능을 한 번도 호출하지 않았다면 해당 클래스의 초기화 비용은 첫 주문에 남아 있을 수 있습니다.</p></div></details>
 <h2 id="more">실행 단계별 추가 설명</h2><details id="section-1"><summary>용어 풀이</summary>
 
@@ -189,22 +192,22 @@ java -Xlog:class+load=info,class+init=info Deep02
 <td>CPU별 최적화 기계 코드</td>
 </tr>
 </tbody></table>
-<p>해석 실행도 결국 CPU가 수행합니다. CPU가 바이트코드 형식을 직접 이해한다는 뜻이 아니라, CPU 위에서 동작하는 인터프리터 코드가 바이트코드의 의미를 구현합니다. JIT는 자주 쓰이는 경로의 반복 해석 비용을 줄일 수 있습니다. <a href="https://docs.oracle.com/en/java/javase/21/vm/java-virtual-machine-technology-overview.html">공식 문서: HotSpot 개요</a></p>
+<ul class="study-points"><li>해석 실행도 결국 CPU가 수행합니다. </li><li>CPU가 바이트코드 형식을 직접 이해한다는 뜻이 아니라, CPU 위에서 동작하는 인터프리터 코드가 바이트코드의 의미를 구현합니다. </li><li>JIT는 자주 쓰이는 경로의 반복 해석 비용을 줄일 수 있습니다. <a href="https://docs.oracle.com/en/java/javase/21/vm/java-virtual-machine-technology-overview.html">공식 문서: HotSpot 개요</a></li></ul>
 </section></details><details class="topic" id="section-4"><summary>main 호출 전에 이루어지는 로딩과 초기화</summary><section>
-<p><code>java Lesson02</code>를 실행하면 런처와 JVM이 초기 클래스를 정하고 필요한 클래스를 로딩하고 링킹한 뒤 초기화 절차를 진행합니다. 일반적인 진입점인 <code>public static void main(String[] args)</code>를 호출하기 전에 초기 클래스의 초기화가 이루어집니다.</p>
-<p>프로그램의 모든 클래스가 이때 한꺼번에 초기화되는 것은 아닙니다. 나중에 특정 기능이 처음 사용될 때 로딩이나 초기화가 발생할 수 있습니다. 그렇기 때문에 “애플리케이션 기동 성공”과 “모든 기능의 클래스 의존성 검증 완료”는 같은 뜻이 아닙니다. 사용하지 않던 API를 처음 호출할 때 의존성 오류가 드러나는 이유입니다.</p>
+<ul class="study-points"><li><code>java Lesson02</code>를 실행하면 런처와 JVM이 초기 클래스를 정하고 필요한 클래스를 로딩하고 링킹한 뒤 초기화 절차를 진행합니다. </li><li>일반적인 진입점인 <code>public static void main(String[] args)</code>를 호출하기 전에 초기 클래스의 초기화가 이루어집니다.</li></ul>
+<ul class="study-points"><li>프로그램의 모든 클래스가 이때 한꺼번에 초기화되는 것은 아닙니다. </li><li>나중에 특정 기능이 처음 사용될 때 로딩이나 초기화가 발생할 수 있습니다. </li><li>그렇기 때문에 “애플리케이션 기동 성공”과 “모든 기능의 클래스 의존성 검증 완료”는 같은 뜻이 아닙니다. </li><li>사용하지 않던 API를 처음 호출할 때 의존성 오류가 드러나는 이유입니다.</li></ul>
 <p><a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html#jvms-5.2">공식 문서: JVMS §5.2, §5.5</a></p>
 </section></details><details class="topic" id="section-6"><summary>링킹의 검증 단계와 초기화의 차이</summary><section>
-<p><strong>검증(Verification)</strong>은 클래스 파일 구조와 바이트코드가 JVM의 규칙에 맞는지 검사하는 단계입니다. 예를 들어 int 덧셈 명령에 객체 참조를 넘기도록 만든 바이트코드는 타입 제약을 어깁니다. 하지만 이 단계에서 SQL이나 프로그램의 업무 규칙이 맞는지까지 확인하지는 않습니다.</p>
-<p><strong>준비(Preparation)</strong>는 static 필드 등을 위한 저장 공간과 기본 상태를 준비합니다. Java 코드에 쓴 임의의 계산식 전체를 이 단계에서 실행하지 않습니다. <strong>해석(Resolution)</strong>은 코드에 이름으로 적힌 클래스·필드·메서드 참조가 실행 중 어떤 대상인지 찾아 연결하는 과정입니다. 해석은 지연될 수 있어 모든 해석이 초기화 전에 완결되는 것은 아닙니다.</p>
-<p><strong>초기화(Initialization)</strong>는 <code>&lt;clinit&gt;</code> 등 규칙에 따라 static 초기화 코드를 실행합니다. 생성자 <code>&lt;init&gt;</code>와 다른 작업입니다. 이 네 개념은 09편에서 상수 변수와 실패 사례로 더 깊이 살펴봅니다.</p>
+<ul class="study-points"><li><strong>검증(Verification)</strong>은 클래스 파일 구조와 바이트코드가 JVM의 규칙에 맞는지 검사하는 단계입니다. </li><li>예를 들어 int 덧셈 명령에 객체 참조를 넘기도록 만든 바이트코드는 타입 제약을 어깁니다. </li><li>하지만 이 단계에서 SQL이나 프로그램의 업무 규칙이 맞는지까지 확인하지는 않습니다.</li></ul>
+<ul class="study-points"><li><strong>준비(Preparation)</strong>는 static 필드 등을 위한 저장 공간과 기본 상태를 준비합니다. </li><li>Java 코드에 쓴 임의의 계산식 전체를 이 단계에서 실행하지 않습니다. <strong>해석(Resolution)</strong>은 코드에 이름으로 적힌 클래스·필드·메서드 참조가 실행 중 어떤 대상인지 찾아 연결하는 과정입니다. </li><li>해석은 지연될 수 있어 모든 해석이 초기화 전에 완결되는 것은 아닙니다.</li></ul>
+<ul class="study-points"><li><strong>초기화(Initialization)</strong>는 <code>&lt;clinit&gt;</code> 등 규칙에 따라 static 초기화 코드를 실행합니다. </li><li>생성자 <code>&lt;init&gt;</code>와 다른 작업입니다. </li><li>이 네 개념은 09편에서 상수 변수와 실패 사례로 더 깊이 살펴봅니다.</li></ul>
 </section></details><details class="topic" id="section-7"><summary>HotSpot은 어떤 정보를 이용해 JIT 컴파일할까?</summary><section>
 <p>HotSpot은 실행 중 메서드 호출 빈도나 분기 결과, 실제 전달된 타입을 기록할 수 있습니다. 인터페이스 호출에 특정 구현체가 자주 들어온다는 관찰값도 JIT 최적화의 재료가 됩니다.</p>
-<p>따라서 처음 호출이 늦다는 사실만으로 GC를 원인이라고 할 수 없습니다. 클래스 준비와 static 초기화, JIT 워밍업만 일어나는 것은 아닙니다. 커넥션을 만들고 DNS를 조회하며 캐시를 채우는 작업도 섞여 있습니다.</p>
+<ul class="study-points"><li>따라서 처음 호출이 늦다는 사실만으로 GC를 원인이라고 할 수 없습니다. </li><li>클래스 준비와 static 초기화, JIT 워밍업만 일어나는 것은 아닙니다. </li><li>커넥션을 만들고 DNS를 조회하며 캐시를 채우는 작업도 섞여 있습니다.</li></ul>
 <p>실행 경로별 시간을 측정하고 클래스 로그·JFR·외부 호출 시간을 함께 보아야 합니다. 코드가 자주 쓰이는 정도에 따라 최적화 결과가 달라질 수 있다는 설명이지, “정확히 몇 회 호출되면 항상 C2가 실행된다”는 보장은 아닙니다.</p>
 </section></details><details class="topic" id="section-8"><summary>장애 사례: 기동은 성공했는데 첫 요청만 실패</summary><section>
-<p>입고 시스템에서 평소 쓰지 않던 엑셀 내보내기 기능을 처음 누르자 <code>NoClassDefFoundError</code>가 났다고 가정합니다. main과 서버 기동에 필요한 클래스는 존재해도, 해당 요청 경로에서 처음 필요한 라이브러리가 빠졌을 수 있습니다. 또는 이전 클래스 초기화 실패가 원인일 수 있습니다.</p>
-<p>전체 예외 체인에서 첫 실패를 확인하고 실제 패키징 결과와 런타임 classpath를 비교합니다. 기능별 smoke test가 기동 확인과 다른 이유도 여기에 있습니다. JIT 옵션을 변경하는 것은 누락된 클래스를 복구하지 못합니다. 실패 단계를 찾으면 조사 범위를 훨씬 빨리 좁힐 수 있습니다.</p>
+<ul class="study-points"><li>입고 시스템에서 평소 쓰지 않던 엑셀 내보내기 기능을 처음 누르자 <code>NoClassDefFoundError</code>가 났다고 가정합니다. </li><li>main과 서버 기동에 필요한 클래스는 존재해도, 해당 요청 경로에서 처음 필요한 라이브러리가 빠졌을 수 있습니다. </li><li>또는 이전 클래스 초기화 실패가 원인일 수 있습니다.</li></ul>
+<ul class="study-points"><li>전체 예외 체인에서 첫 실패를 확인하고 실제 패키징 결과와 런타임 classpath를 비교합니다. </li><li>기능별 smoke test가 기동 확인과 다른 이유도 여기에 있습니다. </li><li>JIT 옵션을 변경하는 것은 누락된 클래스를 복구하지 못합니다. </li><li>실패 단계를 찾으면 조사 범위를 훨씬 빨리 좁힐 수 있습니다.</li></ul>
 </section></details><details class="topic" id="section-9"><summary>실패가 발생한 단계로 원인을 좁히기</summary><section>
 <p>컴파일 시 'cannot find symbol'이 나면 javac가 소스의 이름·타입을 찾지 못한 상황입니다. 실행 중 ClassNotFoundException이 발생했다면 특정 로더가 클래스를 찾는 과정을 살펴봐야 합니다.</p>
 <p>NoSuchMethodError는 컴파일된 코드가 기대한 메서드와 실행 환경의 클래스가 맞지 않을 때 나타날 수 있습니다. 마지막으로 NullPointerException은 연결이 끝난 코드가 실제 실행값 null을 잘못 사용한 상황일 수 있습니다.</p>
@@ -243,10 +246,10 @@ java -Xlog:class+load=info,class+init=info Deep02
 </tr>
 </tbody></table>
 <p>JVM의 시작 절차가 익숙해지면 스택 트레이스도 '가장 눈에 띄는 이름'이 아니라 '어느 단계가 어떤 입력에서 실패했는가'로 읽을 수 있습니다. 이것이 실행 구조를 공부하는 실무상의 이점입니다.</p>
-<details class="question"><summary>심화 Q. 컴파일 성공과 통합 테스트 성공이 왜 다른 보장인가요?</summary><div class="answer"><p>컴파일은 소스와 컴파일 시점의 타입 정보를 기준으로 합니다. 실제 실행 이미지의 라이브러리와 환경 변수, 외부 서비스를 모두 실행해 보는 과정은 아닙니다. 클래스 초기화에서 일어나는 부수 효과까지 전부 검증하지도 않습니다. 그래서 배포할 산출물로 대표 기능을 직접 호출하는 검사가 따로 필요합니다.</p><p>예를 들어 main은 정상 동작하지만 특정 보고서 기능에서만 누락 JAR을 처음 사용할 수 있습니다. 경로별 실행 검증은 기동 성공과 다른 증거를 제공합니다.</p></div></details>
+<details class="question"><summary>심화 Q. 컴파일 성공과 통합 테스트 성공이 왜 다른 보장인가요?</summary><div class="answer"><ul class="study-points"><li>컴파일은 소스와 컴파일 시점의 타입 정보를 기준으로 합니다. </li><li>실제 실행 이미지의 라이브러리와 환경 변수, 외부 서비스를 모두 실행해 보는 과정은 아닙니다. </li><li>클래스 초기화에서 일어나는 부수 효과까지 전부 검증하지도 않습니다. </li><li>그래서 배포할 산출물로 대표 기능을 직접 호출하는 검사가 따로 필요합니다.</li></ul><p>예를 들어 main은 정상 동작하지만 특정 보고서 기능에서만 누락 JAR을 처음 사용할 수 있습니다. 경로별 실행 검증은 기동 성공과 다른 증거를 제공합니다.</p></div></details>
 
 </section></details><details class="topic" id="section-10"><summary>javac 컴파일과 JIT 컴파일의 차이</summary><section>
-<p>컴파일러 2개의 <strong>입력과 결과물</strong>이 다릅니다. javac는 소스 파일을 클래스 파일로 바꾸고, JIT는 JVM에서 실행 중인 바이트코드 중 일부를 기계 코드로 변환합니다. 이미 컴파일했다면 원본 소스 파일이 없어도 필요한 클래스와 라이브러리가 있는 환경에서 실행할 수 있습니다. JIT가 소스를 읽어 javac를 다시 실행하는 것은 아닙니다.</p>
+<ul class="study-points"><li>컴파일러 2개의 <strong>입력과 결과물</strong>이 다릅니다. </li><li>javac는 소스 파일을 클래스 파일로 바꾸고, JIT는 JVM에서 실행 중인 바이트코드 중 일부를 기계 코드로 변환합니다. </li><li>이미 컴파일했다면 원본 소스 파일이 없어도 필요한 클래스와 라이브러리가 있는 환경에서 실행할 수 있습니다. </li><li>JIT가 소스를 읽어 javac를 다시 실행하는 것은 아닙니다.</li></ul>
 <p>시작 클래스의 static 블록이 설정 파일을 읽느라 3초를 쓰면 main 첫 줄에 찍은 로그에는 그 3초가 빠집니다. 프로세스를 시작한 시각과 main에 진입한 시각을 따로 기록하면 이 차이를 볼 수 있습니다.</p>
 <h3>출력 3줄을 실행 사건으로 해석하기</h3>
 <table>
@@ -273,10 +276,10 @@ java -Xlog:class+load=info,class+init=info Deep02
 <td>계산이 인터프리터로만 또는 JIT로만 실행되었다는 주장</td>
 </tr>
 </tbody></table>
-<p>로그가 보이는 순서와 JVM 전체 내부 사건의 목록은 다릅니다. 우리 코드가 출력하지 않은 로딩과 검증, 표준 라이브러리 실행도 있을 수 있습니다. 로그 한 줄은 <strong>그 지점에 도달했다는 증거</strong>이지, 관찰하지 않은 모든 단계가 끝났다는 증거가 아닙니다.</p>
+<ul class="study-points"><li>로그가 보이는 순서와 JVM 전체 내부 사건의 목록은 다릅니다. </li><li>우리 코드가 출력하지 않은 로딩과 검증, 표준 라이브러리 실행도 있을 수 있습니다. </li><li>로그 한 줄은 <strong>그 지점에 도달했다는 증거</strong>이지, 관찰하지 않은 모든 단계가 끝났다는 증거가 아닙니다.</li></ul>
 <h3>기동 시간과 요청 시간을 따로 재는 이유</h3>
-<p>새 프로세스를 처음 실행할 때는 JVM 시작과 클래스 로딩, 초기화에 시간이 들 수 있습니다. 캐시를 구성하고 연결을 맺는 시간도 포함될 수 있습니다. 같은 프로세스 안에서 두 번째 요청은 이미 준비된 상태를 사용할 수 있습니다.</p>
-<p>반대로 프로그램을 매번 새로 실행해 시간을 재면 매번 시작 비용을 다시 측정하게 됩니다. 두 번째 프로세스가 빨라졌다고 곧바로 “이전 JVM의 JIT 결과를 이어받았다”고 결론 내리면 안 됩니다. OS의 파일 캐시 같은 다른 요인도 있습니다.</p>
+<ul class="study-points"><li>새 프로세스를 처음 실행할 때는 JVM 시작과 클래스 로딩, 초기화에 시간이 들 수 있습니다. </li><li>캐시를 구성하고 연결을 맺는 시간도 포함될 수 있습니다. </li><li>같은 프로세스 안에서 두 번째 요청은 이미 준비된 상태를 사용할 수 있습니다.</li></ul>
+<ul class="study-points"><li>반대로 프로그램을 매번 새로 실행해 시간을 재면 매번 시작 비용을 다시 측정하게 됩니다. </li><li>두 번째 프로세스가 빨라졌다고 곧바로 “이전 JVM의 JIT 결과를 이어받았다”고 결론 내리면 안 됩니다. </li><li>OS의 파일 캐시 같은 다른 요인도 있습니다.</li></ul>
 <p>예제에서 실행 경로를 관찰하려면 다음 명령을 각각 별도로 실행합니다.</p>
 <pre><code class="language-sh">java -Xlog:class+load=info Lesson02
 java -Xint Lesson02
@@ -285,17 +288,17 @@ java -XX:+PrintCompilation Lesson02
 <p>첫 명령은 클래스 로딩 기록을 늘립니다. 두 번째는 HotSpot에서 인터프리터 모드로 실행해 보는 비교입니다. 세 번째는 JIT 컴파일 기록을 관찰하는 용도입니다.</p>
 <p>출력량과 시간은 JVM 빌드 및 실행 조건에 따라 달라질 수 있고 짧은 예제는 관심 메서드가 충분히 뜨거워지기 전에 끝날 수 있습니다. 따라서 관심 메서드가 로그에 없다는 사실만으로 JIT 전체가 비활성화되었다고 판단하지 않습니다.</p>
 <h3>실패 지점을 기준으로 질문을 바꾸자</h3>
-<p>컴파일 오류가 나면 먼저 소스의 문법·타입·컴파일 클래스 경로를 봅니다. 클래스 버전 오류라면 생성 대상과 실행 JVM을 비교합니다. 메서드를 찾지 못한다면 컴파일 시와 실행 시 의존성 버전을 비교합니다.</p>
-<p>static 초기화 중 예외라면 초기화 코드의 원래 예외와 입력 환경을 봅니다. 프로그램은 시작했지만 느리다면 실행 경로와 시간 분포를 관찰합니다. 같은 “안 된다”라도 조사할 증거는 달라집니다.</p>
-<details class="question"><summary>확인 문제. 첫 요청만 2초이고 이후에는 20ms라면 JIT 때문이라고 답해도 될까요?</summary><div class="answer"><p><strong>판단:</strong> 가능한 가설 중 하나입니다. 첫 요청에만 실행되는 클래스 초기화, DNS 조회, DB 연결 생성, 파일 읽기도 같은 모양의 지연을 만들 수 있습니다.</p><p><strong>확인 방법:</strong> 프로세스 시작부터 첫 요청까지의 시간축에 클래스 로딩·컴파일 기록과 요청별 외부 호출 시간을 함께 놓습니다. 늦은 구간이 어디에 있는지 확인하고 같은 조건에서 여러 번 비교합니다. 단순히 프로세스를 오래 켜 두는 것과 실제 요청 경로를 반복 실행하는 것은 서로 다릅니다.</p><p><strong>꼬리질문:</strong> 워밍업 요청을 보내면 되나요? 도움이 될 수 있지만 대표적인 코드 경로가 실행되어야 합니다. 가벼운 상태 확인 URL만 호출했다면 실제 업무 메서드는 여전히 처음 실행될 수 있습니다.</p></div></details>
+<ul class="study-points"><li>컴파일 오류가 나면 먼저 소스의 문법·타입·컴파일 클래스 경로를 봅니다. </li><li>클래스 버전 오류라면 생성 대상과 실행 JVM을 비교합니다. </li><li>메서드를 찾지 못한다면 컴파일 시와 실행 시 의존성 버전을 비교합니다.</li></ul>
+<ul class="study-points"><li>static 초기화 중 예외라면 초기화 코드의 원래 예외와 입력 환경을 봅니다. </li><li>프로그램은 시작했지만 느리다면 실행 경로와 시간 분포를 관찰합니다. </li><li>같은 “안 된다”라도 조사할 증거는 달라집니다.</li></ul>
+<details class="question"><summary>확인 문제. 첫 요청만 2초이고 이후에는 20ms라면 JIT 때문이라고 답해도 될까요?</summary><div class="answer"><p><strong>판단:</strong> 가능한 가설 중 하나입니다. 첫 요청에만 실행되는 클래스 초기화, DNS 조회, DB 연결 생성, 파일 읽기도 같은 모양의 지연을 만들 수 있습니다.</p><ul class="study-points"><li><strong>확인 방법:</strong> 프로세스 시작부터 첫 요청까지의 시간축에 클래스 로딩·컴파일 기록과 요청별 외부 호출 시간을 함께 놓습니다. </li><li>늦은 구간이 어디에 있는지 확인하고 같은 조건에서 여러 번 비교합니다. </li><li>단순히 프로세스를 오래 켜 두는 것과 실제 요청 경로를 반복 실행하는 것은 서로 다릅니다.</li></ul><ul class="study-points"><li><strong>꼬리질문:</strong> 워밍업 요청을 보내면 되나요? </li><li>도움이 될 수 있지만 대표적인 코드 경로가 실행되어야 합니다. </li><li>가벼운 상태 확인 URL만 호출했다면 실제 업무 메서드는 여전히 처음 실행될 수 있습니다.</li></ul></div></details>
 
 </section></details><h2 id="section-12">확인 문제</h2>
-<details class="question"><summary>Q1. javac와 JIT 컴파일러는 무엇이 다른가요?</summary><div class="answer"><p>javac는 Java 소스를 class 파일로 만듭니다. JIT는 실행 중 JVM 코드와 프로파일을 사용해 CPU별 기계 코드를 생성합니다. javac는 실행 전 타입과 문법을 확인하고 JIT는 실제 실행 정보를 사용할 수 있다는 차이가 있습니다.</p><p>둘 다 컴파일러이지만 목적과 시점이 다릅니다. 바이트코드는 기계 코드와 같지 않으며 javac 성공이 모든 런타임 의존성의 성공을 보장하지 않습니다.</p><p>소스를 수정하면 javac로 산출물을 다시 만들어야 하지만 JIT는 실행 중 프로파일을 이용해 해당 프로세스의 코드를 최적화합니다. 서버에 소스 파일이 없어도 JIT는 동작할 수 있습니다.</p><p>컴파일 성공은 실행 의존성과 입력까지 검증했다는 뜻이 아니므로 실제 배포 조합의 실행 시험이 필요합니다.</p></div></details>
-<details class="question"><summary>Q2. 인터프리터를 사용하면 CPU는 무엇을 실행하나요?</summary><div class="answer"><p>CPU는 인터프리터 구현의 기계 코드를 실행합니다. 그 코드가 바이트코드 명령을 읽고 필요한 동작을 수행합니다. 바이트코드가 CPU에 직접 입력되는 것으로 설명하면 추상 실행 기계와 실제 하드웨어를 혼동하게 됩니다.</p><p>인터프리터 역시 CPU가 실행할 수 있는 프로그램입니다. CPU가 Java 문장을 직접 읽는 것이 아니라 인터프리터의 기계 코드가 바이트코드 명령의 의미를 수행합니다.</p><p>인터프리터 모드와 JIT 모드의 차이는 CPU를 쓰는지 여부가 아니라 바이트코드의 의미를 수행하는 경로에 있습니다.</p></div></details>
-<details class="question"><summary>Q3. static 블록은 main보다 먼저 실행되나요?</summary><div class="answer"><p>일반적인 클래스 main 진입에서는 초기 클래스 초기화가 main 호출 전에 수행되므로 예제의 init이 먼저 출력됩니다. 그렇다고 모든 클래스의 static 블록이 기동 시 실행되는 것은 아닙니다. 각 클래스의 초기화 트리거를 따로 봐야 합니다.</p><p>main을 선언한 클래스가 초기화되어야 하는 상황에서는 그 초기화가 먼저 진행됩니다. 그러나 프로그램 안의 모든 클래스 static 블록이 main 이전에 한꺼번에 실행되는 것은 아닙니다.</p><p>사용하지 않는 클래스의 블록까지 출력될 것이라고 예상하지 말고 각 클래스의 초기화 트리거를 따로 추적하세요.</p></div></details>
-<details class="question"><summary>Q4. 링킹은 반드시 시작 시 한 번에 끝나나요?</summary><div class="answer"><p>클래스 파일에는 다른 클래스나 메서드를 참조하는 이름이 들어 있습니다. JVM은 이 이름을 실제 실행할 클래스나 메서드와 연결하는 작업(심벌 해석)을 수행합니다. 초기화 전에 클래스 파일을 검증하고 필요한 변수 공간을 준비해야 하지만 모든 참조를 그때 한꺼번에 실제 대상으로 연결할 필요는 없습니다. JVM은 사양에서 허용하는 경우 해당 참조가 필요해질 때까지 해석 작업을 미룰 수 있습니다.</p><p>심벌 참조를 실제 대상으로 연결하는 resolution은 구현에 따라 지연될 수 있습니다. 시작이 성공했더라도 뒤늦게 실행한 경로에서 의존성 불일치가 드러날 수 있습니다.</p><p>기동 시험에 더해 대표 업무 경로를 실행해야 하는 이유를 로딩·링킹·초기화의 구분으로 설명할 수 있습니다.</p></div></details>
-<details class="question"><summary>Q5. 모든 메서드를 처음부터 JIT하면 더 빠르지 않나요?</summary><div class="answer"><p>컴파일 자체의 비용과 생성 코드의 메모리 비용이 있습니다. 실행하지 않는 기능까지 컴파일하면 기동 시간이 늘 수 있고 실행 프로파일 없이 최적화하면 활용 가능한 정보도 적습니다. HotSpot은 빈번한 경로에 비용을 집중하는 적응형 전략을 사용합니다.</p><p>드물게 실행되거나 전혀 사용하지 않는 메서드까지 컴파일하면 시작 CPU와 메모리 비용이 들고, 실행 프로파일이 없는 상태에서는 최적화 정보도 부족합니다.</p><p>짧은 명령행 작업과 장수명 서버는 비용을 회수할 시간이 다르므로 같은 전략이 항상 유리하다고 볼 수 없습니다.</p></div></details>
-<details class="question"><summary>Q6. 배포 직후 느린 현상을 어떻게 검증하나요?</summary><div class="answer"><p>응답이 늦어지는 시간을 나누어 살펴봅니다. 클래스 로딩과 컴파일, GC에 걸린 시간인지, DB나 네트워크를 기다린 시간인지 확인하세요. JFR와 JVM 로그를 요청이 들어온 시간대에 맞춰 보고 충분히 예열된 상태와 비교합니다. 몇 번 호출한 평균만 비교하면 외부 캐시나 커넥션 상태의 차이를 성능 차이로 오해할 수 있습니다.</p><p>첫 요청의 외부 호출과 클래스 초기화 시간을 함께 측정해야 합니다. JIT 활동이 있다는 사실과 그것이 요청 지연의 주요 원인이라는 주장은 구분합니다.</p><p>가벼운 상태 확인 요청만으로 실제 업무 코드의 워밍업이 끝났다고 판단하지 않습니다.</p></div></details>
+<details class="question"><summary>Q1. javac와 JIT 컴파일러는 무엇이 다른가요?</summary><div class="answer"><ul class="study-points"><li>javac는 Java 소스를 class 파일로 만듭니다. </li><li>JIT는 실행 중 JVM 코드와 프로파일을 사용해 CPU별 기계 코드를 생성합니다. </li><li>javac는 실행 전 타입과 문법을 확인하고 JIT는 실제 실행 정보를 사용할 수 있다는 차이가 있습니다.</li></ul><p>둘 다 컴파일러이지만 목적과 시점이 다릅니다. 바이트코드는 기계 코드와 같지 않으며 javac 성공이 모든 런타임 의존성의 성공을 보장하지 않습니다.</p><p>소스를 수정하면 javac로 산출물을 다시 만들어야 하지만 JIT는 실행 중 프로파일을 이용해 해당 프로세스의 코드를 최적화합니다. 서버에 소스 파일이 없어도 JIT는 동작할 수 있습니다.</p><p>컴파일 성공은 실행 의존성과 입력까지 검증했다는 뜻이 아니므로 실제 배포 조합의 실행 시험이 필요합니다.</p></div></details>
+<details class="question"><summary>Q2. 인터프리터를 사용하면 CPU는 무엇을 실행하나요?</summary><div class="answer"><ul class="study-points"><li>CPU는 인터프리터 구현의 기계 코드를 실행합니다. </li><li>그 코드가 바이트코드 명령을 읽고 필요한 동작을 수행합니다. </li><li>바이트코드가 CPU에 직접 입력되는 것으로 설명하면 추상 실행 기계와 실제 하드웨어를 혼동하게 됩니다.</li></ul><p>인터프리터 역시 CPU가 실행할 수 있는 프로그램입니다. CPU가 Java 문장을 직접 읽는 것이 아니라 인터프리터의 기계 코드가 바이트코드 명령의 의미를 수행합니다.</p><p>인터프리터 모드와 JIT 모드의 차이는 CPU를 쓰는지 여부가 아니라 바이트코드의 의미를 수행하는 경로에 있습니다.</p></div></details>
+<details class="question"><summary>Q3. static 블록은 main보다 먼저 실행되나요?</summary><div class="answer"><ul class="study-points"><li>일반적인 클래스 main 진입에서는 초기 클래스 초기화가 main 호출 전에 수행되므로 예제의 init이 먼저 출력됩니다. </li><li>그렇다고 모든 클래스의 static 블록이 기동 시 실행되는 것은 아닙니다. </li><li>각 클래스의 초기화 트리거를 따로 봐야 합니다.</li></ul><p>main을 선언한 클래스가 초기화되어야 하는 상황에서는 그 초기화가 먼저 진행됩니다. 그러나 프로그램 안의 모든 클래스 static 블록이 main 이전에 한꺼번에 실행되는 것은 아닙니다.</p><p>사용하지 않는 클래스의 블록까지 출력될 것이라고 예상하지 말고 각 클래스의 초기화 트리거를 따로 추적하세요.</p></div></details>
+<details class="question"><summary>Q4. 링킹은 반드시 시작 시 한 번에 끝나나요?</summary><div class="answer"><ul class="study-points"><li>클래스 파일에는 다른 클래스나 메서드를 참조하는 이름이 들어 있습니다. </li><li>JVM은 이 이름을 실제 실행할 클래스나 메서드와 연결하는 작업(심벌 해석)을 수행합니다. </li><li>초기화 전에 클래스 파일을 검증하고 필요한 변수 공간을 준비해야 하지만 모든 참조를 그때 한꺼번에 실제 대상으로 연결할 필요는 없습니다. </li><li>JVM은 사양에서 허용하는 경우 해당 참조가 필요해질 때까지 해석 작업을 미룰 수 있습니다.</li></ul><p>심벌 참조를 실제 대상으로 연결하는 resolution은 구현에 따라 지연될 수 있습니다. 시작이 성공했더라도 뒤늦게 실행한 경로에서 의존성 불일치가 드러날 수 있습니다.</p><p>기동 시험에 더해 대표 업무 경로를 실행해야 하는 이유를 로딩·링킹·초기화의 구분으로 설명할 수 있습니다.</p></div></details>
+<details class="question"><summary>Q5. 모든 메서드를 처음부터 JIT하면 더 빠르지 않나요?</summary><div class="answer"><ul class="study-points"><li>컴파일 자체의 비용과 생성 코드의 메모리 비용이 있습니다. </li><li>실행하지 않는 기능까지 컴파일하면 기동 시간이 늘 수 있고 실행 프로파일 없이 최적화하면 활용 가능한 정보도 적습니다. </li><li>HotSpot은 빈번한 경로에 비용을 집중하는 적응형 전략을 사용합니다.</li></ul><p>드물게 실행되거나 전혀 사용하지 않는 메서드까지 컴파일하면 시작 CPU와 메모리 비용이 들고, 실행 프로파일이 없는 상태에서는 최적화 정보도 부족합니다.</p><p>짧은 명령행 작업과 장수명 서버는 비용을 회수할 시간이 다르므로 같은 전략이 항상 유리하다고 볼 수 없습니다.</p></div></details>
+<details class="question"><summary>Q6. 배포 직후 느린 현상을 어떻게 검증하나요?</summary><div class="answer"><ul class="study-points"><li>응답이 늦어지는 시간을 나누어 살펴봅니다. </li><li>클래스 로딩과 컴파일, GC에 걸린 시간인지, DB나 네트워크를 기다린 시간인지 확인하세요. </li><li>JFR와 JVM 로그를 요청이 들어온 시간대에 맞춰 보고 충분히 예열된 상태와 비교합니다. </li><li>몇 번 호출한 평균만 비교하면 외부 캐시나 커넥션 상태의 차이를 성능 차이로 오해할 수 있습니다.</li></ul><p>첫 요청의 외부 호출과 클래스 초기화 시간을 함께 측정해야 합니다. JIT 활동이 있다는 사실과 그것이 요청 지연의 주요 원인이라는 주장은 구분합니다.</p><p>가벼운 상태 확인 요청만으로 실제 업무 코드의 워밍업이 끝났다고 판단하지 않습니다.</p></div></details>
 
 <details class="topic" id="section-13"><summary>공식 문서와 복습 실험</summary><section>
 <ul>

@@ -1,15 +1,17 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="문자 개수와 저장 공간 크기는 다르다. Redis가 문자열 길이를 저장하는 SDS라는 구조와 문자열을 이어 붙일 때 RAM에 생기는 일을 알아보자."><title>Redis 30 · Redis 문자열: 한글 2글자를 저장했는데 길이가 왜 6일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-30.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 30 / 30 · 기초부터 읽기</p><h1>Redis 문자열: 한글 2글자를 저장했는데 길이가 왜 6일까?</h1><p class="lead">문자 개수와 저장 공간 크기는 다르다. Redis가 문자열 길이를 저장하는 SDS라는 구조와 문자열을 이어 붙일 때 RAM에 생기는 일을 알아보자.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">Java에서 "입고"라는 글자의 길이를 구하면 2가 나온다. 같은 문자를 Redis에 넣고 길이를 묻는 STRLEN 명령을 실행하면 6이 나온다. Redis가 저장하는 동안 글자가 6개로 늘어난 걸까?</p>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="문자 개수와 저장 공간 크기는 다르다. Redis가 문자열 길이를 저장하는 SDS라는 구조와 문자열을 이어 붙일 때 RAM에 생기는 일을 알아보자."><title>Redis 30 · Redis 문자열: 한글 2글자를 저장했는데 길이가 왜 6일까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-30.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 30 / 30 · 기초부터 읽기</p><h1>Redis 문자열: 한글 2글자를 저장했는데 길이가 왜 6일까?</h1><p class="lead">문자 개수와 저장 공간 크기는 다르다. Redis가 문자열 길이를 저장하는 SDS라는 구조와 문자열을 이어 붙일 때 RAM에 생기는 일을 알아보자.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">Java에서 "입고"라는 글자의 길이를 구하면 2가 나온다. 같은 문자를 Redis에 넣고 길이를 묻는 STRLEN 명령을 실행하면 6이 나온다. Redis가 저장하는 동안 글자가 6개로 늘어난 걸까?</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>Redis의 STRLEN은 글자 수가 아니라 바이트 길이다.</li><li>SDS는 현재 길이를 저장해 길이를 구할 때 매번 글자 끝까지 세지 않는다.</li><li>STRLEN이 6이어도 키 이름과 객체 관리 정보, 여유 공간이 메모리를 더 사용한다.</li></ul></div>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><pre><code>System.out.println("입고".length()); // 2</code></pre>
 <p>아래처럼 Java와 Redis에서 확인해 보자. Java가 Redis에 보낼 때 UTF-8이라는 규칙으로 문자를 바꾼다고 가정한다.</p>
 <pre><code>SET study:sds:word "입고"
 STRLEN study:sds:word
 # 6 (UTF-8로 전송한 경우)</code></pre>
-<p>둘 다 "길이"를 반환하지만 실제로 세는 것이 다르다. Java length는 UTF-16이라는 규칙의 기본 단위 개수를 센다. Redis의 STRLEN은 받은 데이터가 몇 바이트인지(저장 공간의 크기)를 센다. 바이트가 뭔지부터 알아보자.</p>
+<ul class="study-points"><li>둘 다 "길이"를 반환하지만 실제로 세는 것이 다르다. </li><li>Java length는 UTF-16이라는 규칙의 기본 단위 개수를 센다. </li><li>Redis의 STRLEN은 받은 데이터가 몇 바이트인지(저장 공간의 크기)를 센다. </li><li>바이트가 뭔지부터 알아보자.</li></ul>
 
 <h2 id="lesson-1">1. 컴퓨터에서는 글자마다 저장 크기가 다르다</h2>
-<p>컴퓨터는 글자를 종이에 적듯 저장하지 않는다. 글자를 특정 숫자들로 나타내고, 나중에 그 숫자를 다시 글자로 보여 준다. 글자를 어떤 숫자로 바꿀지 정한 규칙을 문자 인코딩(encoding)이라고 한다. 0과 1을 적는 자리 1개가 비트, 8개를 묶은 것이 1바이트(byte)다.</p><p>UTF-8이라는 규칙으로 A를 나타내면 1바이트가 필요하다. 한글 입은 3바이트가 필요하다. 눈으로 보면 둘 다 문자 1개지만 컴퓨터에서 필요한 공간은 다르다.</p>
-<p>Java에서 사용하는 <code>length()</code>는 UTF-16이라는 문자 규칙의 기본 단위(code unit)가 몇 개인지 센다. 입과 고는 각각 기본 단위 1개씩이라 결과가 2다. 이모지 중에는 눈으로 봤을 때 1글자인데 기본 단위 2개가 필요한 것도 있다.</p>
+<figure class="study-visual sv-compare"><figcaption>입고의 길이가 Java에서는 2, Redis에서는 6인 이유</figcaption><div class="sv-compare"><div class="sv-node"><span class="sv-node-label">Java String.length()</span><span class="sv-node-detail">입: UTF-16 단위 1 / 고: UTF-16 단위 1</span></div><div class="sv-node"><span class="sv-node-label">Redis STRLEN</span><span class="sv-node-detail">입: UTF-8 3바이트 / 고: 3바이트</span></div></div><p class="sv-takeaway">Java는 UTF-16 단위 수를, Redis는 실제 전달받은 바이트 수를 센다. 문자가 늘어난 것은 아니다.</p></figure>
+<ul class="study-points"><li>컴퓨터는 글자를 종이에 적듯 저장하지 않는다. </li><li>글자를 특정 숫자들로 나타내고, 나중에 그 숫자를 다시 글자로 보여 준다. </li><li>글자를 어떤 숫자로 바꿀지 정한 규칙을 문자 인코딩(encoding)이라고 한다. </li><li>0과 1을 적는 자리 1개가 비트, 8개를 묶은 것이 1바이트(byte)다.</li></ul><p>UTF-8이라는 규칙으로 A를 나타내면 1바이트가 필요하다. 한글 입은 3바이트가 필요하다. 눈으로 보면 둘 다 문자 1개지만 컴퓨터에서 필요한 공간은 다르다.</p>
+<ul class="study-points"><li>Java에서 사용하는 <code>length()</code>는 UTF-16이라는 문자 규칙의 기본 단위(code unit)가 몇 개인지 센다. </li><li>입과 고는 각각 기본 단위 1개씩이라 결과가 2다. </li><li>이모지 중에는 눈으로 봤을 때 1글자인데 기본 단위 2개가 필요한 것도 있다.</li></ul>
 <p>앱이 Redis에 보내기 전에 입고를 UTF-8 형식의 바이트로 바꾼다면 입이 3바이트, 고도 3바이트라 총 6바이트를 보낸다. Redis에서 <code>STRLEN</code>을 실행하면 이 6바이트를 기준으로 길이를 반환한다.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">입고는 글자 2개, UTF-8로 바꾸면 바이트 6개</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">Java의 "입고"</span><span class="redis-diagram-value">UTF-16 기본 단위 2개</span></li><li><span class="redis-diagram-label">보낼 때 UTF-8로 바꿈</span><span class="redis-diagram-value">입: EC 9E 85 / 고: EA B3 A0</span></li><li><span class="redis-diagram-label">Redis가 받은 바이트</span><span class="redis-diagram-value">3 + 3 = 6바이트</span></li><li><span class="redis-diagram-label">Redis 내부의 SDS</span><span class="redis-diagram-value">바이트 6개와 길이 6이라는 기록을 저장</span></li></ol><p class="redis-diagram-note">각 바이트에는 0~255의 숫자 하나가 담긴다. EC, 9E는 이 숫자를 0~9와 A~F를 사용하는 16진수로 짧게 적은 것이다.</p></figure>
 <p>Java에서도 입고를 UTF-8의 바이트 배열로 바꾼 뒤 몇 개가 있는지 세어 보자. 만약 다른 직렬화 없이 그 바이트를 그대로 보냈다면 Redis가 받은 길이와 같다.</p>
@@ -18,39 +20,40 @@ STRLEN study:sds:word
 String status = "입고";
 System.out.println(status.length()); // 2
 System.out.println(status.getBytes(StandardCharsets.UTF_8).length); // 6</code></pre>
-<p>Java가 출력한 2는 UTF-16 기본 단위 2개라는 뜻이다. UTF-8로 인코딩한 바이트 배열 길이 6은 Redis가 받은 데이터 크기다. 글자가 바뀐 것이 아니라 자로 길이를 재면서 서로 다른 단위를 사용한 것과 같다.</p>
+<ul class="study-points"><li>Java가 출력한 2는 UTF-16 기본 단위 2개라는 뜻이다. </li><li>UTF-8로 인코딩한 바이트 배열 길이 6은 Redis가 받은 데이터 크기다. </li><li>글자가 바뀐 것이 아니라 자로 길이를 재면서 서로 다른 단위를 사용한 것과 같다.</li></ul>
 
 <h2 id="lesson-2">2. C 언어의 일반 문자열은 마지막 글자를 어떻게 알까?</h2>
-<p>Redis는 주로 C라는 프로그래밍 언어로 만들어졌다. C의 일반적인 문자열은 글자 뒤에 값이 0인 바이트를 붙여 여기까지가 문자열이라고 표시한다. 이 값을 널 문자(NUL)라고 하고 C 코드에서는 \\0으로 적는다. ABC를 저장한 모습은 다음과 같다.</p>
+<ul class="study-points"><li>Redis는 주로 C라는 프로그래밍 언어로 만들어졌다. </li><li>C의 일반적인 문자열은 글자 뒤에 값이 0인 바이트를 붙여 여기까지가 문자열이라고 표시한다. </li><li>이 값을 널 문자(NUL)라고 하고 C 코드에서는 \\0으로 적는다. </li><li>ABC를 저장한 모습은 다음과 같다.</li></ul>
 <pre><code>[A][B][C][0]
          ↑ 이 0을 만나면 C의 일반 문자열은 끝났다고 판단한다.</code></pre>
-<p>길이가 별도로 적혀 있지 않다면 맨 앞부터 0이 나올 때까지 확인해야 문자열의 길이를 알 수 있다. 100만 바이트라면 최대 100만 바이트를 읽어야 한다. 그런데 이미지, 압축 파일은 데이터의 중간에도 0바이트를 쓸 수 있다. A, 값 0, B를 저장해 보면 어떨까?</p>
+<ul class="study-points"><li>길이가 별도로 적혀 있지 않다면 맨 앞부터 0이 나올 때까지 확인해야 문자열의 길이를 알 수 있다. </li><li>100만 바이트라면 최대 100만 바이트를 읽어야 한다. </li><li>그런데 이미지, 압축 파일은 데이터의 중간에도 0바이트를 쓸 수 있다. </li><li>A, 값 0, B를 저장해 보면 어떨까?</li></ul>
 <pre><code>[41][00][42]
   A   0   B  (실제 값 3바이트를 16진수로 표현)</code></pre>
-<p>C의 일반 문자열 길이 함수는 중간의 0을 끝이라고 여겨 B가 남았다는 것을 놓친다. C가 이 데이터를 못 담는 것은 아니다. 데이터 3바이트라는 길이도 함께 전달하면 된다. Redis 역시 글자뿐 아니라 이미지의 바이트도 저장할 수 있으니 데이터에 0이 있어도 정확한 길이를 알 필요가 있다.</p>
+<ul class="study-points"><li>C의 일반 문자열 길이 함수는 중간의 0을 끝이라고 여겨 B가 남았다는 것을 놓친다. </li><li>C가 이 데이터를 못 담는 것은 아니다. </li><li>데이터 3바이트라는 길이도 함께 전달하면 된다. </li><li>Redis 역시 글자뿐 아니라 이미지의 바이트도 저장할 수 있으니 데이터에 0이 있어도 정확한 길이를 알 필요가 있다.</li></ul>
 
 <h2 id="lesson-3">3. Redis는 SDS로 문자열 길이를 미리 적어 둔다</h2>
-<p>값이 6바이트라는 사실을 옆에 메모해 두면 매번 6개를 다시 셀 필요가 없다. Redis는 SDS(Simple Dynamic String)라는 C 문자열 구조를 사용해 데이터 앞부분의 관리 정보(헤더, header)에 길이를 적어 둔다. 실제 헤더의 모습은 버전과 크기마다 다르므로 그림은 단순한 예다.</p>
+<ul class="study-points"><li>값이 6바이트라는 사실을 옆에 메모해 두면 매번 6개를 다시 셀 필요가 없다. </li><li>Redis는 SDS(Simple Dynamic String)라는 C 문자열 구조를 사용해 데이터 앞부분의 관리 정보(헤더, header)에 길이를 적어 둔다. </li><li>실제 헤더의 모습은 버전과 크기마다 다르므로 그림은 단순한 예다.</li></ul>
 <pre><code>관리 정보(헤더): 길이(len) 6, 데이터용 공간(alloc) 12
 데이터 공간: [EC][9E][85][EA][B3][A0][   남은 6바이트 공간   ]
               입           고
 ※ 이 그림은 단순화한 것으로 문자열 끝의 0바이트 등은 생략했다.</code></pre>
-<p><code>len</code>에는 현재 들어 있는 바이트 수를 적고 <code>alloc</code>에는 데이터를 넣도록 마련한 공간의 크기를 적는다. 예를 들어 입고는 6바이트인데 공간은 12바이트를 마련했다면 새 데이터를 6바이트 더 넣을 수 있다. 일반 C 함수와 함께 쓰기 위해 끝에는 값 0을 넣기도 하지만 SDS는 헤더의 len을 읽어 길이를 구한다. 한가운데 0이 있어도 데이터의 끝이라고 오해하지 않는다.</p>
-<p>100만 바이트짜리 값의 길이도 일일이 셀 필요가 없다. len이라는 숫자만 읽는다. 데이터가 길어져도 길이를 확인하기 위해 반복하는 일이 늘어나지 않는다는 뜻에서 <code>O(1)</code>이라는 시간 복잡도로 표현한다.</p>
+<ul class="study-points"><li><code>len</code>에는 현재 들어 있는 바이트 수를 적고 <code>alloc</code>에는 데이터를 넣도록 마련한 공간의 크기를 적는다. </li><li>예를 들어 입고는 6바이트인데 공간은 12바이트를 마련했다면 새 데이터를 6바이트 더 넣을 수 있다. </li><li>일반 C 함수와 함께 쓰기 위해 끝에는 값 0을 넣기도 하지만 SDS는 헤더의 len을 읽어 길이를 구한다. </li><li>한가운데 0이 있어도 데이터의 끝이라고 오해하지 않는다.</li></ul>
+<ul class="study-points"><li>100만 바이트짜리 값의 길이도 일일이 셀 필요가 없다. </li><li>len이라는 숫자만 읽는다. </li><li>데이터가 길어져도 길이를 확인하기 위해 반복하는 일이 늘어나지 않는다는 뜻에서 <code>O(1)</code>이라는 시간 복잡도로 표현한다.</li></ul>
 
 <h2 id="lesson-4">4. 문자열 뒤에 새 글자를 붙이면 RAM은 어떻게 바뀔까?</h2>
+<figure class="study-visual sv-flow"><figcaption>6바이트를 저장한 SDS에 6바이트를 더 붙인다</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">기존 SDS</span><span class="sv-node-detail">len=6, alloc=12 / 입고</span></div><div class="sv-edge"><span>새 문자 6바이트</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">APPEND 완료</span><span class="sv-node-detail">남은 공간 6바이트에 기록</span></div><div class="sv-edge"><span>길이를 12로 변경</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">바뀐 SDS</span><span class="sv-node-detail">len=12, alloc=12 / 입고완료</span></div></div><p class="sv-takeaway">미리 마련한 공간이 12바이트인 가정이다. 공간이 부족하면 더 큰 공간을 확보하고 기존 데이터를 복사할 수도 있다.</p></figure>
 <p><code>APPEND</code>는 Redis에 저장된 문자열의 끝에 내용을 더하는 명령이다. 입고는 UTF-8로 6바이트, 완료도 6바이트다. 두 문자열을 이어 입고완료로 만들면 12바이트가 된다.</p>
-<p>이미 데이터를 넣을 공간을 12바이트 확보했다면 남은 6바이트에 완료를 넣고 len을 12로 고친다. 처음에 6바이트만 마련했다면 더 큰 RAM 공간을 구해야 한다. 옆 공간이 비어 있으면 그대로 늘릴 수도 있지만 다른 곳으로 옮겨야 한다면 기존 6바이트까지 복사한다. 데이터가 저장된 주소도 달라질 수 있다.</p>
-<p>1바이트를 늘릴 때마다 공간이 꽉 차 기존 값을 옮긴다면 복사를 자주 해야 한다. SDS는 필요한 양보다 공간을 조금 더 확보해 다음번 추가에 쓸 수 있도록 하는 방식도 사용한다. 그래서 반복해서 공간을 새로 마련하는 횟수를 줄일 수 있다. 길이를 읽는 것이 빠르다고 데이터를 추가하는 일까지 언제나 빠른 것은 아니다.</p>
+<ul class="study-points"><li>이미 데이터를 넣을 공간을 12바이트 확보했다면 남은 6바이트에 완료를 넣고 len을 12로 고친다. </li><li>처음에 6바이트만 마련했다면 더 큰 RAM 공간을 구해야 한다. </li><li>옆 공간이 비어 있으면 그대로 늘릴 수도 있지만 다른 곳으로 옮겨야 한다면 기존 6바이트까지 복사한다. </li><li>데이터가 저장된 주소도 달라질 수 있다.</li></ul>
+<ul class="study-points"><li>1바이트를 늘릴 때마다 공간이 꽉 차 기존 값을 옮긴다면 복사를 자주 해야 한다. </li><li>SDS는 필요한 양보다 공간을 조금 더 확보해 다음번 추가에 쓸 수 있도록 하는 방식도 사용한다. </li><li>그래서 반복해서 공간을 새로 마련하는 횟수를 줄일 수 있다. </li><li>길이를 읽는 것이 빠르다고 데이터를 추가하는 일까지 언제나 빠른 것은 아니다.</li></ul>
 
 <h2 id="lesson-5">5. 입고를 저장한 뒤 완료를 이어 붙여 보자</h2>
 <p>Redis에 입고를 저장한 후 STRLEN 결과가 6인지 확인한다. APPEND로 완료를 붙인 후 값은 입고완료로 바뀌고 길이는 12바이트가 되는지 본다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">실습: 글자 수와 바이트 수를 Redis에서 확인하기</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편의 테스트 Redis에 redis-cli로 접속한다. 터미널이 글자를 UTF-8로 변환해서 보내는 환경에서 실습한다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>SET study:sds:word "입고"</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>입고라는 문자열을 저장한다. UTF-8이면 6바이트를 보낸다.</p></li><li><div class="redis-lab-command"><code>GET study:sds:word</code></div><p class="redis-lab-expected"><strong>예상: </strong>"입고" 또는 값에 해당하는 바이트 표시</p><p>GET으로 입고가 저장되었는지 확인한다. 일부 CLI에서는 한글 대신 바이트를 16진수로 표시하는 이스케이프 표기(예: \\xec)가 보이기도 한다.</p></li><li><div class="redis-lab-command"><code>STRLEN study:sds:word</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 6 (UTF-8로 보낸 경우)</p><p>입과 고는 각각 3바이트라 합쳐 6이다. 눈으로 세는 글자 수는 2다.</p></li><li><div class="redis-lab-command"><code>APPEND study:sds:word "완료"</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 12 (UTF-8로 보낸 경우)</p><p>입고 뒤에 완료를 추가한다. 기존 6바이트 + 새 6바이트 = 12바이트다.</p></li><li><div class="redis-lab-command"><code>OBJECT ENCODING study:sds:word</code></div><p class="redis-lab-expected"><strong>예상: </strong>값과 버전에 따라 raw 또는 embstr 같은 내부 표현 이름</p><p>사용자에게는 여전히 String 자료형이다. Redis가 RAM에 저장할 때 숫자로 넣는지, 문자열로 넣는지 같은 내부 표현 이름을 볼 수 있는 명령이다.</p></li></ol><div class="redis-lab-conclusion"><p>Java에서 <code>"입고".length()</code>와 <code>"입고".getBytes(StandardCharsets.UTF_8).length</code>를 각각 출력하면 2와 6이 나온다. 실제 저장 크기를 알아내려면 앱이 Redis로 보내기 위해 만든 바이트 배열의 길이를 확인한다.</p></div><p class="redis-lab-proof"><strong>실제 확인: UTF-8로 입고를 저장하면 STRLEN은 6, 완료를 APPEND하면 길이 12를 반환했다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker가 아닌 같은 버전으로 빌드한 Redis 프로그램에서 실제 시험했다.)</p></section>
-<p><code>OBJECT ENCODING</code>은 Redis 내부에서 값을 담는 표현 이름을 반환한다. 작은 문자열과 관리 정보를 하나의 메모리 블록에 담는 <code>embstr</code>, 관리 정보와 문자열을 별도의 공간에 담는 <code>raw</code>, 숫자를 정수로 담는 <code>int</code>가 있다. 앱은 어느 경우든 같은 GET과 SET 명령을 사용한다.</p>
+<ul class="study-points"><li><code>OBJECT ENCODING</code>은 Redis 내부에서 값을 담는 표현 이름을 반환한다. </li><li>작은 문자열과 관리 정보를 하나의 메모리 블록에 담는 <code>embstr</code>, 관리 정보와 문자열을 별도의 공간에 담는 <code>raw</code>, 숫자를 정수로 담는 <code>int</code>가 있다. </li><li>앱은 어느 경우든 같은 GET과 SET 명령을 사용한다.</li></ul>
 
 <h2 id="lesson-6">6. Java의 글자 수만 알아서는 Redis 사용량을 계산할 수 없다</h2>
-<p>상품 상태나 JSON을 저장할 때 Java의 String.length()를 더한다고 Redis에 들어간 데이터의 크기가 나오지는 않는다. 객체나 문자열을 전송 가능한 바이트로 바꿔 주는 serializer(직렬화기)가 어떤 문자 인코딩을 사용하는지, 데이터 앞뒤에 관리 정보를 더하는지 확인한다. 바뀐 뒤의 실제 바이트 길이를 센다.</p>
-<p><code>STRLEN study:sds:word</code>은 저장된 값의 바이트 수를 알려 준다. 데이터가 6바이트라도 키 이름, 객체 관리 정보, 마련한 여유 공간도 RAM을 사용한다. 키와 값이 RAM을 얼마나 사용하는지 보려면 <code>MEMORY USAGE</code>를 참고한다. 두 명령은 다른 숫자를 측정한다.</p>
+<ul class="study-points"><li>상품 상태나 JSON을 저장할 때 Java의 String.length()를 더한다고 Redis에 들어간 데이터의 크기가 나오지는 않는다. </li><li>객체나 문자열을 전송 가능한 바이트로 바꿔 주는 serializer(직렬화기)가 어떤 문자 인코딩을 사용하는지, 데이터 앞뒤에 관리 정보를 더하는지 확인한다. </li><li>바뀐 뒤의 실제 바이트 길이를 센다.</li></ul>
+<ul class="study-points"><li><code>STRLEN study:sds:word</code>은 저장된 값의 바이트 수를 알려 준다. </li><li>데이터가 6바이트라도 키 이름, 객체 관리 정보, 마련한 여유 공간도 RAM을 사용한다. </li><li>키와 값이 RAM을 얼마나 사용하는지 보려면 <code>MEMORY USAGE</code>를 참고한다. </li><li>두 명령은 다른 숫자를 측정한다.</li></ul>
 <p>사용자가 입력 가능한 글자 수와 네트워크로 보내는 바이트 수, Redis의 실제 메모리 사용량은 각각 다르다. Java에서 글자 길이 2, Redis에서 바이트 길이 6이 나오는 것이 정상일 수 있는 이유다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>SET word 입고
 STRLEN word
 결과  6</code></pre><section class="try-it" id="lesson-check"><h3>UTF-8로 A입을 저장하면 Redis STRLEN의 결과는?</h3><p>답을 골라 설명을 확인하자.</p><details name="choice" class="choice"><summary>2</summary><p><strong>다시 생각해 보세요.</strong> 화면에서는 A입이 2글자지만 STRLEN은 Redis에 들어온 바이트 개수를 센다.</p></details><details name="choice" class="choice"><summary>4</summary><p><strong>맞습니다.</strong> A는 1바이트, 입은 3바이트이므로 합쳐서 4바이트다.</p></details></section><a class="continue" href="/posts/redis-study-00.html">학습 지도로 돌아가기 →</a></section><details class="extension" id="lesson-reference"><summary>더 자세히: SDS 내부 구조, 메모리 확장, 면접 질문</summary><p class="subtitle"><strong>Java length는 2인데 Redis STRLEN은 왜 6일까?</strong></p>
@@ -69,22 +72,22 @@ STRLEN word
 <li><a href="#section-12">String 1개의 크기가 계속 늘어날 때 무슨 일이 생길까?</a></li>
 <li><a href="#worked-example">복습: 한가운데 0인 바이트가 있으면 길이가 끊길까?</a></li>
 <li><a href="#section-13">면접 질문과 답변</a></li></ol></details></aside><h3>1. 글자 개수가 저장 크기와 다른 이유</h3><details class="redis-topic"><summary><h2 id="section-1">Java length와 Redis STRLEN이 반환하는 값 비교</h2>
-</summary><div class="redis-topic-body"><p>상품 이름을 10글자로 제한했다고 Redis에 최대 10바이트만 저장하는 것은 아니다. A나 B는 UTF-8에서 1바이트지만 입, 고는 3바이트씩 필요하다. 아래는 추가 관리 정보 없이 UTF-8 데이터만 저장할 때의 예상값이다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>상품 이름을 10글자로 제한했다고 Redis에 최대 10바이트만 저장하는 것은 아니다. </li><li>A나 B는 UTF-8에서 1바이트지만 입, 고는 3바이트씩 필요하다. </li><li>아래는 추가 관리 정보 없이 UTF-8 데이터만 저장할 때의 예상값이다.</li></ul>
 <table><thead><tr><th scope="col">UTF-8로 저장한 예시</th><th scope="col">Java String.length() / Redis STRLEN</th></tr></thead><tbody><tr><td>AB</td><td>2개 / 2바이트</td></tr>
 <tr><td>입고</td><td>2개 / 6바이트</td></tr>
 <tr><td>A입고</td><td>3개 / 7바이트</td></tr></tbody></table>
-<p>SDS(Simple Dynamic String)는 C에서 문자열을 관리하기 위해 만든 코드 묶음(라이브러리)이다. Redis는 문자열 값뿐 아니라 요청과 응답을 임시로 담는 입력/출력 버퍼 등에서도 사용한다. 여기서 문자열은 한글이나 영어 문장만 말하는 것이 아니라 바이트가 순서대로 이어진 데이터도 말한다.</p>
+<ul class="study-points"><li>SDS(Simple Dynamic String)는 C에서 문자열을 관리하기 위해 만든 코드 묶음(라이브러리)이다. </li><li>Redis는 문자열 값뿐 아니라 요청과 응답을 임시로 담는 입력/출력 버퍼 등에서도 사용한다. </li><li>여기서 문자열은 한글이나 영어 문장만 말하는 것이 아니라 바이트가 순서대로 이어진 데이터도 말한다.</li></ul>
 <p>1바이트는 0과 1을 표시하는 자리 8개다. Redis String은 문자뿐 아니라 이미지와 압축 파일, Java 객체를 저장하기 위해 바꾼 바이트 데이터도 보관할 수 있다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">C에서 문자열의 맨 끝까지 읽어 길이를 구하는 방법</h2>
 </summary><div class="redis-topic-body"><p>일반적인 C 문자열은 <code>char</code>라는 바이트 자료형의 배열에 글자를 나타내는 값을 저장하고 맨 끝에 <code>\0</code>(값이 0인 바이트)을 붙인다.</p>
 <pre><code class="language-text">'h' 'e' 'l' 'l' 'o' '\0'
 </code></pre>
-<p>C의 <code>strlen</code> 함수는 맨 앞부터 시작해 값이 0인 바이트가 나올 때까지 확인한다. 데이터 길이를 n이라고 하면 일반적으로 n이 커지는 만큼 확인할 양도 늘어난다. 이것을 O(n)이라고 한다. 데이터가 2배가 되면 반드시 시계로 잰 시간도 정확히 2배가 된다는 뜻은 아니다.</p>
+<ul class="study-points"><li>C의 <code>strlen</code> 함수는 맨 앞부터 시작해 값이 0인 바이트가 나올 때까지 확인한다. </li><li>데이터 길이를 n이라고 하면 일반적으로 n이 커지는 만큼 확인할 양도 늘어난다. </li><li>이것을 O(n)이라고 한다. </li><li>데이터가 2배가 되면 반드시 시계로 잰 시간도 정확히 2배가 된다는 뜻은 아니다.</li></ul>
 <p>실제로 저장할 데이터가 A, 0, B 순서의 3바이트라고 가정하자.</p>
 <pre><code class="language-text">'A' '\0' 'B'
 </code></pre>
-<p>이 데이터에 strlen을 사용하면 처음 만난 0을 끝이라고 생각하기 때문에 길이 1로 나올 수 있다. 실제 값이 3바이트여도 말이다. 또 뒤에 새 데이터를 붙이기 전에 넣을 공간이 충분한지도 C에서는 호출하는 쪽이 확인해야 한다.</p>
-<p>SDS는 길이와 사용할 공간 크기 같은 관리 정보를 따로 기록한다. 그래서 중간에 0이 들어 있어도 길이를 알 수 있고 남은 공간도 확인할 수 있다. 다만 프로그래머가 잘못된 메모리 위치를 쓰거나 이미 지운 공간을 접근하는 등의 C 문제까지 해결해 주는 것은 아니다.</p>
+<ul class="study-points"><li>이 데이터에 strlen을 사용하면 처음 만난 0을 끝이라고 생각하기 때문에 길이 1로 나올 수 있다. </li><li>실제 값이 3바이트여도 말이다. </li><li>또 뒤에 새 데이터를 붙이기 전에 넣을 공간이 충분한지도 C에서는 호출하는 쪽이 확인해야 한다.</li></ul>
+<ul class="study-points"><li>SDS는 길이와 사용할 공간 크기 같은 관리 정보를 따로 기록한다. </li><li>그래서 중간에 0이 들어 있어도 길이를 알 수 있고 남은 공간도 확인할 수 있다. </li><li>다만 프로그래머가 잘못된 메모리 위치를 쓰거나 이미 지운 공간을 접근하는 등의 C 문제까지 해결해 주는 것은 아니다.</li></ul>
 </div></details><h3>2. SDS의 관리 정보는 어디에 저장될까?</h3><details class="redis-topic"><summary><h2 id="section-3">Redis 버전과 값 크기에 따라 SDS 헤더 모양이 다르다</h2>
 </summary><div class="redis-topic-body"><p>오래된 Redis 설명 자료에서는 다음처럼 데이터 길이와 남은 공간을 함께 저장하는 C 구조체 예시를 볼 수 있다. 구조체는 여러 종류의 데이터를 한 묶음으로 보관하는 자료형이다.</p>
 <pre><code class="language-c">/* 역사적 개념 모델. 현재 버전의 정확한 선언이 아니다. */
@@ -95,10 +98,10 @@ struct old_style_header {
 };
 </code></pre>
 <p>이 그림에서 중요한 점은 값 앞에 길이와 남은 공간을 알리는 정보가 있다는 것이다. 아래처럼 long 타입 필드 2개를 쓰는 형식이 모든 Redis 버전에서 같다는 뜻은 아니다.</p>
-<p>Redis 7.2에는 데이터 크기에 따라 <code>sdshdr5</code>, <code>sdshdr8</code>, <code>sdshdr16</code>, <code>sdshdr32</code>, <code>sdshdr64</code>의 헤더가 있다. 보통 <code>len</code>은 값의 길이, <code>alloc</code>은 사용할 수 있게 확보한 바이트 수, <code>flags</code>는 헤더의 종류를 구분하는 값이다. 실제 데이터는 그 뒤에 있다. 아주 작은 type 5는 flags의 일부 비트에 길이를 기록해 공간을 아끼므로 별도 alloc이 없다. <a href="https://github.com/redis/redis/blob/7.2/src/sds.h">Redis 7.2 sds.h</a></p>
-<p>작은 값에 큰 헤더를 쓰면 값보다 관리 정보가 더 커질 수도 있다. 그래서 Redis가 차지하는 공간은 데이터 크기, 헤더 종류와 RAM을 배정하는 방식, Redis 내부 객체의 종류 등을 함께 고려해야 한다. 작은 값이 수백만 개라면 헤더의 몇 바이트 차이도 커진다.</p>
+<ul class="study-points"><li>Redis 7.2에는 데이터 크기에 따라 <code>sdshdr5</code>, <code>sdshdr8</code>, <code>sdshdr16</code>, <code>sdshdr32</code>, <code>sdshdr64</code>의 헤더가 있다. </li><li>보통 <code>len</code>은 값의 길이, <code>alloc</code>은 사용할 수 있게 확보한 바이트 수, <code>flags</code>는 헤더의 종류를 구분하는 값이다. </li><li>실제 데이터는 그 뒤에 있다. </li><li>아주 작은 type 5는 flags의 일부 비트에 길이를 기록해 공간을 아끼므로 별도 alloc이 없다. <a href="https://github.com/redis/redis/blob/7.2/src/sds.h">Redis 7.2 sds.h</a></li></ul>
+<ul class="study-points"><li>작은 값에 큰 헤더를 쓰면 값보다 관리 정보가 더 커질 수도 있다. </li><li>그래서 Redis가 차지하는 공간은 데이터 크기, 헤더 종류와 RAM을 배정하는 방식, Redis 내부 객체의 종류 등을 함께 고려해야 한다. </li><li>작은 값이 수백만 개라면 헤더의 몇 바이트 차이도 커진다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-4">SDS가 가리키는 위치는 왜 헤더가 아니라 실제 데이터일까?</h2>
-</summary><div class="redis-topic-body"><p>RAM의 어느 위치에 값이 들어 있는지 가리키는 변수를 포인터(pointer)라고 한다. SDS는 C 문자열 포인터처럼 실제 데이터가 시작하는 주소를 가리킨다. 그 주소 바로 앞에 SDS 헤더가 있다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>RAM의 어느 위치에 값이 들어 있는지 가리키는 변수를 포인터(pointer)라고 한다. </li><li>SDS는 C 문자열 포인터처럼 실제 데이터가 시작하는 주소를 가리킨다. </li><li>그 주소 바로 앞에 SDS 헤더가 있다.</li></ul>
 <pre><code class="language-text">RAM의 전체 할당 공간 시작
 ┌──────────────────┬─────────┬────────────────────┬──────┐
 │ 길이, 확보 용량   │ 헤더 종류│ 실제 데이터        │ 0값  │
@@ -106,36 +109,36 @@ struct old_style_header {
                               ↑
                  SDS 포인터는 데이터 시작 주소를 가리킨다.
 </code></pre>
-<p>아래는 주소와 헤더의 위치를 간단히 그린 그림이다. 문자열 끝에는 값 0을 넣고 뒤쪽에 나중에 넣을 데이터용 공간이 남을 수 있다. 데이터 시작 주소가 s라면 그 바로 앞에 있는 바이트 <code>s[-1]</code>로 flags를 알아내고 헤더 종류에 맞춰 길이를 읽는다.</p>
-<p>이렇게 하면 기존 C 함수에 문자열을 전달하기 쉽다. 하지만 A, 0, B가 든 SDS를 <code>strlen</code>이나 <code>%s</code> 같은 C 문자열 기능으로 읽으면 B를 놓칠 수 있다. SDS가 기록한 길이를 사용하거나 데이터와 길이를 함께 받는 함수를 써야 한다.</p>
-<p>SDS가 가리키는 s는 RAM을 할당한 블록의 처음이 아니라 데이터의 처음이다. 실제 할당 시작 주소는 앞쪽 헤더에 있다. 따라서 <code>free(s)</code>로 s를 바로 해제하면 안 되고 SDS용 해제 함수 <code>sdsfree</code>를 사용한다. 호출하는 함수가 정한 메모리 사용 방법을 따른다.</p>
+<ul class="study-points"><li>아래는 주소와 헤더의 위치를 간단히 그린 그림이다. </li><li>문자열 끝에는 값 0을 넣고 뒤쪽에 나중에 넣을 데이터용 공간이 남을 수 있다. </li><li>데이터 시작 주소가 s라면 그 바로 앞에 있는 바이트 <code>s[-1]</code>로 flags를 알아내고 헤더 종류에 맞춰 길이를 읽는다.</li></ul>
+<ul class="study-points"><li>이렇게 하면 기존 C 함수에 문자열을 전달하기 쉽다. </li><li>하지만 A, 0, B가 든 SDS를 <code>strlen</code>이나 <code>%s</code> 같은 C 문자열 기능으로 읽으면 B를 놓칠 수 있다. </li><li>SDS가 기록한 길이를 사용하거나 데이터와 길이를 함께 받는 함수를 써야 한다.</li></ul>
+<ul class="study-points"><li>SDS가 가리키는 s는 RAM을 할당한 블록의 처음이 아니라 데이터의 처음이다. </li><li>실제 할당 시작 주소는 앞쪽 헤더에 있다. </li><li>따라서 <code>free(s)</code>로 s를 바로 해제하면 안 되고 SDS용 해제 함수 <code>sdsfree</code>를 사용한다. </li><li>호출하는 함수가 정한 메모리 사용 방법을 따른다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-5">현재 5바이트가 있는데 공간은 12바이트를 확보했다면?</h2>
 </summary><div class="redis-topic-body"><p>값은 5바이트고 이 값을 넣을 공간은 12바이트라면 앞으로 7바이트를 더 넣을 수 있다. 일반 헤더에 다음처럼 저장했다고 가정해 보자.</p>
 <pre><code class="language-text">len   = 5  : 지금 저장한 데이터는 5바이트
 alloc = 12 : 데이터용으로 확보한 공간은 12바이트
 avail = 7  : 아직 7바이트를 더 넣을 수 있음(12 - 5)
 </code></pre>
-<p><code>alloc</code>은 데이터용 공간의 크기다. 헤더와 끝을 표시하는 널 바이트까지 더한 전체 RAM 크기라고 생각하면 안 된다. RAM을 배정하는 기능이 더 큰 단위의 공간을 줄 수도 있으므로 실제 메모리 사용량과 데이터 길이는 다르다.</p>
-<p>12바이트짜리 저장 공간에 값 5바이트를 넣었다가 2바이트로 줄여도 남은 10바이트를 즉각 운영체제에 돌려주지는 않을 수 있다. SDS가 이 공간을 계속 예약하거나 메모리 배정 기능이 다음에 쓰려고 남겨 둘 수 있다. 그래서 <code>STRLEN</code>이 감소해도 운영체제가 보는 프로그램의 RAM 사용량(RSS)이 같은 크기로 감소하지 않을 수 있다.</p>
+<ul class="study-points"><li><code>alloc</code>은 데이터용 공간의 크기다. </li><li>헤더와 끝을 표시하는 널 바이트까지 더한 전체 RAM 크기라고 생각하면 안 된다. </li><li>RAM을 배정하는 기능이 더 큰 단위의 공간을 줄 수도 있으므로 실제 메모리 사용량과 데이터 길이는 다르다.</li></ul>
+<ul class="study-points"><li>12바이트짜리 저장 공간에 값 5바이트를 넣었다가 2바이트로 줄여도 남은 10바이트를 즉각 운영체제에 돌려주지는 않을 수 있다. </li><li>SDS가 이 공간을 계속 예약하거나 메모리 배정 기능이 다음에 쓰려고 남겨 둘 수 있다. </li><li>그래서 <code>STRLEN</code>이 감소해도 운영체제가 보는 프로그램의 RAM 사용량(RSS)이 같은 크기로 감소하지 않을 수 있다.</li></ul>
 <p>작은 값을 많이 저장해도 각 키 이름, 객체 관리 정보, 자료구조 항목, 만료 시각을 나타내는 정보에도 RAM이 든다. 전체 Redis 메모리를 예상할 때 이 비용도 잰다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-6">SDS가 문자열 길이를 빠르게 조회하는 이유</h2>
-</summary><div class="redis-topic-body"><p>SDS는 문자열 전체를 읽지 않고 헤더 종류를 찾은 후 기록해 둔 길이 숫자만 읽는다. 문자열이 10바이트에서 100만 바이트로 늘어도 길이 조회를 반복할 필요가 없다. 그래서 <code>sdslen</code> 함수의 시간 복잡도를 O(1)이라고 한다.</p>
-<p>Redis <code>STRLEN</code>도 공식 문서에서 String의 길이를 O(1)로 반환한다고 설명한다. 길이를 읽는 계산 자체 때문에 값의 전체 크기를 다시 셀 필요가 없다는 뜻이다. 앱에서 명령을 보내고 받는 네트워크 시간, 처리할 차례를 기다리는 시간, 키를 찾고 응답을 만드는 시간은 따로 든다. <a href="https://redis.io/docs/latest/commands/strlen/">STRLEN</a></p>
-<p>O(1)은 입력 길이에 비례해서 길이 조회에 필요한 계산이 늘어나지 않는다는 표현이다. 항상 정확히 같은 시간이 걸리거나 1나노초 안에 끝난다는 뜻은 아니다. CPU와 RAM의 현재 상태, 서버 요청량에 따라 실제로는 실행 시간이 달라질 수 있으므로 직접 측정한다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>SDS는 문자열 전체를 읽지 않고 헤더 종류를 찾은 후 기록해 둔 길이 숫자만 읽는다. </li><li>문자열이 10바이트에서 100만 바이트로 늘어도 길이 조회를 반복할 필요가 없다. </li><li>그래서 <code>sdslen</code> 함수의 시간 복잡도를 O(1)이라고 한다.</li></ul>
+<ul class="study-points"><li>Redis <code>STRLEN</code>도 공식 문서에서 String의 길이를 O(1)로 반환한다고 설명한다. </li><li>길이를 읽는 계산 자체 때문에 값의 전체 크기를 다시 셀 필요가 없다는 뜻이다. </li><li>앱에서 명령을 보내고 받는 네트워크 시간, 처리할 차례를 기다리는 시간, 키를 찾고 응답을 만드는 시간은 따로 든다. <a href="https://redis.io/docs/latest/commands/strlen/">STRLEN</a></li></ul>
+<ul class="study-points"><li>O(1)은 입력 길이에 비례해서 길이 조회에 필요한 계산이 늘어나지 않는다는 표현이다. </li><li>항상 정확히 같은 시간이 걸리거나 1나노초 안에 끝난다는 뜻은 아니다. </li><li>CPU와 RAM의 현재 상태, 서버 요청량에 따라 실제로는 실행 시간이 달라질 수 있으므로 직접 측정한다.</li></ul>
 <p>눈으로는 이모지 1개로 보여도 내부에는 여러 문자의 번호를 이어 만든 값일 수 있다. Redis는 그 문자를 해석해 사람이 보기에 몇 글자인지를 세지 않고 받은 바이트 수를 돌려준다.</p>
 </div></details><h3>3. 값을 추가할 때 RAM을 늘리는 방법</h3><details class="redis-topic"><summary><h2 id="section-7">APPEND는 언제나 똑같이 빠르게 실행될까?</h2>
 </summary><div class="redis-topic-body"><p>기존 값이 10바이트이고 뒤에 3바이트를 붙인다고 하자. 일반화해 기존 길이를 n, 추가할 길이를 m이라 부르자. 공간이 남았을 때와 꽉 찼을 때를 비교한다.</p>
 <h3>기존 RAM 공간이 충분하면</h3>
-<p>뒤에 새 3바이트를 복사하고 길이를 13으로 고치고 끝을 뜻하는 0도 옮긴다. 새로 추가할 m바이트만큼은 복사해야 한다. 이를 O(m)이라고 한다. 매번 거의 같은 크기의 작은 데이터를 붙인다면 복사할 양도 비슷하다.</p>
+<ul class="study-points"><li>뒤에 새 3바이트를 복사하고 길이를 13으로 고치고 끝을 뜻하는 0도 옮긴다. </li><li>새로 추가할 m바이트만큼은 복사해야 한다. </li><li>이를 O(m)이라고 한다. </li><li>매번 거의 같은 크기의 작은 데이터를 붙인다면 복사할 양도 비슷하다.</li></ul>
 <h3>현재 RAM 공간에 새 값이 들어가지 않으면</h3>
-<p>더 큰 공간이 필요하다. 옆을 더 사용할 수 있다면 기존 값을 그 자리에 둔 채 공간만 늘릴 수도 있다. 다른 곳에 13바이트 공간을 마련해야 한다면 기존 10바이트도 새 공간에 복사하고 3바이트를 더한다. 한 번의 확장에 필요한 작업은 기존 n바이트 + 새 m바이트에 따라 O(n + m)까지 늘어날 수 있다. 공간 자체를 구하는 데도 CPU가 필요하다.</p>
+<ul class="study-points"><li>더 큰 공간이 필요하다. </li><li>옆을 더 사용할 수 있다면 기존 값을 그 자리에 둔 채 공간만 늘릴 수도 있다. </li><li>다른 곳에 13바이트 공간을 마련해야 한다면 기존 10바이트도 새 공간에 복사하고 3바이트를 더한다. </li><li>한 번의 확장에 필요한 작업은 기존 n바이트 + 새 m바이트에 따라 O(n + m)까지 늘어날 수 있다. </li><li>공간 자체를 구하는 데도 CPU가 필요하다.</li></ul>
 <h3>공간을 다 쓴 뒤 1바이트씩 늘리는 대신 미리 확보해 두면?</h3>
-<p>10바이트가 꽉 찰 때마다 1바이트만 늘리고 전체를 새 공간으로 옮기면 10, 11, 12바이트를 계속 복사할 수 있다. SDS는 지금 필요한 양보다 큰 공간을 마련해 두는 방식도 사용한다. 다음 몇 번은 그 안에 값을 더 넣으면 되므로 매번 공간을 옮기지 않아도 된다.</p>
+<ul class="study-points"><li>10바이트가 꽉 찰 때마다 1바이트만 늘리고 전체를 새 공간으로 옮기면 10, 11, 12바이트를 계속 복사할 수 있다. </li><li>SDS는 지금 필요한 양보다 큰 공간을 마련해 두는 방식도 사용한다. </li><li>다음 몇 번은 그 안에 값을 더 넣으면 되므로 매번 공간을 옮기지 않아도 된다.</li></ul>
 <p>Redis 7.2의 greedy(여유 공간도 같이 확보하는) 확장 방식에서는 작은 값에 필요한 크기의 배수만큼 공간을 마련한다. 데이터가 아주 커지면 배수로 늘리는 대신 일정한 여유 공간을 더하는 정책을 사용한다.</p>
 <p>이 정책은 Redis 7.2의 일부 확장 함수에 해당한다. 다른 버전이나 여유 공간을 만들지 않는 확장 함수에서는 방법이 다를 수 있다. <a href="https://github.com/redis/redis/blob/7.2/src/sds.c">Redis 7.2 sds.c</a></p>
-<p>10번 추가할 때 9번은 남는 공간을 바로 쓰고 1번만 기존 데이터를 옮길 수도 있다. 전체 10번에 든 비용을 10으로 나눠 평균적으로 어느 정도 드는지 계산하는 방식을 상각 분석이라고 한다. 공간을 배수로 늘리는 배열에는 이 방법을 적용할 수 있다. 하지만 SDS는 큰 데이터에서는 제한된 여유분을 확보하기도 한다. 모든 APPEND가 언제나 평균 O(1)이라고 일반화할 수 없고 새로 붙이는 바이트 m개를 복사하는 비용도 필요하다.</p>
+<ul class="study-points"><li>10번 추가할 때 9번은 남는 공간을 바로 쓰고 1번만 기존 데이터를 옮길 수도 있다. </li><li>전체 10번에 든 비용을 10으로 나눠 평균적으로 어느 정도 드는지 계산하는 방식을 상각 분석이라고 한다. </li><li>공간을 배수로 늘리는 배열에는 이 방법을 적용할 수 있다. </li><li>하지만 SDS는 큰 데이터에서는 제한된 여유분을 확보하기도 한다. </li><li>모든 APPEND가 언제나 평균 O(1)이라고 일반화할 수 없고 새로 붙이는 바이트 m개를 복사하는 비용도 필요하다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-8">RAM을 늘렸다면 왜 새 주소를 사용해야 할까?</h2>
-</summary><div class="redis-topic-body"><p>아래 코드는 SDS를 만들고 값을 추가하고 길이를 확인한 뒤 공간을 비우는 예시다. Redis에 포함된 SDS 헤더와 메모리 할당 코드가 있어야 빌드할 수 있다. 이 부분만 복사해 단독 실행하는 프로그램은 아니다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>아래 코드는 SDS를 만들고 값을 추가하고 길이를 확인한 뒤 공간을 비우는 예시다. </li><li>Redis에 포함된 SDS 헤더와 메모리 할당 코드가 있어야 빌드할 수 있다. </li><li>이 부분만 복사해 단독 실행하는 프로그램은 아니다.</li></ul>
 <pre><code class="language-c">sds text = sdsnewlen("abc", 3);
 /* 생성 실패 정책은 사용하는 SDS API와 빌드에 맞게 처리한다. */
 text = sdscatlen(text, "def", 3);
@@ -143,23 +146,23 @@ text = sdscatlen(text, "def", 3);
 size_t bytes = sdslen(text);
 sdsfree(text);
 </code></pre>
-<p>데이터가 RAM의 100번 위치에서 시작했는데 공간이 부족해 900번으로 옮겼다고 가정한다. 기존 주소 100번은 더 이상 올바른 값의 위치가 아닐 수 있다. sdscatlen()이 새로 반환한 주소를 text에 다시 저장해야 한다. 이전 주소나 이전 배열 안을 가리킨 다른 포인터를 계속 사용하면 잘못된 메모리를 읽을 수 있다.</p>
-<p>메모리 부족을 NULL(가리키는 위치가 없다는 표시)로 알려 주는 함수도 있다. 이 경우 새 주소를 임시로 받아 성공했는지 확인하고 기존 주소를 잃지 않도록 해야 한다. Redis에서 메모리 확보에 실패하면 프로그램을 중단하는 정책도 있을 수 있다. 실제 쓰는 함수와 빌드 설정에서 실패 방식을 확인한다.</p>
-<p>Java에서는 가비지 컬렉터가 객체 이동과 해제를 관리하므로 C처럼 개발자가 직접 이 포인터를 고치는 일이 일반적이지 않다. 그래도 <code>StringBuilder</code>, 바이트 배열이나 직렬화에 쓰는 임시 공간을 늘리면 실제 RAM을 새로 배정하거나 기존 데이터를 복사할 수 있다. 주소 관리가 쉬운 것과 메모리 복사 비용이 없는 것은 다르다.</p>
+<ul class="study-points"><li>데이터가 RAM의 100번 위치에서 시작했는데 공간이 부족해 900번으로 옮겼다고 가정한다. </li><li>기존 주소 100번은 더 이상 올바른 값의 위치가 아닐 수 있다. </li><li>sdscatlen()이 새로 반환한 주소를 text에 다시 저장해야 한다. </li><li>이전 주소나 이전 배열 안을 가리킨 다른 포인터를 계속 사용하면 잘못된 메모리를 읽을 수 있다.</li></ul>
+<ul class="study-points"><li>메모리 부족을 NULL(가리키는 위치가 없다는 표시)로 알려 주는 함수도 있다. </li><li>이 경우 새 주소를 임시로 받아 성공했는지 확인하고 기존 주소를 잃지 않도록 해야 한다. </li><li>Redis에서 메모리 확보에 실패하면 프로그램을 중단하는 정책도 있을 수 있다. </li><li>실제 쓰는 함수와 빌드 설정에서 실패 방식을 확인한다.</li></ul>
+<ul class="study-points"><li>Java에서는 가비지 컬렉터가 객체 이동과 해제를 관리하므로 C처럼 개발자가 직접 이 포인터를 고치는 일이 일반적이지 않다. </li><li>그래도 <code>StringBuilder</code>, 바이트 배열이나 직렬화에 쓰는 임시 공간을 늘리면 실제 RAM을 새로 배정하거나 기존 데이터를 복사할 수 있다. </li><li>주소 관리가 쉬운 것과 메모리 복사 비용이 없는 것은 다르다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-9">Redis String은 RAM에 항상 SDS 모양으로 들어갈까?</h2>
-</summary><div class="redis-topic-body"><p>앱은 숫자 123도 글자 ABC도 SET으로 저장하고 GET으로 읽는다. Redis는 내부에서 숫자로 나타낼 수 있는 값은 <code>int</code>, 작은 텍스트와 객체 정보를 같이 보관하는 표현은 <code>embstr</code>, 문자열과 객체 정보를 따로 저장하는 형태는 <code>raw</code>로 둘 수 있다. SDS는 문자열 데이터를 다루는 구조지만 Redis String의 표현이 하나뿐인 것은 아니다.</p>
-<p>숫자 123을 int 표현으로 넣었더라도 뒤에 xyz를 붙이면 123xyz는 더 이상 정수로 나타낼 수 없다. 내부 표현이 바뀔 수 있다. <code>OBJECT ENCODING</code>을 실행해 실제 표현을 볼 수 있다. 앱의 업무 규칙은 이 내부 이름에 의존하지 않도록 만들고 공식 명령의 동작에 맞춘다. <a href="https://redis.io/docs/latest/commands/object-encoding/">OBJECT ENCODING</a></p>
-<p>어느 길이까지 embstr 표현을 쓰는지는 Redis 버전과 구현에 따라 달라진다. 작은 값을 관리 정보와 함께 저장해 RAM 공간을 구하는 횟수를 줄이는 방법이라는 점이 중요하다. 실제 기준은 <a href="https://github.com/redis/redis/blob/7.2/src/object.c">Redis 7.2 object.c</a>에서 확인한다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>앱은 숫자 123도 글자 ABC도 SET으로 저장하고 GET으로 읽는다. </li><li>Redis는 내부에서 숫자로 나타낼 수 있는 값은 <code>int</code>, 작은 텍스트와 객체 정보를 같이 보관하는 표현은 <code>embstr</code>, 문자열과 객체 정보를 따로 저장하는 형태는 <code>raw</code>로 둘 수 있다. </li><li>SDS는 문자열 데이터를 다루는 구조지만 Redis String의 표현이 하나뿐인 것은 아니다.</li></ul>
+<ul class="study-points"><li>숫자 123을 int 표현으로 넣었더라도 뒤에 xyz를 붙이면 123xyz는 더 이상 정수로 나타낼 수 없다. </li><li>내부 표현이 바뀔 수 있다. <code>OBJECT ENCODING</code>을 실행해 실제 표현을 볼 수 있다. </li><li>앱의 업무 규칙은 이 내부 이름에 의존하지 않도록 만들고 공식 명령의 동작에 맞춘다. <a href="https://redis.io/docs/latest/commands/object-encoding/">OBJECT ENCODING</a></li></ul>
+<ul class="study-points"><li>어느 길이까지 embstr 표현을 쓰는지는 Redis 버전과 구현에 따라 달라진다. </li><li>작은 값을 관리 정보와 함께 저장해 RAM 공간을 구하는 횟수를 줄이는 방법이라는 점이 중요하다. </li><li>실제 기준은 <a href="https://github.com/redis/redis/blob/7.2/src/object.c">Redis 7.2 object.c</a>에서 확인한다.</li></ul>
 <p>키의 이름, String 값, List 같은 자료형의 원소, 아직 전송하지 못한 데이터를 보관하는 출력 버퍼에도 문자열이 쓰일 수 있다. RAM에 담는 방법과 생성하거나 지우는 시점까지 모두 하나의 SDS 예시와 동일하지는 않다.</p>
 </div></details><h3>4. Redis와 Java에서 직접 확인하기</h3><details class="redis-topic"><summary><h2 id="section-10">실습: 데이터 중간에 0을 넣어 저장해 보기</h2>
-</summary><div class="redis-topic-body"><p>아래는 <strong>실행 결과가 아닌 예상 관찰 실습</strong>이다. 실제 측정치가 아닌 실행 절차다. Redis, Python 3, redis-cli가 있는 개발 환경에서 테스트 Redis만 시작한다. 새 임시 폴더를 쓰는 이유는 기존 RDB 파일을 실수로 읽지 않기 위해서다. 자동 저장을 끈다고 기존 파일 읽기까지 끄는 것은 아니다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>아래는 <strong>실행 결과가 아닌 예상 관찰 실습</strong>이다. </li><li>실제 측정치가 아닌 실행 절차다. </li><li>Redis, Python 3, redis-cli가 있는 개발 환경에서 테스트 Redis만 시작한다. </li><li>새 임시 폴더를 쓰는 이유는 기존 RDB 파일을 실수로 읽지 않기 위해서다. </li><li>자동 저장을 끈다고 기존 파일 읽기까지 끄는 것은 아니다.</li></ul>
 <pre><code class="language-bash">umask 077
 LAB=$(mktemp -d)
 printf '실습 디렉터리: %s\n' "$LAB"
 redis-server --bind 127.0.0.1 --port 16379 --dir "$LAB" \
   --save '' --appendonly no
 </code></pre>
-<p>다른 터미널에서 Python으로 A, 0이라는 값의 바이트, B를 순서대로 만든다. redis-cli의 <code>-x</code>는 마지막 명령 값을 키보드 입력 대신 표준 입력을 통해 받는다. 이렇게 하면 셸 문자열에 0바이트를 억지로 넣지 않고도 Python이 만든 바이트를 읽어 Redis로 보낼 수 있다.</p>
+<ul class="study-points"><li>다른 터미널에서 Python으로 A, 0이라는 값의 바이트, B를 순서대로 만든다. </li><li>redis-cli의 <code>-x</code>는 마지막 명령 값을 키보드 입력 대신 표준 입력을 통해 받는다. </li><li>이렇게 하면 셸 문자열에 0바이트를 억지로 넣지 않고도 Python이 만든 바이트를 읽어 Redis로 보낼 수 있다.</li></ul>
 <pre><code class="language-bash">python3 -c 'import sys; sys.stdout.buffer.write(b"A\x00B")' \
   | redis-cli -h 127.0.0.1 -p 16379 -x SET lesson:binary
 redis-cli -h 127.0.0.1 -p 16379 STRLEN lesson:binary
@@ -177,16 +180,16 @@ redis-cli -h 127.0.0.1 -p 16379 APPEND lesson:number xyz
 redis-cli -h 127.0.0.1 -p 16379 GET lesson:number
 redis-cli -h 127.0.0.1 -p 16379 OBJECT ENCODING lesson:number
 </code></pre>
-<p><code>123xyz</code>이 최종 결과로 나올 예정이다. 처음 123을 저장할 때는 정수 표현으로 들어갈 수 있지만 뒤에 xyz를 붙이면 더 이상 정수가 아니므로 내부 표현이 달라질 수 있다. 실제 이름은 실행 버전에서 확인한다. 이 명령 결과만으로 내부에서 RAM 주소를 옮겼는지까지 알 수 있는 실습은 아니다.</p>
-<p>실습을 끝낼 때 내가 시작한 테스트 Redis의 터미널에서 Ctrl-C를 누른다. 종료된 것을 확인한 뒤 실습 전용 폴더인지 확인하고 정리한다. 운영 Redis에서 값에 데이터를 계속 붙여 크게 만드는 시험은 하지 않는다.</p>
+<ul class="study-points"><li><code>123xyz</code>이 최종 결과로 나올 예정이다. </li><li>처음 123을 저장할 때는 정수 표현으로 들어갈 수 있지만 뒤에 xyz를 붙이면 더 이상 정수가 아니므로 내부 표현이 달라질 수 있다. </li><li>실제 이름은 실행 버전에서 확인한다. </li><li>이 명령 결과만으로 내부에서 RAM 주소를 옮겼는지까지 알 수 있는 실습은 아니다.</li></ul>
+<ul class="study-points"><li>실습을 끝낼 때 내가 시작한 테스트 Redis의 터미널에서 Ctrl-C를 누른다. </li><li>종료된 것을 확인한 뒤 실습 전용 폴더인지 확인하고 정리한다. </li><li>운영 Redis에서 값에 데이터를 계속 붙여 크게 만드는 시험은 하지 않는다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-11">Java에서 화면 글자 수와 저장 크기를 각각 구하는 방법</h2>
-</summary><div class="redis-topic-body"><p>Java의 <code>String.length()</code>는 UTF-16의 기본 단위가 몇 개인지 센다. 사람이 보는 글자 수와도 항상 같지 않고 UTF-8로 인코딩한 바이트 수와는 다르다. Redis로 보낼 실제 바이트를 만드는 serializer의 변환 결과가 저장할 값의 길이를 결정한다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>Java의 <code>String.length()</code>는 UTF-16의 기본 단위가 몇 개인지 센다. </li><li>사람이 보는 글자 수와도 항상 같지 않고 UTF-8로 인코딩한 바이트 수와는 다르다. </li><li>Redis로 보낼 실제 바이트를 만드는 serializer의 변환 결과가 저장할 값의 길이를 결정한다.</li></ul>
 <pre><code class="language-java">String text = "가나다";
 int javaUnits = text.length();                 // 3
 byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
 int redisPayloadBytes = utf8.length;           // 9
 </code></pre>
-<p><code>StringRedisTemplate</code>은 Spring에서 일반적인 문자열을 바이트로 바꿔 전송할 때 쓴다. 압축 파일이나 암호화된 데이터는 정상적인 UTF-8 글자가 아닐 수도 있다. 임의로 String으로 바꾸면 값이 깨질 수 있으니 byte[]이나 바이너리 API를 사용한다. 반드시 문자로 보내야 하는 곳에서는 임의의 바이트를 영문과 숫자 등으로 나타내는 Base64를 쓸 수 있지만 저장할 양이 커진다.</p>
+<ul class="study-points"><li><code>StringRedisTemplate</code>은 Spring에서 일반적인 문자열을 바이트로 바꿔 전송할 때 쓴다. </li><li>압축 파일이나 암호화된 데이터는 정상적인 UTF-8 글자가 아닐 수도 있다. </li><li>임의로 String으로 바꾸면 값이 깨질 수 있으니 byte[]이나 바이너리 API를 사용한다. </li><li>반드시 문자로 보내야 하는 곳에서는 임의의 바이트를 영문과 숫자 등으로 나타내는 Base64를 쓸 수 있지만 저장할 양이 커진다.</li></ul>
 <p>아래 코드는 UTF-8로 만든 배열의 길이를 확인하는 예시다. 객체를 직렬화했다면 나온 바이트 배열로 허용할 데이터 크기를 넘는지도 확인할 수 있다.</p>
 <pre><code class="language-java">byte[] payload = serializeOrder(order); // 형식과 버전을 명시한 직렬화
 if (payload.length &gt; MAX_CACHE_VALUE_BYTES) {
@@ -194,12 +197,12 @@ if (payload.length &gt; MAX_CACHE_VALUE_BYTES) {
 }
 // byte[] 값을 그대로 보존하도록 설정한 Redis API에 전달한다.
 </code></pre>
-<p>큰 값을 Redis에 넣거나 읽으면 통신하는 데이터가 많아진다. Redis도 임시 저장 공간에 큰 값을 보관해야 한다. Java는 받은 바이트를 다시 객체로 바꾸고 쓰지 않는 객체의 메모리를 비우는 GC에도 시간을 쓴다. SDS가 길이를 빨리 읽어도 데이터 자체를 보내는 시간은 줄지 않는다.</p>
+<ul class="study-points"><li>큰 값을 Redis에 넣거나 읽으면 통신하는 데이터가 많아진다. </li><li>Redis도 임시 저장 공간에 큰 값을 보관해야 한다. </li><li>Java는 받은 바이트를 다시 객체로 바꾸고 쓰지 않는 객체의 메모리를 비우는 GC에도 시간을 쓴다. </li><li>SDS가 길이를 빨리 읽어도 데이터 자체를 보내는 시간은 줄지 않는다.</li></ul>
 </div></details><h3>5. 아주 큰 String을 운영 Redis에 저장할 때 주의할 점</h3><details class="redis-topic"><summary><h2 id="section-12">String 1개의 크기가 계속 늘어날 때 무슨 일이 생길까?</h2>
-</summary><div class="redis-topic-body"><p>로그가 발생할 때마다 같은 키에 APPEND로 기록을 붙인다고 하자. 처음에는 10바이트였는데 점점 커져 100만 바이트가 됐다. 공간을 늘릴 때 기존 100만 바이트를 옮겨야 할 수도 있고 모든 로그를 GET으로 읽으면 큰 값을 통째로 보낸다. 변경을 기록하는 AOF와 복제본의 데이터 전송량도 고려한다.</p>
-<p>Java 앱도 큰 답 전체를 받기 위한 RAM이 필요하다. Redis Cluster는 키 하나가 하나의 저장 구간(슬롯)에 속한다. String이 커져도 자동으로 여러 Redis 서버 그룹(shard)에 잘라서 저장하는 기능은 아니다.</p>
-<p>SDS가 여유 공간을 마련해 주는 것은 RAM을 자주 옮기는 일을 줄이는 방법이지 같은 키에 로그를 끝없이 붙이라는 뜻은 아니다. 로그를 추가하고 순서대로 읽는 Stream이나 여러 키로 나눈 형태를 선택하고 보관 기간과 값 크기 제한을 정할 수 있다. 조회 순서나 한 번에 변경돼야 하는 범위도 새 설계에서 확인한다.</p>
-<p>이미 값이 너무 크다면 삭제할 때 RAM을 비우는 CPU 작업 때문에 다른 요청도 기다리는지 확인한다. 필요하면 삭제 작업을 별도 스레드에 맡기는 방법을 고려하고 같은 키가 다시 너무 커지지 않게 제한한다. 값을 삭제해도 운영체제가 보는 RAM 사용량(RSS)이 곧바로 줄지 않을 수 있다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>로그가 발생할 때마다 같은 키에 APPEND로 기록을 붙인다고 하자. </li><li>처음에는 10바이트였는데 점점 커져 100만 바이트가 됐다. </li><li>공간을 늘릴 때 기존 100만 바이트를 옮겨야 할 수도 있고 모든 로그를 GET으로 읽으면 큰 값을 통째로 보낸다. </li><li>변경을 기록하는 AOF와 복제본의 데이터 전송량도 고려한다.</li></ul>
+<ul class="study-points"><li>Java 앱도 큰 답 전체를 받기 위한 RAM이 필요하다. </li><li>Redis Cluster는 키 하나가 하나의 저장 구간(슬롯)에 속한다. </li><li>String이 커져도 자동으로 여러 Redis 서버 그룹(shard)에 잘라서 저장하는 기능은 아니다.</li></ul>
+<ul class="study-points"><li>SDS가 여유 공간을 마련해 주는 것은 RAM을 자주 옮기는 일을 줄이는 방법이지 같은 키에 로그를 끝없이 붙이라는 뜻은 아니다. </li><li>로그를 추가하고 순서대로 읽는 Stream이나 여러 키로 나눈 형태를 선택하고 보관 기간과 값 크기 제한을 정할 수 있다. </li><li>조회 순서나 한 번에 변경돼야 하는 범위도 새 설계에서 확인한다.</li></ul>
+<ul class="study-points"><li>이미 값이 너무 크다면 삭제할 때 RAM을 비우는 CPU 작업 때문에 다른 요청도 기다리는지 확인한다. </li><li>필요하면 삭제 작업을 별도 스레드에 맡기는 방법을 고려하고 같은 키가 다시 너무 커지지 않게 제한한다. </li><li>값을 삭제해도 운영체제가 보는 RAM 사용량(RSS)이 곧바로 줄지 않을 수 있다.</li></ul>
 <h3>운영 서버에서는 다음 숫자를 확인하자</h3>
 <ul>
 <li>평균 값 크기뿐 아니라 100개 중 95개나 99개가 얼마나 작은지 나타내는 p95/p99와 가장 큰 값의 크기.</li>
@@ -215,7 +218,7 @@ if (payload.length &gt; MAX_CACHE_VALUE_BYTES) {
 <h3>6. 면접 질문으로 복습하기</h3><h2 id="section-13">면접 질문과 답변</h2>
 <details class="question"><summary>SDS는 일반 C 문자열보다 왜 길이를 빠르게 알 수 있나요?</summary><div class="answer">
 
-<p>C의 일반 문자열 함수는 맨 앞부터 0이라는 끝 표시를 찾을 때까지 반복한다. SDS는 헤더에 길이를 미리 적어 두고 그 숫자만 읽는다. 값이 길어져도 길이 조회에 반복할 일이 늘어나지 않는다는 의미로 O(1)이라고 한다.</p>
+<ul class="study-points"><li>C의 일반 문자열 함수는 맨 앞부터 0이라는 끝 표시를 찾을 때까지 반복한다. </li><li>SDS는 헤더에 길이를 미리 적어 두고 그 숫자만 읽는다. </li><li>값이 길어져도 길이 조회에 반복할 일이 늘어나지 않는다는 의미로 O(1)이라고 한다.</li></ul>
 <p>이것은 길이 조회만 설명하는 복잡도다. 문자열을 전부 복사하거나 네트워크로 보낼 때는 실제 데이터 크기만큼 비용이 늘 수 있다.</p>
 </div></details>
 
@@ -228,24 +231,24 @@ if (payload.length &gt; MAX_CACHE_VALUE_BYTES) {
 <details class="question"><summary>SDS의 APPEND는 언제나 O(1)인가요?</summary><div class="answer">
 
 <p>아니다. 새 3바이트를 붙이면 최소 3바이트를 복사한다. 공간이 부족해서 새 장소로 옮겨야 한다면 기존 n바이트와 새 m바이트를 모두 복사하여 한 번의 추가 비용이 O(n + m)까지 늘 수 있다. 여유 공간은 이러한 확장 횟수를 줄이는 방법이다.</p>
-<p>여러 번 값을 추가하는 비용을 평균 내더라도 실제 공간을 늘리는 정책이 무엇인지 확인해야 한다. 작은 값의 공간을 배수로 키우는 것과 매우 큰 값에 일정량만 더하는 방식은 다르다. 길이를 읽는 계산과 데이터를 실제로 복사하는 계산을 구분한다.</p>
+<ul class="study-points"><li>여러 번 값을 추가하는 비용을 평균 내더라도 실제 공간을 늘리는 정책이 무엇인지 확인해야 한다. </li><li>작은 값의 공간을 배수로 키우는 것과 매우 큰 값에 일정량만 더하는 방식은 다르다. </li><li>길이를 읽는 계산과 데이터를 실제로 복사하는 계산을 구분한다.</li></ul>
 </div></details>
 
 <details class="question"><summary>SDS도 마지막에 0바이트를 넣는데 왜 가운데 0이 있어도 되나요?</summary><div class="answer">
 
-<p>마지막 0은 기존 C 함수에서도 사용할 수 있도록 덧붙이는 표시다. SDS 자체는 끝의 0을 찾는 대신 헤더에 적힌 길이를 확인한다. 가운데 0이 실제 값이어도 그 위치에서 끝났다고 오해하지 않는다.</p>
+<ul class="study-points"><li>마지막 0은 기존 C 함수에서도 사용할 수 있도록 덧붙이는 표시다. </li><li>SDS 자체는 끝의 0을 찾는 대신 헤더에 적힌 길이를 확인한다. </li><li>가운데 0이 실제 값이어도 그 위치에서 끝났다고 오해하지 않는다.</li></ul>
 <p>반대로 C의 strlen이나 %s를 사용하면 C의 일반 문자열 규칙대로 중간의 0을 만나 길이가 끊길 수 있다. SDS의 전용 함수나 개수를 함께 전달하는 함수를 사용한다.</p>
 </div></details>
 
 <details class="question"><summary>SDS의 헤더에는 항상 len과 free만 있나요?</summary><div class="answer">
 
-<p>그런 형태는 오래된 코드나 개념 설명에서 쓰인다. Redis 7.2는 크기에 따라 헤더 종류가 여러 개다. 일반 헤더에 len(길이), alloc(데이터 공간 크기), flags(종류)가 있고 작은 type 5에서는 flags에 바로 길이를 저장한다. 헤더에 필요한 바이트 수가 항상 동일한 것은 아니다.</p>
+<ul class="study-points"><li>그런 형태는 오래된 코드나 개념 설명에서 쓰인다. </li><li>Redis 7.2는 크기에 따라 헤더 종류가 여러 개다. </li><li>일반 헤더에 len(길이), alloc(데이터 공간 크기), flags(종류)가 있고 작은 type 5에서는 flags에 바로 길이를 저장한다. </li><li>헤더에 필요한 바이트 수가 항상 동일한 것은 아니다.</li></ul>
 <p>실제 메모리 구조를 말하려면 Redis 버전과 값 크기를 정한 뒤 정확한 헤더 선언을 확인한다. 개념 그림만 가지고 단정하지 않는다.</p>
 </div></details>
 
 <details class="question"><summary>sdscatlen이 돌려준 값을 왜 변수에 다시 넣어야 하나요?</summary><div class="answer">
 
-<p>현재 공간에 새 내용이 다 들어가지 않으면 더 큰 RAM 위치로 옮길 수 있다. 이때 이전 주소는 올바른 위치가 아닐 수 있다. 반환한 주소를 변수에 넣어 다음에도 올바른 위치를 읽어야 한다.</p>
+<ul class="study-points"><li>현재 공간에 새 내용이 다 들어가지 않으면 더 큰 RAM 위치로 옮길 수 있다. </li><li>이때 이전 주소는 올바른 위치가 아닐 수 있다. </li><li>반환한 주소를 변수에 넣어 다음에도 올바른 위치를 읽어야 한다.</li></ul>
 <p>함수가 RAM 확보 실패 시 NULL을 돌려준다면 새 주소를 확인하는 동안 기존 주소를 잃지 않아야 한다. Redis가 메모리를 구하지 못했을 때 실행 자체를 중단하는 경우도 있으므로 실제 함수와 할당기의 실패 정책을 확인한다.</p>
 </div></details>
 
@@ -257,7 +260,7 @@ if (payload.length &gt; MAX_CACHE_VALUE_BYTES) {
 
 <details class="question"><summary>한글 3글자를 입력했는데 STRLEN 값이 9라면 오류인가요?</summary><div class="answer">
 
-<p>가나다는 UTF-8에서 각각 3바이트씩 필요해 9바이트가 된다. Redis의 STRLEN은 바이트를, Java length는 UTF-16 기본 단위를 센다. 눈으로 인식하는 3글자와 서로 다른 기준이다.</p>
+<ul class="study-points"><li>가나다는 UTF-8에서 각각 3바이트씩 필요해 9바이트가 된다. </li><li>Redis의 STRLEN은 바이트를, Java length는 UTF-16 기본 단위를 센다. </li><li>눈으로 인식하는 3글자와 서로 다른 기준이다.</li></ul>
 <p>눈으로 세는 글자의 개수를 제한하는 것과 실제 전송하고 저장하는 바이트 크기를 제한하는 것은 다른 규칙이다. 실제 바이트 수는 serializer의 변환 결과를 측정한다.</p>
 </div></details>
 
@@ -268,6 +271,6 @@ if (payload.length &gt; MAX_CACHE_VALUE_BYTES) {
 <li><a href="https://github.com/redis/redis/blob/7.2/src/object.c">Redis 7.2 object.c</a>: Redis의 여러 내부 값 표현 방법.</li>
 <li><a href="https://redis.io/docs/latest/commands/strlen/">STRLEN</a> 및 <a href="https://redis.io/docs/latest/commands/object-encoding/">OBJECT ENCODING</a>: 앱에서 바이트 길이와 내부 표현을 알아보는 명령.</li>
 </ul>
-<p>여기서 읽은 코드는 Redis 7.2 기준이다. 운영 문제를 조사하려면 실제 설치 버전이나 소스의 커밋을 찾아 비교한다. SDS 등의 내부 자료구조와 명령 실행 방법을 알아두면 왜 어떤 작업이 느린지 원인을 찾을 수 있다.</p>
+<ul class="study-points"><li>여기서 읽은 코드는 Redis 7.2 기준이다. </li><li>운영 문제를 조사하려면 실제 설치 버전이나 소스의 커밋을 찾아 비교한다. </li><li>SDS 등의 내부 자료구조와 명령 실행 방법을 알아두면 왜 어떤 작업이 느린지 원인을 찾을 수 있다.</li></ul>
 <p>예를 들어 큰 값을 GET할 때 길이 조회는 빠르지만 데이터를 통째로 보내는 데는 시간이 걸린다. 파일 저장, 복제와 네트워크 등 실제 요청에 드는 비용도 함께 측정한다.</p>
 </details><p class="scope">상황과 숫자는 이해를 돕기 위한 예시다.</p></article><nav aria-label="연재 이동"><a href="/posts/redis-study-29.html">← 29 · Redis 이벤트 루프: 한 앱이 30초 기다리는 동안 다른 앱은 어떻게 조회할까?</a><a href="/posts/redis-study-00.html">← 00 · Redis 입문: 여러 서버에서 같은 재고를 어떻게 관리할까?</a></nav><footer>Redis 학습 연재 · <a href="/learning/redis/verification.html">출처·범위·검증 기록</a></footer></main><script src="/assets/jvm-study.js" defer></script></body></html>

@@ -11,8 +11,9 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 04</p><h1>SLI, SLO, SLA와 응답 시간 측정</h1></header><article><aside class="callout">서비스 수준 지표와 목표</aside><nav class="toc"><a href="#s0">1. 평균 응답 시간이 숨기는 느린 요청</a><a href="#s1">2. SLI, SLO, SLA의 차이</a><a href="#s2">3. p50, p95, p99 계산하기</a><a href="#s3">4. 서버 응답과 고객이 느끼는 응답</a><a href="#s4">5. 성공률을 집계하는 올바른 방법</a><a href="#s5">6. 서비스마다 다른 지표</a><a href="#s6">7. 검색 서비스의 SLO 정하기</a><a href="#s7">8. Chubby 사례: 의존 서비스의 장애에 대비하기</a></nav><h2 id="s0">1. 평균 응답 시간이 숨기는 느린 요청</h2>
-<p>서버가 요청을 받은 뒤 응답을 보내는 데 걸린 시간을 응답 시간이라고 한다. 1초는 1,000ms(밀리초)다. 고객은 검색 결과를 보기까지 2초가 걸렸다고 하는데 서버에서 측정한 모든 요청의 평균은 99ms라고 하자.</p><p>평균은 모든 요청의 시간을 합쳐 요청 수로 나눈 값이다. 대부분의 요청은 빠르더라도 일부 고객이 매우 오래 기다렸다면 평균값만으로 확인하기 어려울 수 있다. 응답 시간을 요청별로 비교하고 어떤 기준을 목표로 정할지 알아보자.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style><link rel="stylesheet" href="/assets/study-visual.css"></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 04</p><h1>SLI, SLO, SLA와 응답 시간 측정</h1></header><article><aside class="callout">서비스 수준 지표와 목표</aside><nav class="toc"><a href="#s0">1. 평균 응답 시간이 숨기는 느린 요청</a><a href="#s1">2. SLI, SLO, SLA의 차이</a><a href="#s2">3. p50, p95, p99 계산하기</a><a href="#s3">4. 서버 응답과 고객이 느끼는 응답</a><a href="#s4">5. 성공률을 집계하는 올바른 방법</a><a href="#s5">6. 서비스마다 다른 지표</a><a href="#s6">7. 검색 서비스의 SLO 정하기</a><a href="#s7">8. Chubby 사례: 의존 서비스의 장애에 대비하기</a></nav><h2 id="s0">1. 평균 응답 시간이 숨기는 느린 요청</h2>
+<ul class="study-points"><li>서버가 요청을 받은 뒤 응답을 보내는 데 걸린 시간을 응답 시간이라고 한다. </li><li>1초는 1,000ms(밀리초)다. </li><li>고객은 검색 결과를 보기까지 2초가 걸렸다고 하는데 서버에서 측정한 모든 요청의 평균은 99ms라고 하자.</li></ul><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>평균 응답 시간만 보면 일부 오래 기다린 고객을 놓친다.</li><li>p99는 정렬한 99번째 값이지 느린 1%의 평균이 아니다.</li><li>실패하거나 제시간에 도착하지 않은 결과도 성공률 분모에 넣는다.</li></ul></div>
+<ul class="study-points"><li>평균은 모든 요청의 시간을 합쳐 요청 수로 나눈 값이다. </li><li>대부분의 요청은 빠르더라도 일부 고객이 매우 오래 기다렸다면 평균값만으로 확인하기 어려울 수 있다. </li><li>응답 시간을 요청별로 비교하고 어떤 기준을 목표로 정할지 알아보자.</li></ul>
 <p>딱 100건의 기록을 꺼내 보자. 계산을 쉽게 하려고 응답 시간이 2종류뿐인 예를 만들었다.</p>
 <div class="grid"><table><tr><th>완료 시간</th><th>요청 수</th><th>모든 요청이 쓴 시간의 합</th></tr>
 <tr><td>60ms</td><td>98건</td><td>5,880ms</td></tr>
@@ -22,14 +23,15 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <aside class="callout">평균은 제대로 계산했다. 다만 “누가 얼마나 자주 오래 기다렸나?”라는 질문에는 답하지 못한다.</aside>
 <p>검색이 얼마나 빨라야 하는지 정하려면 어떤 요청을 어떤 방법으로 측정할지 먼저 합의해야 한다.</p>
 <h2 id="s1">2. SLI, SLO, SLA의 차이</h2>
+<figure class="study-visual sv-compare"><figcaption>검색 기준 300ms를 둘러싼 3가지 숫자</figcaption><div class="sv-compare"><div class="sv-node"><span class="sv-node-label">SLI</span><span class="sv-node-detail">실제로 98% 달성</span></div><div class="sv-node"><span class="sv-node-label">SLO</span><span class="sv-node-detail">팀 목표는 99%</span></div><div class="sv-node"><span class="sv-node-label">SLA</span><span class="sv-node-detail">파트너 계약 및 미달 시 보상</span></div></div><p class="sv-takeaway">실제 측정값과 목표 그리고 계약을 혼동하지 않는다.</p></figure>
 <p>검색팀 회의에서 3명이 이런 말을 했다.</p>
 <ul><li>개발자: 지난 28일 동안 검색의 98%가 300ms 안에 끝났어요.</li><li>제품 담당자: 고객이 필터를 바꿀 때마다 답을 기다리니 적어도 99%는 그 안에 끝나야 해요.</li><li>제휴 담당자: 외부 파트너와 계약한 응답 기준이 따로 있어요. 미달하면 다음 달 이용료 일부를 돌려주기로 했습니다.</li></ul>
-<p>첫 번째 문장에서 ‘300ms 안에 끝난 검색의 비율’이 서비스 수준 지표(SLI)이고 98%는 이번에 측정한 값이다. 두 번째의 ‘99% 이상’은 그 지표에 걸어 둔 서비스 수준 목표(SLO)다. 마지막은 계약 상대와 정한 서비스 수준 약정(SLA)의 예다.</p>
+<ul class="study-points"><li>첫 번째 문장에서 ‘300ms 안에 끝난 검색의 비율’이 서비스 수준 지표(SLI)이고 98%는 이번에 측정한 값이다. </li><li>두 번째의 ‘99% 이상’은 그 지표에 걸어 둔 서비스 수준 목표(SLO)다. </li><li>마지막은 계약 상대와 정한 서비스 수준 약정(SLA)의 예다.</li></ul>
 <h3>숫자 2개가 한 문장에 들어가서 헷갈린다</h3>
-<p>“검색의 99%가 300ms 안에 끝나야 한다”를 2번에 나눠 읽자. 먼저 검색 1건에 대해 300ms 안에 끝났는지를 묻는다. 그다음 그렇게 통과한 검색이 전체의 99% 이상인지를 묻는다.</p>
-<p>예를 들어 요청 1건이 300ms 안에 끝나면 성공으로 센다고 정한다. 그런 요청이 전체 요청의 99% 이상이어야 서비스 목표를 달성한 것이다. 300ms는 개별 요청의 성공 기준이고 99%는 일정 기간 동안 전체 요청의 성공 비율 목표다.</p>
+<ul class="study-points"><li>“검색의 99%가 300ms 안에 끝나야 한다”를 2번에 나눠 읽자. </li><li>먼저 검색 1건에 대해 300ms 안에 끝났는지를 묻는다. </li><li>그다음 그렇게 통과한 검색이 전체의 99% 이상인지를 묻는다.</li></ul>
+<ul class="study-points"><li>예를 들어 요청 1건이 300ms 안에 끝나면 성공으로 센다고 정한다. </li><li>그런 요청이 전체 요청의 99% 이상이어야 서비스 목표를 달성한 것이다. </li><li>300ms는 개별 요청의 성공 기준이고 99%는 일정 기간 동안 전체 요청의 성공 비율 목표다.</li></ul>
 <aside class="callout">검색 SLI = 기준을 통과한 검색 건수 ÷ 전체 유효 검색 건수 × 100</aside>
-<details><summary>목표를 놓치면 바로 고객에게 보상해야 할까?</summary><div class="answer"><p>내부 SLO만 놓쳤다면 그 자체로 외부 보상이 결정되지는 않는다. 실제 약정에 어떤 측정 방식과 조건, 조치가 들어 있는지 봐야 한다. 내부 기준을 더 엄격하게 잡는 이유 중 하나는 외부 약정을 어기기 전에 대응할 여유를 두기 위해서다.</p></div></details>
+<details><summary>목표를 놓치면 바로 고객에게 보상해야 할까?</summary><div class="answer"><ul class="study-points"><li>내부 SLO만 놓쳤다면 그 자체로 외부 보상이 결정되지는 않는다. </li><li>실제 약정에 어떤 측정 방식과 조건, 조치가 들어 있는지 봐야 한다. </li><li>내부 기준을 더 엄격하게 잡는 이유 중 하나는 외부 약정을 어기기 전에 대응할 여유를 두기 위해서다.</li></ul></div></details>
 <h2 id="s2">3. p50, p95, p99 계산하기</h2>
 <p>응답 시간 100개를 짧은 순서대로 나열한다. 앞의 98개는 60ms, 마지막 2개는 2,010ms다. 여기서는 정렬한 값의 순위를 올림하는 방식으로 백분위수를 구한다.</p>
 <div class="grid"><table><tr><th>이름</th><th>어느 종이를 읽나?</th><th>걸린 시간</th></tr>
@@ -37,33 +39,34 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <tr><td>p95</td><td>95번째</td><td>60ms</td></tr>
 <tr><td>p98</td><td>98번째</td><td>60ms</td></tr>
 <tr><td>p99</td><td>99번째</td><td>2,010ms</td></tr></table></div>
-<p>p99는 느린 1%의 평균을 뜻하지 않는다. 이 예에서는 100개를 정렬했을 때 99번째에 오는 값이다. 이렇게 긴 응답 시간이 분포의 오른쪽 끝에 위치하는 현상을 꼬리 지연이라고 부른다.</p>
+<ul class="study-points"><li>p99는 느린 1%의 평균을 뜻하지 않는다. </li><li>이 예에서는 100개를 정렬했을 때 99번째에 오는 값이다. </li><li>이렇게 긴 응답 시간이 분포의 오른쪽 끝에 위치하는 현상을 꼬리 지연이라고 부른다.</li></ul>
 <section class="callout"><b>100건을 빠른 요청과 느린 요청으로 나눠 보기</b><label>느린 요청 수 <input type="number" value="2" min="0" max="100"></label><label>빠른 요청(ms) <input type="number" value="60" min="0" max="1000000000"></label><label>느린 요청(ms) <input type="number" value="2010" min="0" max="1000000000"></label><output aria-live="polite"></output><p>느린 요청 수를 1건, 2건, 6건으로 바꾸며 어느 값이 먼저 달라지는지 보자.</p></section><script>const fields=[...document.querySelectorAll('input')],out=document.querySelector('output'),fmt=x=>Number(x.toFixed(3)).toLocaleString('ko-KR');function calc(a,b,c){if(c<b)return '느린 요청 시간을 빠른 요청 이상으로 설정해 주세요.';let p=k=>k<=100-a?b:c;return '평균 '+fmt(((100-a)*b+a*c)/100)+'ms · p50 '+p(50)+'ms · p95 '+p(95)+'ms · p99 '+p(99)+'ms · 300ms 이내 '+((b<=300?100-a:0)+(c<=300?a:0))+'%'}function render(){out.textContent=fields.every(f=>f.value!==''&&f.validity.valid)?calc(...fields.map(f=>f.valueAsNumber)):'허용 범위 안의 정수를 입력해 주세요.'}fields.forEach(f=>f.oninput=render);render()</script>
 <h3>느린 요청이 2건에서 1건으로 줄어들면</h3>
-<p>99번째까지 60ms가 된다. p99가 2,010ms에서 60ms로 뚝 떨어진다. 그래도 마지막 고객 1명은 여전히 2초를 기다렸다. p99가 좋아졌다는 말과 모든 고객이 빨라졌다는 말은 다르다.</p>
-<p>반대로 느린 2건이 2초에서 20초로 길어지면 300ms 안에 끝난 비율은 여전히 98%다. 기준 초과 건수만으로는 얼마나 심하게 느린지 알 수 없다. 그래서 목표 판정에는 통과 비율을 쓰고 원인을 조사할 때는 분포와 실제 느린 요청 기록까지 본다.</p>
-<details><summary>대시보드마다 p99 값이 조금씩 다른 이유는?</summary><div class="answer"><p>표본 사이의 값을 보간하는 방식도 있고 구간별 건수만 저장한 히스토그램에서 추정하는 방식도 있다. 집계 시간과 포함한 요청이 같은지부터 확인하고 그다음 계산 방식을 맞춰야 한다. 표본이 적을수록 1건의 차이가 크게 드러난다.</p></div></details>
+<ul class="study-points"><li>99번째까지 60ms가 된다. </li><li>p99가 2,010ms에서 60ms로 뚝 떨어진다. </li><li>그래도 마지막 고객 1명은 여전히 2초를 기다렸다. </li><li>p99가 좋아졌다는 말과 모든 고객이 빨라졌다는 말은 다르다.</li></ul>
+<ul class="study-points"><li>반대로 느린 2건이 2초에서 20초로 길어지면 300ms 안에 끝난 비율은 여전히 98%다. </li><li>기준 초과 건수만으로는 얼마나 심하게 느린지 알 수 없다. </li><li>그래서 목표 판정에는 통과 비율을 쓰고 원인을 조사할 때는 분포와 실제 느린 요청 기록까지 본다.</li></ul>
+<details><summary>대시보드마다 p99 값이 조금씩 다른 이유는?</summary><div class="answer"><ul class="study-points"><li>표본 사이의 값을 보간하는 방식도 있고 구간별 건수만 저장한 히스토그램에서 추정하는 방식도 있다. </li><li>집계 시간과 포함한 요청이 같은지부터 확인하고 그다음 계산 방식을 맞춰야 한다. </li><li>표본이 적을수록 1건의 차이가 크게 드러난다.</li></ul></div></details>
 <h3>요청의 1%만 느리면 고객의 1%만 불편할까?</h3>
-<p>한 화면을 만들려면 서로 다른 API 20개가 모두 끝나야 한다고 가정하자. 각각 99% 확률로 제시간에 끝나고 지연이 서로 독립이라면, 모두 제시간에 끝날 확률은 0.99를 20번 곱한 약 81.8%다. 적어도 하나가 늦는 경우는 약 18.2%다.</p>
-<p>실제로 같은 DB를 공유한다면 여러 호출이 같이 느려질 수 있다. 또 추천 목록이 늦어도 상품명부터 보여 줄 수 있다면 모든 호출을 기다리지 않는다. 그래서 18.2%를 실제 고객 불편 비율로 단정하는 대신 화면 자체를 따로 측정한다.</p>
+<ul class="study-points"><li>한 화면을 만들려면 서로 다른 API 20개가 모두 끝나야 한다고 가정하자. </li><li>각각 99% 확률로 제시간에 끝나고 지연이 서로 독립이라면, 모두 제시간에 끝날 확률은 0.99를 20번 곱한 약 81.8%다. </li><li>적어도 하나가 늦는 경우는 약 18.2%다.</li></ul>
+<ul class="study-points"><li>실제로 같은 DB를 공유한다면 여러 호출이 같이 느려질 수 있다. </li><li>또 추천 목록이 늦어도 상품명부터 보여 줄 수 있다면 모든 호출을 기다리지 않는다. </li><li>그래서 18.2%를 실제 고객 불편 비율로 단정하는 대신 화면 자체를 따로 측정한다.</li></ul>
 <h2 id="s3">4. 서버 응답과 고객이 느끼는 응답</h2>
+<figure class="study-visual sv-flow sv-long"><figcaption>검색 화면까지 420ms가 걸리는 과정</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">앱 요청 준비</span><span class="sv-node-detail">80ms</span></div><div class="sv-edge"><span>서버에 전달</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">서버 검색</span><span class="sv-node-detail">60ms</span></div><div class="sv-edge"><span>응답 전송</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">응답 전달</span><span class="sv-node-detail">100ms</span></div><div class="sv-edge"><span>화면에 그리기</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">목록 표시</span><span class="sv-node-detail">180ms</span></div></div><p class="sv-takeaway">서버는 60ms만 썼지만 고객은 합계 420ms를 기다린다.</p></figure>
 <p>서버는 요청을 받은 시각부터 응답을 보낸 시각까지 잴 수 있다. 고객은 버튼을 누르는 순간부터 결과가 화면에 나타날 때까지 기다린다. 값 2개의 차이를 살펴보자.</p>
 <ul><li>버튼을 누르고 앱이 요청을 준비해 서버에 도착하기까지 80ms.</li><li>서버가 검색하고 응답을 준비하는 데 60ms.</li><li>응답이 단말에 도착하기까지 100ms.</li><li>앱이 데이터를 가공하고 목록을 그리는 데 180ms.</li></ul>
 <p>겹치는 구간이 없다고 단순화하면 고객이 본 시간은 420ms다. 서버의 60ms를 절반으로 줄여도 390ms다. 목표인 300ms를 맞추려면 다른 구간도 봐야 한다.</p>
 <h3>실제 사용자 측정, 외부 점검, 내부 측정</h3>
-<p>실제 앱에 시작과 표시 완료 기록을 남기면 사용자가 겪는 다양한 기기와 통신 환경을 볼 수 있다. 단, 앱이 멈추거나 종료될 때 완료 기록이 사라질 수 있다. 끝까지 돌아온 결과만으로 성공률을 계산하면 가장 느린 고객이 통째로 빠진다.</p>
+<ul class="study-points"><li>실제 앱에 시작과 표시 완료 기록을 남기면 사용자가 겪는 다양한 기기와 통신 환경을 볼 수 있다. </li><li>단, 앱이 멈추거나 종료될 때 완료 기록이 사라질 수 있다. </li><li>끝까지 돌아온 결과만으로 성공률을 계산하면 가장 느린 고객이 통째로 빠진다.</li></ul>
 <p>외부 점검 프로그램이 일정한 간격으로 직접 검색하면 방문자가 없는 새벽에도 상태를 알 수 있다. 대신 그 프로그램의 네트워크가 모든 고객을 대표하지는 않는다.</p>
 <p>서버 내부의 시간은 DB가 느린지, 스레드를 기다리는지 좁히는 데 좋다. 고객의 불편을 판단하는 지표와 개발자가 원인을 찾는 지표를 나눠 두면 그래프 수십 개를 모두 SLO로 만들 필요가 없다.</p>
-<details><summary>결과가 0건이면 실패인가?</summary><div class="answer"><p>실제로 일치하는 상품이 없다면 올바른 빈 결과다. 검색 엔진 연결이 끊겼는데 오류를 삼키고 빈 배열을 돌려줬다면 실패다. 상태 코드만으로 구별하기 어려우니 알려진 상품을 찾는 점검이나 내부 오류 표시를 함께 사용한다. 결과가 고객의 취향에 맞는지는 검색 품질이라는 또 다른 문제다.</p></div></details>
+<details><summary>결과가 0건이면 실패인가?</summary><div class="answer"><ul class="study-points"><li>실제로 일치하는 상품이 없다면 올바른 빈 결과다. </li><li>검색 엔진 연결이 끊겼는데 오류를 삼키고 빈 배열을 돌려줬다면 실패다. </li><li>상태 코드만으로 구별하기 어려우니 알려진 상품을 찾는 점검이나 내부 오류 표시를 함께 사용한다. </li><li>결과가 고객의 취향에 맞는지는 검색 품질이라는 또 다른 문제다.</li></ul></div></details>
 <h2 id="s4">5. 성공률을 집계하는 올바른 방법</h2>
 <p>새벽 1분 동안 요청 10건이 전부 실패했고 점심 1분에는 990건이 모두 성공했다고 하자.</p>
 <div class="grid"><table><tr><th>언제</th><th>성공 / 전체</th><th>성공률</th></tr>
 <tr><td>새벽</td><td>0 / 10</td><td>0%</td></tr>
 <tr><td>점심</td><td>990 / 990</td><td>100%</td></tr></table></div>
 <p>구간 2개 성공률을 더해 2로 나누면 50%다. 모든 요청을 합치면 990 ÷ 1,000 = 99%다. 어떤 숫자가 맞을까?</p>
-<p>임의의 요청 하나가 성공했을 확률을 물으면 99%다. 임의의 1분 구간 하나를 골라 그 구간의 성공률을 읽은 평균은 50%다. 전자에서는 요청 1건의 무게가 같고 후자에서는 1분의 무게가 같다.</p>
+<ul class="study-points"><li>임의의 요청 하나가 성공했을 확률을 물으면 99%다. </li><li>임의의 1분 구간 하나를 골라 그 구간의 성공률을 읽은 평균은 50%다. </li><li>전자에서는 요청 1건의 무게가 같고 후자에서는 1분의 무게가 같다.</li></ul>
 <p>그래서 “1개월 전체 요청의 99%가 통과해야 한다”와 “1개월 중 99%의 1분 구간에서 해당 분의 성공률이 99% 이상이어야 한다”는 서로 다른 목표다. 두 번째 방식을 쓰려면 요청이 1건도 없는 분을 어떻게 다룰지도 정해야 한다.</p>
-<details><summary>서버 10대의 p99를 평균 내면 전체 p99일까?</summary><div class="answer"><p>서버 2대의 p99가 각각 100ms와 500ms라고 해서 전체 요청의 p99가 평균인 300ms는 아니다. 각 서버가 처리한 요청 수와 실제로 걸린 시간이 다르기 때문이다. 전체 요청의 p99를 구하려면 모든 시간을 모아 99% 지점을 다시 계산한다. 또는 0~100ms, 100~200ms와 같이 같은 구간으로 나눈 히스토그램(시간 구간별 요청 건수)을 합쳐 근삿값을 구할 수 있다.</p></div></details>
+<details><summary>서버 10대의 p99를 평균 내면 전체 p99일까?</summary><div class="answer"><ul class="study-points"><li>서버 2대의 p99가 각각 100ms와 500ms라고 해서 전체 요청의 p99가 평균인 300ms는 아니다. </li><li>각 서버가 처리한 요청 수와 실제로 걸린 시간이 다르기 때문이다. </li><li>전체 요청의 p99를 구하려면 모든 시간을 모아 99% 지점을 다시 계산한다. </li><li>또는 0~100ms, 100~200ms와 같이 같은 구간으로 나눈 히스토그램(시간 구간별 요청 건수)을 합쳐 근삿값을 구할 수 있다.</li></ul></div></details>
 <h2 id="s5">6. 서비스마다 다른 지표</h2>
 <p>검색 서비스에서는 결과를 얻을 때까지 걸리는 시간이 중요하다. 새벽 정산은 담당자가 출근하기 전까지 빠짐없이 정확한 결과를 얻는 것이 더 중요하다.</p>
 <div class="grid"><table><tr><th>서비스</th><th>고객이 하려는 일</th><th>우선 측정할 후보</th></tr>
@@ -76,15 +79,15 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <p>“검색이 빨라야 한다”는 말에는 측정 대상과 기준이 없다. 아래 조건을 넣어 팀원이 같은 방식으로 계산할 수 있도록 정리해 보자.</p>
 <ul><li>대상은 정식 앱에서 사용자가 직접 실행한 유효한 상품 검색이다. 자동 완성, 부하 시험, 백그라운드 미리 읽기는 따로 집계한다.</li><li>시작은 검색 실행 시점, 끝은 정상 결과나 올바른 빈 결과를 화면에 처음 표시한 시점이다. 같은 단말의 경과 시간을 사용한다.</li><li>1건의 기준은 300ms 이하다. 오류 페이지는 빨리 떠도 실패다. 300ms 안에 정상 결과를 표시하지 못한 시도도 분모에 남긴다.</li><li>하나의 검색 시도에 번호를 붙여 자동 재시도를 묶는다. 뒤늦은 기록을 반영할 유예 시간을 정하고 측정 데이터 누락도 별도로 감시한다.</li><li>최근 28일의 유효 시도를 모두 합친다. 추세는 매일 보고 급격한 악화는 더 짧은 구간에서 점검한다.</li></ul>
 <aside class="callout">최근 28일간 정식 앱에서 사용자가 실행한 유효 상품 검색 중 99% 이상은 실행 후 300ms 이내에 정상 결과를 화면에 표시한다.</aside>
-<p>이 문장의 300ms와 99%는 연습값이다. 실제로는 사용자 조사나 지연에 따른 이탈 변화, 제품이 감당할 비용을 보고 고른다. 현재 수치에 맞춰 목표를 그대로 베끼면 지금의 불편까지 기준으로 굳어질 수 있다.</p>
+<ul class="study-points"><li>이 문장의 300ms와 99%는 연습값이다. </li><li>실제로는 사용자 조사나 지연에 따른 이탈 변화, 제품이 감당할 비용을 보고 고른다. </li><li>현재 수치에 맞춰 목표를 그대로 베끼면 지금의 불편까지 기준으로 굳어질 수 있다.</li></ul>
 <h3>목표가 여러 개 필요한 경우</h3>
 <p>평소의 쾌적함과 아주 긴 기다림을 따로 관리하고 싶을 수 있다. 예를 들어 90%는 150ms 이내, 99%는 300ms 이내, 99.9%는 2초 이내로 정하면 분포의 서로 다른 위치를 관리할 수 있다.</p>
-<p>각 기준을 놓쳤을 때 실제로 다른 결정을 내리는지 물어보자. 아무 결정도 달라지지 않으면 진단용 그래프로 두는 편이 관리하기 쉽다. 큰 파일을 처리하는 요청처럼 본래 비용이 다른 작업은 별도의 집단으로 나누는 방법도 있다.</p>
+<ul class="study-points"><li>각 기준을 놓쳤을 때 실제로 다른 결정을 내리는지 물어보자. </li><li>아무 결정도 달라지지 않으면 진단용 그래프로 두는 편이 관리하기 쉽다. </li><li>큰 파일을 처리하는 요청처럼 본래 비용이 다른 작업은 별도의 집단으로 나누는 방법도 있다.</li></ul>
 <h2 id="s7">8. Chubby 사례: 의존 서비스의 장애에 대비하기</h2>
 <p>Chubby는 여러 프로그램이 동시에 같은 작업을 하지 않도록 조정하는 서비스다. 책에서는 전역 Chubby가 너무 안정적이어서 다른 팀들이 언제나 사용할 수 있다고 믿게 된 사례를 소개한다.</p>
-<p>어떤 팀이 서버를 시작할 때만 Chubby에서 설정을 읽는다고 생각해 보자. 평소에는 아무 문제도 없다. 그런데 Chubby에 연결할 수 없는 순간 여러 서버가 동시에 재시작하면 어떻게 될까? 기존 서버가 살아 있었다면 견딜 수 있었던 장애가 전체 서비스 기동 실패로 커질 수 있다. 이 장면은 의존성을 설명하기 위한 가상의 예다.</p>
+<ul class="study-points"><li>어떤 팀이 서버를 시작할 때만 Chubby에서 설정을 읽는다고 생각해 보자. </li><li>평소에는 아무 문제도 없다. </li><li>그런데 Chubby에 연결할 수 없는 순간 여러 서버가 동시에 재시작하면 어떻게 될까? </li><li>기존 서버가 살아 있었다면 견딜 수 있었던 장애가 전체 서비스 기동 실패로 커질 수 있다. </li><li>이 장면은 의존성을 설명하기 위한 가상의 예다.</li></ul>
 <p>책 속 구글은 전역 Chubby의 실제 가용성이 약속한 수준을 크게 웃돌 때 계획된 중단을 통해 이런 의존성을 드러냈다. 목표에 적힌 조건에서도 다른 서비스가 살아남는지 확인하려는 목적이었다.</p>
 <p>이 사례를 처음 적용한다면 테스트 환경에서 의존 서비스가 응답하지 않는 조건을 만들어 보자. 새 인스턴스가 시작되는지, 기존 인스턴스는 어디까지 동작하는지, 오래된 정보를 사용하면 안 되는 작업은 안전하게 멈추는지 따로 확인한다.</p>
-<details><summary>목표를 정한 뒤에는 무엇을 하나?</summary><div class="answer"><p>현재 값을 재고 목표와 비교한다. 차이가 크면 원인을 좁혀 변경하고, 같은 방식으로 다시 잰다. 앱 렌더링을 고쳤다면 서버 평균이 아니라 화면 표시 시간을 다시 봐야 한다. 충분히 목표를 지키고 있다면 추가 최적화와 다른 제품 개선 중 어디에 시간을 쓸지 결정한다.</p></div></details>
-<details><summary>복습 · 100건 중 99건이 100ms, 1건이 10초라면?</summary><div class="answer"><p>이 글의 순위 방식으로 p99는 100ms다. 평균은 (99 × 100 + 10,000) ÷ 100 = 199ms다. 마지막 1건은 p99에서 보이지 않는다. 아주 긴 대기를 따로 제한하고 싶다면 별도 기준을 정해야 한다.</p></div></details>
+<details><summary>목표를 정한 뒤에는 무엇을 하나?</summary><div class="answer"><ul class="study-points"><li>현재 값을 재고 목표와 비교한다. </li><li>차이가 크면 원인을 좁혀 변경하고, 같은 방식으로 다시 잰다. </li><li>앱 렌더링을 고쳤다면 서버 평균이 아니라 화면 표시 시간을 다시 봐야 한다. </li><li>충분히 목표를 지키고 있다면 추가 최적화와 다른 제품 개선 중 어디에 시간을 쓸지 결정한다.</li></ul></div></details>
+<details><summary>복습 · 100건 중 99건이 100ms, 1건이 10초라면?</summary><div class="answer"><ul class="study-points"><li>이 글의 순위 방식으로 p99는 100ms다. </li><li>평균은 (99 × 100 + 10,000) ÷ 100 = 199ms다. </li><li>마지막 1건은 p99에서 보이지 않는다. </li><li>아주 긴 대기를 따로 제한하고 싶다면 별도 기준을 정해야 한다.</li></ul></div></details>
 <details><summary>복습 · 검색이 50ms 만에 오류 화면을 띄웠다면?</summary><div class="answer"><p>이 글에서 만든 목표에는 실패다. 정상 결과를 표시했다는 조건을 만족하지 못했다. 속도만 재면 오류를 즉시 반환할수록 오히려 성능이 좋아 보이는 역설이 생긴다.</p></div></details></article><footer>읽은 글 · Chris Jones, John Wilkes, Niall Murphy, Cody Smith, <a href="https://sre.google/sre-book/service-level-objectives/">Site Reliability Engineering, Chapter 4. Service Level Objectives</a>. 책의 개념을 설명하기 위해 서비스 상황과 실습 수치를 구성했다.<p><a href="/posts/sre-study-03.html">← 서비스 신뢰성은 어디까지 높여야 할까?</a></p><p><a href="/posts/sre-study-05.html">토일(Toil): 반복 운영 업무를 줄이는 방법 →</a></p><a href="#top">맨 위로 ↑</a></footer></main></body></html>
