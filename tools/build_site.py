@@ -193,6 +193,8 @@ def site_bar(page):
     return ('<header class="site-bar"><a class="site-bar-brand" href="/" aria-label="THISISNEW">'
             '<svg class="site-bar-mark" viewBox="0 0 20 20" aria-hidden="true"><use href="/assets/icons.svg#mark"/></svg>'
             '<svg class="site-bar-name" viewBox="0 0 65 7" aria-hidden="true"><use href="/assets/icons.svg#wordmark"/></svg></a>'
+            '<form class="site-bar-search" action="/#archive" role="search"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#search"/></svg>'
+            '<input type="search" name="q" autocomplete="off" enterkeyhint="search" placeholder="글 검색" aria-label="글 검색" required></form>'
             '<nav class="site-bar-links" aria-label="사이트 메뉴"><a href="/?category=all#archive">목록</a>'
             f'<a href="/about.html"{current}>소개</a>'
             '<a class="site-bar-icon" href="https://github.com/thisisnew" aria-label="GitHub">'

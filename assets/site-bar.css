@@ -11,7 +11,24 @@ body>.site-bar .site-bar-brand{gap:9px;padding-left:0!important;color:var(--ink)
 .site-bar-name{width:130px;height:14px;fill:currentColor}
 body>.site-bar .site-bar-icon{justify-content:center;width:44px;padding:0!important;margin-right:-12px!important}
 .site-bar .icon{width:20px;height:20px}
+/* 글 검색은 첫 화면의 검색 결과(/?q=)로 보낸다. */
+.site-bar-search{position:relative;display:flex;align-items:center;gap:9px;width:240px;height:40px;margin:0 8px 0 auto;padding:0 12px;box-sizing:border-box;border:1px solid var(--rule-strong);border-radius:8px;background:var(--surface);color:var(--soft)}
+.site-bar-search:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #cfe6f8}
+.site-bar-search .icon{flex:none;width:16px;height:16px}
+.site-bar-search input{flex:1;min-width:0;height:100%;margin:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;outline:0!important}
+.site-bar-search input::placeholder{color:#667085;opacity:1}
 @media(max-width:600px){
 body>.site-bar{padding:0 18px!important}
+body>.site-bar .site-bar-links a:not(.site-bar-icon){padding:0 8px!important}
+.site-bar-name{width:112px;height:12px}
+/* 돋보기만 두었다가 누르면 막대 전체로 펼친다. */
+.site-bar-search{height:44px;margin-right:0}
+.site-bar-search .icon{width:20px;height:20px}
+.site-bar-search input{font-size:16px}
+.site-bar-search:not(:focus-within){width:44px;border-color:transparent;background:none}
+.site-bar-search:not(:focus-within) input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.site-bar-search:focus-within{flex:1;width:auto;margin:0 -6px}
+body>.site-bar:has(.site-bar-search:focus-within) :is(.site-bar-brand,.site-bar-links){display:none!important}
 }
+@media(max-width:380px){.site-bar-name{display:none}}
 @media print{body>.site-bar{display:none}}
