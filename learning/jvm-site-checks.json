@@ -5,87 +5,87 @@
   "lessons": [
     {
       "lesson": 0,
-      "text_chars": 7084,
+      "text_chars": 7080,
       "questions": 11
     },
     {
       "lesson": 1,
-      "text_chars": 13529,
+      "text_chars": 13528,
       "questions": 27
     },
     {
       "lesson": 2,
-      "text_chars": 13079,
+      "text_chars": 13078,
       "questions": 27
     },
     {
       "lesson": 3,
-      "text_chars": 13842,
+      "text_chars": 13841,
       "questions": 27
     },
     {
       "lesson": 4,
-      "text_chars": 13473,
+      "text_chars": 13477,
       "questions": 27
     },
     {
       "lesson": 5,
-      "text_chars": 12883,
+      "text_chars": 12881,
       "questions": 27
     },
     {
       "lesson": 6,
-      "text_chars": 13117,
+      "text_chars": 13108,
       "questions": 27
     },
     {
       "lesson": 7,
-      "text_chars": 13402,
+      "text_chars": 13399,
       "questions": 27
     },
     {
       "lesson": 8,
-      "text_chars": 13738,
+      "text_chars": 13741,
       "questions": 27
     },
     {
       "lesson": 9,
-      "text_chars": 13546,
+      "text_chars": 13547,
       "questions": 27
     },
     {
       "lesson": 10,
-      "text_chars": 13581,
+      "text_chars": 13588,
       "questions": 27
     },
     {
       "lesson": 11,
-      "text_chars": 13832,
+      "text_chars": 13831,
       "questions": 27
     },
     {
       "lesson": 12,
-      "text_chars": 13531,
+      "text_chars": 13528,
       "questions": 27
     },
     {
       "lesson": 13,
-      "text_chars": 14914,
+      "text_chars": 14918,
       "questions": 28
     },
     {
       "lesson": 14,
-      "text_chars": 14182,
+      "text_chars": 14177,
       "questions": 28
     },
     {
       "lesson": 15,
-      "text_chars": 15878,
+      "text_chars": 15876,
       "questions": 28
     },
     {
       "lesson": 16,
-      "text_chars": 18655,
+      "text_chars": 18647,
       "questions": 31
     }
   ],

@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="전체 응답 지연이 늘어났을 때 메트릭으로 요청 범위를 좁히고 트레이스와 로그로 기다린 구간을 구분한다."><title>시스템 디자인 24 · 관측 가능성: 메트릭, 트레이스, 로그로 지연 찾기 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-24.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
 <body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 공부 순서와 실습 안내</a><header><p class="meta">SYSTEM DESIGN 24 / 25</p><h1>관측 가능성: 메트릭, 트레이스, 로그로 지연 찾기</h1><p class="lead">전체 응답 지연이 늘어났을 때 메트릭으로 요청 범위를 좁히고 트레이스와 로그로 기다린 구간을 구분한다.</p></header><article>
-<section><h2>응답 시간 증가와 CPU</h2>
-<p>주문 상세 API의 p95가 180ms에서 700ms로 늘고 ECS 서비스 평균 CPU는 35%라고 가정한다. p95 700ms는 측정한 요청의 약 95%가 700ms 이내에 완료됐다는 뜻이다. CPU 평균값이 낮으면 계산량이 주된 원인이 아닐 가능성은 있지만 전체 서비스를 단정할 수 없다. 평균에 바쁜 태스크 하나가 숨겨질 수 있고 DB 연결이나 외부 HTTP 응답을 기다리는 동안은 CPU를 적게 쓸 수 있다.</p>
+<section><h2>응답은 느려졌는데 CPU 사용률은 낮을 때</h2>
+<p>쇼핑몰 주문 상세 화면이 평소보다 느려졌다. API p95 응답 시간이 180ms에서 700ms로 늘었는데 ECS 서비스에 실행 중인 앱들의 평균 CPU 사용률은 35%라고 하자. p95 700ms란 측정한 요청의 약 95%가 700ms 이내에 완료됐다는 뜻이다. 평균 CPU가 낮다고 모든 앱이 한가한 것은 아니다. 평균 35%에도 어떤 앱 1개가 대단히 바쁠 수 있다. 또 DB에서 응답을 받거나 외부 HTTP 호출을 기다리는 동안 앱은 계산을 하지 않아 CPU 사용량이 낮을 수 있다.</p>
 <pre><code>메트릭: 주문 상세 p95 ↑, DB 커넥션 대기 ↑ → 시간대와 경로를 고른다
 트레이스: 이 요청 730ms 중 DB 연결 획득 대기 540ms → 기다린 구간을 찾는다
 로그: 같은 trace_id로 "pool acquire timeout" → 당시 결과와 오류를 본다</code></pre>
-<p>메트릭은 지표의 시간별 수치이고 트레이스는 요청 한 건이 여러 서비스를 지나며 걸린 시간을 기록한다. 로그는 해당 요청에서 발생한 사건을 남긴다. DB 연결 획득 시간과 SQL 실행 시간을 트레이스에서 구별하려면 각각을 계측해야 한다. JDBC 쿼리 스팬을 기록했다고 풀 대기 시간도 자동 기록되는 것은 아니다.</p></section>
+<p>메트릭(metric)은 CPU 사용률, 요청 수, 오류 수처럼 시간에 따라 수집하는 숫자다. 트레이스(trace)는 요청 1건이 주문 앱, 상품 앱, MySQL 등을 거쳐 처리되는 시간을 나누어 기록한 것이다. 로그(log)는 요청 처리 과정에서 언제 어떤 사건이 발생했는지를 남기는 기록이다. DB 연결을 빌리는 데 300ms, SQL을 실행하는 데 10ms가 걸렸다면 두 값을 따로 측정하도록 구현해야 한다. JDBC 쿼리 스팬(실행 시간 한 구간)만 기록했다고 연결 대기 시간까지 자동으로 알 수 있는 것은 아니다.</p></section>
 <section><h2>Spring Actuator 및 Prometheus 메트릭</h2>
-<p>Spring Boot Actuator의 HTTP 서버 요청 지표를 경로별로 조회할 수 있다. 태그는 /orders/{id}처럼 경로 템플릿을 쓰고 실제 주문번호를 사용하지 않는다. 상태 코드, 서비스명, 배포 버전을 기준으로 지연 문제가 생긴 요청을 좁힌다.</p>
+<p>Spring Boot Actuator는 앱의 상태와 운영 지표를 제공하는 기능이다. 여러 주문 상세 URL의 처리 시간을 비교할 때 /orders/731, /orders/732처럼 모든 주문 번호를 메트릭의 별도 분류 값으로 쓰지 않고 /orders/{id}라는 공통 경로를 사용한다. 이처럼 지표를 분류하는 값을 태그(tag) 또는 레이블(label)이라고 부른다. 주문 번호마다 지표가 생기면 수집해야 할 데이터가 너무 많아진다. 상태 코드, 서비스 이름, 배포 버전처럼 문제 범위를 줄이는 데 필요한 태그로 지표를 나눈다.</p>
 <p>같은 시간대의 DB 연결 풀 사용량과 JVM CPU를 비교하고 설정된 데이터소스 풀이 실제 지표를 제공하는지 확인한다. 외부에서 등록한 데이터소스가 있다면 연결 풀 관측 항목이 실제로 노출되는지 별도로 검사한다.</p>
 <pre><code>management:
   endpoints:
@@ -19,17 +19,17 @@
     distribution:
       percentiles-histogram:
         http.server.requests: true</code></pre>
-<p>설정 예시는 Actuator와 Micrometer Prometheus 레지스트리가 설치된 앱을 전제로 한다. 메트릭 엔드포인트는 허용한 내부 수집기만 접근하도록 한다. 경로 태그가 uri로 수집됐는지 확인한다. Prometheus에서 여러 태스크의 지연 히스토그램 버킷을 합쳐 서비스 전체 p95를 계산한다. 태스크별 p95를 평균 내면 전체 요청의 p95가 되지 않는다.</p>
+<p>예시는 Spring Boot Actuator와 Micrometer의 Prometheus 연동 라이브러리를 설치한 앱이다. Micrometer는 Java 프로그램의 지표를 기록하는 도구이고 Prometheus는 지표를 받아 보관하고 조회하는 시스템이다. 지표를 제공하는 웹 주소는 허용된 내부 수집기만 접근하도록 제한한다. 요청 처리 시간의 분류 태그가 uri라는 이름으로 수집됐는지 확인한다. 여러 태스크에서 응답 시간을 기록할 때 동일한 시간 구간별로 요청 수를 센 값(히스토그램 버킷)을 합쳐 전체 p95를 구할 수 있다. 각 앱의 p95를 단순 평균하면 전체 p95와는 다른 수치다.</p>
 <pre><code>histogram_quantile(0.95,
   sum by (le, uri) (rate(http_server_requests_seconds_bucket[5m]))
 )</code></pre>
-<p>요청 수가 적은 시간 구간의 p95는 한두 건에 크게 영향을 받을 수 있다. 지표를 볼 때 집계 시간과 요청 개수를 함께 표시한다. 오류, 타임아웃, 취소를 포함했는지 확인하고, 처리 중 아직 끝나지 않은 요청은 완료된 요청 지표에 반영되지 않을 수 있다는 점을 고려한다. 아직 완료되지 않은 대기 작업의 최대 경과 시간은 별도 지표로 파악한다.</p></section>
-<section><h2>트레이스 ID로 로그 연결</h2>
-<p>게이트웨이에서 주문 서비스, 상품 서비스로 요청이 이어질 때 세 서비스가 동일한 요청을 추적할 수 있게 식별자를 전달해야 한다. W3C traceparent는 HTTP에서 추적 컨텍스트를 전달하는 표준 헤더다.</p>
+<p>요청 수가 적은 시간 구간의 p95는 1~2건에 크게 영향을 받을 수 있다. 지표를 볼 때 집계 시간과 요청 개수를 함께 표시한다. 오류, 타임아웃, 취소를 포함했는지 확인하고, 처리 중 아직 끝나지 않은 요청은 완료된 요청 지표에 반영되지 않을 수 있다는 점을 고려한다. 아직 완료되지 않은 대기 작업의 최대 경과 시간은 별도 지표로 파악한다.</p></section>
+<section><h2>하나의 추적 번호로 여러 서버의 로그 이어 보기</h2>
+<p>게이트웨이에서 주문 서비스, 상품 서비스로 요청이 이어질 때 서비스 3개가 동일한 요청을 추적할 수 있게 식별자를 전달해야 한다. W3C의 traceparent는 HTTP 요청에 추적 번호와 부모 작업 번호 등을 넣을 때 사용하는 표준 헤더(본문 외에 전달하는 요청 정보)다.</p>
 <p>계측된 서버와 클라이언트를 사용하고 새로 만든 HTTP 클라이언트도 컨텍스트를 전달하는지 확인한다. 트레이스에는 요청 전체 시간과 각 DB·HTTP 호출이 차지한 시간이 표시된다. 샘플링 때문에 느린 요청을 모두 기록한다고 가정할 수는 없다.</p>
-<p>로그에는 trace_id, 서비스명, 처리 결과, 실패한 단계 등 검색할 값을 구조화해서 저장한다. 요청 고유 식별자는 로그와 트레이스에 사용하고 메트릭 레이블로 사용하지 않는다. 요청마다 값이 바뀌는 레이블은 시계열 수를 크게 늘린다. HTTP 본문, 인증 헤더, 결제 원문 같은 민감한 데이터도 그대로 남기지 않는다.</p></section>
+<p>한 요청의 로그를 나중에 쉽게 찾기 위해 trace_id(요청 추적 번호), 서비스 이름, 처리 결과, 실패 단계 등을 개별 항목으로 저장한다. 요청 ID는 건마다 바뀌므로 메트릭의 분류용 태그로 저장하지 않는다. 그러면 요청마다 별개의 메트릭 시계열(시간별 기록)이 만들어져 수집할 데이터가 크게 늘어난다. 주문 요청 본문, 인증 정보나 카드 결제 원문과 같은 민감한 데이터도 그대로 기록하지 않는다.</p></section>
 <section><h2>장애 원인별 관측 테스트</h2>
-<ol><li>테스트 상품 서비스에서만 응답을 400ms 늦추고, 주문 조회를 일정한 속도로 호출한다. 자동화 테스트 데이터만 쓴다.</li><li>동일한 시간 구간의 RPS, p95, 5xx, 태스크별 CPU를 비교한다. 400ms를 더한다고 p95가 정확히 그만큼 바뀐다고 가정하지 않는다.</li><li>샘플링 비율을 높인 테스트 환경에서 느린 요청의 트레이스를 골라 상품 HTTP 스팬이 늘었는지 확인한다. 같은 추적 ID로 두 서비스의 로그가 연결되는지 본다.</li><li>상품 서비스 지연을 지운 뒤 테스트 DB 풀 한도를 의도적으로 작게 두고 반복한다. 증상은 비슷해도 이번에는 풀에서 기다리는 지표가 늘어야 한다. JDBC 스팬만 보고 두 사례를 구분하기 어렵다면 연결 획득 관측을 추가한다.</li></ol></section>
+<ol><li>테스트 상품 서비스에서만 응답을 400ms 늦추고, 주문 조회를 일정한 속도로 호출한다. 자동화 테스트 데이터만 쓴다.</li><li>동일한 시간 구간의 RPS, p95, 5xx, 태스크별 CPU를 비교한다. 400ms를 더한다고 p95가 정확히 그만큼 바뀐다고 가정하지 않는다.</li><li>샘플링 비율을 높인 테스트 환경에서 느린 요청의 트레이스를 골라 상품 HTTP 스팬이 늘었는지 확인한다. 같은 추적 번호(trace ID)로 검색했을 때 요청을 처리한 서비스 2개의 로그를 찾을 수 있는지 본다.</li><li>상품 서비스 지연을 지운 뒤 테스트 DB 풀 한도를 의도적으로 작게 두고 반복한다. 증상은 비슷해도 이번에는 풀에서 기다리는 지표가 늘어야 한다. JDBC 스팬만 보고 사례 2개를 구분하기 어렵다면 연결 획득 관측을 추가한다.</li></ol></section>
 <section><h2>공식 문서</h2><ul><li><a href="https://opentelemetry.io/docs/concepts/signals/">OpenTelemetry의 관측 신호</a></li><li><a href="https://www.w3.org/TR/trace-context/">W3C Trace Context</a></li><li><a href="https://docs.spring.io/spring-boot/reference/actuator/metrics.html">Spring Boot Actuator Metrics</a></li><li><a href="https://prometheus.io/docs/practices/histograms/">Prometheus Histogram과 Quantile</a></li></ul></section>
 
 <p class="note">구성과 수치는 학습용 예시다. 실습 결과가 아니라 테스트 환경에서 확인할 절차와 예상 관찰값을 적었다.</p>

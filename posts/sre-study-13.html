@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="구글의 실제 장애 세 건을 통해 함께 무너지는 운영 도구와 우회 경로, 복구 훈련을 살펴본다."><title>긴급 장애 대응: 복구 방법까지 실패할 때 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="구글의 실제 장애 3건을 통해 함께 무너지는 운영 도구와 우회 경로, 복구 훈련을 살펴본다."><title>긴급 장애 대응: 복구 방법까지 실패할 때 | THISISNEW</title><link rel="stylesheet" href="/assets/pixel-quest.css?v=sre1"><link rel="stylesheet" href="/assets/jvm-study.css"><style>
 body[data-series="sre"] main{word-break:keep-all;overflow-wrap:anywhere;line-height:1.9}
 .toc a,output,label{display:block}
 .toc,.callout{padding:16px 20px;margin:22px 0}
@@ -12,7 +12,7 @@ input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
 table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 13</p><h1>긴급 장애 대응: 복구 방법까지 실패할 때</h1></header><article><aside class="callout">긴급 장애 대응과 복구 수단</aside><nav class="toc"><a href="#s0">1. 롤백도 작동하지 않는 장애</a><a href="#s1">2. 초기 대응: 피해와 복구 수단 확인</a><a href="#s2">3. 사례 1: 테스트 DB에 숨어 있던 의존성</a><a href="#s3">4. 사례 2: 서비스와 관리 도구의 동시 장애</a><a href="#s4">5. 사례 3: 중복 종료 요청으로 인한 장비 삭제 위험</a><a href="#s5">6. 복구 절차를 미리 연습하기</a></nav><h2 id="s0">1. 롤백도 작동하지 않는 장애</h2>
-<p>오후 2시 주문 서비스 설정을 변경한 직후 결제 화면이 열리지 않았다. 관리 화면에서 이전 설정으로 롤백하려 했는데 같은 오류가 발생한다면 어떻게 복구해야 할까?</p>
+<p>서비스를 변경한 뒤 장애가 생겼을 때 이전에 정상 동작했던 코드나 설정으로 되돌리는 작업을 롤백(rollback)이라고 한다. 보통 관리 화면에서 이전 버전 적용 버튼을 누르지만 그 화면도 서비스와 같은 시스템에 의존하고 있으면 장애 시 사용할 수 없을 수 있다.</p><p>오후 2시 주문 서비스의 설정을 바꾼 직후 결제 화면이 열리지 않았다. 이전 설정을 적용하려고 관리 화면을 열었는데 같은 오류가 발생했다고 하자. 서비스 장애 때 사용할 복구 수단 자체도 장애의 영향을 받는지 미리 확인해야 한다.</p>
 <p>두 화면은 같은 로그인 시스템을 쓴다. 설정을 되돌리려면 로그인을 해야 하는데 그 로그인 시스템도 지금 멈췄다. 문서 첫 줄에는 이렇게 적혀 있다.</p>
 <aside class="callout">장애 발생 시 배포 화면에서 직전 버전으로 롤백한다.</aside>
 <p>여기서 문서 두 번째 줄에는 무엇이 있어야 할까?</p>
@@ -27,7 +27,7 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <p>그런데 몇 분 만에 여러 서비스가 내부·외부 사용자에게 제대로 동작하지 않는다는 신고가 들어왔다. 실험을 즉시 중단했다. 문제는 접근 권한을 원래대로 되돌리려던 첫 시도까지 실패했다는 점이다.</p>
 <h3>실험 중단과 상태 복원은 다르다</h3>
 <p>선풍기 전원을 끄면 모터는 더 돌지 않지만 이미 날아간 서류가 책상 위로 돌아오지는 않는다. 설정 변경 프로그램도 같다. 실행을 중지하면 남은 대상에는 적용하지 않을 수 있다. 이미 변경한 권한은 따로 복원해야 한다.</p>
-<p>구글 팀은 이전에 검증한 다른 방식으로 복제본과 장애 전환용 인스턴스의 권한을 복구했다. 동시에 개발자들은 DB 접근 라이브러리의 문제를 고쳤고, 일부 팀은 문제의 테스트 DB를 피하도록 자기 서비스 설정을 바꿨다. 책에 따르면 한 시간 안에 접근을 복구했다.</p>
+<p>구글 팀은 이전에 검증한 다른 방식으로 복제본과 장애 전환용 인스턴스의 권한을 복구했다. 동시에 개발자들은 DB 접근 라이브러리의 문제를 고쳤고, 일부 팀은 문제의 테스트 DB를 피하도록 자기 서비스 설정을 바꿨다. 책에 따르면 1시간 안에 접근을 복구했다.</p>
 <h3>대상 1%와 고객 1%는 어떻게 다를까?</h3>
 <p>예를 들어 각 서비스가 시작할 때 DB 목록 100개를 읽고 모든 연결을 검사한다고 하자. 한 곳이라도 실패하면 전체 초기화를 포기한다. 이 가상의 구현에서는 평소 그 DB에 쿼리를 한 번도 보내지 않는 주문 서버도 재시작 순간에 영향을 받는다.</p>
 <p>실험 전에 ‘누가 이 DB를 조회하지?’만 묻는다면 이 경로가 빠진다. 시작할 때 누가 접속하는지, 공통 라이브러리가 목록 전체를 어떻게 처리하는지, 장애 전환 시 어느 주소를 참고하는지도 확인해야 한다.</p>
@@ -45,17 +45,17 @@ table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:
 <tr><td>절차 확인</td><td>온라인 문서</td><td>접근이 안 될 때 승인된 사본이 있나?</td></tr>
 <tr><td>설정 복원</td><td>배포 관리 화면</td><td>문제가 난 서비스와 같은 인증 경로를 쓰나?</td></tr>
 <tr><td>복구 판정</td><td>내부 그래프</td><td>고객 쪽에서 따로 확인할 방법이 있나?</td></tr></table></div>
-<p>장애 때도 연락할 수 있도록 평소 서비스와 실패 경로를 달리하는 통신 수단을 마련하는 것을 대역 외 통신이라고 한다. 이름이 다른 앱을 두 개 설치해도 같은 사내 인증에 모두 묶여 있다면 인증 장애에는 함께 막힐 수 있다.</p>
+<p>장애 때도 연락할 수 있도록 평소 서비스와 실패 경로를 달리하는 통신 수단을 마련하는 것을 대역 외 통신이라고 한다. 이름이 다른 앱을 2개 설치해도 같은 사내 인증에 모두 묶여 있다면 인증 장애에는 함께 막힐 수 있다.</p>
 <details><summary>비상 접근은 평소 권한 검사를 생략한다는 뜻일까?</summary><div class="answer"><p>비상시에도 누가 어떤 조건에서 접근하고 사용 기록을 어떻게 남길지 정해 둔다. 승인된 비상 절차를 미리 연습해야 한다. 급한 순간 처음으로 접근 방법을 찾으려 하면 연락망과 도구가 작동하지 않는 시간까지 복구 시간에 붙는다.</p></div></details>
 <h2 id="s4">5. 사례 3: 중복 종료 요청으로 인한 장비 삭제 위험</h2>
-<p>구글의 자동화 시험에서는 철거 대상 소규모 서버 시설에 동일한 종료 요청이 두 번 들어갔다. 중복 요청을 처리하는 코드의 결함 때문에 해당 유형의 시설 전체 장비가 디스크 삭제 대기열에 들어갔다.</p>
+<p>구글의 자동화 시험에서는 철거 대상 소규모 서버 시설에 동일한 종료 요청이 2번 들어갔다. 중복 요청을 처리하는 코드의 결함 때문에 해당 유형의 시설 전체 장비가 디스크 삭제 대기열에 들어갔다.</p>
 <p>대기열에 들어간 시점과 실제로 디스크가 지워진 시점은 다르다. 이미 지워진 장비는 요청을 처리하지 못했지만 이후 작업을 멈추면 추가 피해를 줄일 여지가 있다. 자동화가 정확히 어디까지 진행했는지가 중요한 이유다.</p>
 <p>당직자들은 요청을 처리할 수 없는 곳에서 트래픽을 뺐다. 다른 방식으로 관리하던 대형 시설은 영향을 받지 않아 요청을 받아 줄 수 있었다. 그런데 일부 네트워크 연결이 혼잡해졌다. 서버 계산 능력은 충분했는데 거기까지 가는 길이 모자랐다.</p>
 <h3>우회할 수 있는 양을 직접 계산해 보자</h3>
 <p>아래는 책의 상황을 단순화한 별도 예제다. 초당 8,000건을 넘겨야 한다. 대상 서버는 추가로 10,000건까지 처리할 수 있지만 회선은 요청당 평균 전송량으로 환산하면 초당 6,000건이 한계다.</p>
 <section class="callout"><b>직접 계산해 보기</b><label>옮길 요청 수 <input type="number" value="8000" min="0" max="100000000"></label><label>서버의 추가 처리 한도 <input type="number" value="10000" min="0" max="100000000"></label><label>회선의 추가 처리 한도 <input type="number" value="6000" min="0" max="100000000"></label><output aria-live="polite"></output><p>모든 값은 초당 건수다. 서버 한도만 늘려 본 다음 회선 한도를 높여 보자.</p></section><script>const fields=[...document.querySelectorAll('input')],out=document.querySelector('output'),fmt=x=>Number(x.toFixed(3)).toLocaleString('ko-KR');function calc(a,b,c){return '초당 우회 가능 '+fmt(Math.min(a,b,c))+'건 · 남는 요청 '+fmt(Math.max(0,a-Math.min(b,c)))+'건'}function render(){out.textContent=fields.every(f=>f.value!==''&&f.validity.valid)?calc(...fields.map(f=>f.valueAsNumber)):'0 이상 1억 이하 정수를 입력해 주세요.'}fields.forEach(f=>f.oninput=render);render()</script>
 <p>서버 용량 10,000건과 네트워크 용량 6,000건을 더해 16,000건으로 계산할 수 없다. 같은 요청이 네트워크와 서버를 차례로 통과하기 때문이다. 작은 쪽이 현재 경로의 상한이다. 남은 2,000건은 다른 경로가 필요하거나 일부 기능의 전송량을 줄여야 한다.</p>
-<details><summary>두 번째 요청이 왜 특히 위험할까?</summary><div class="answer"><p>첫 요청이 끝나면서 대상이 원래 목록에서 사라질 수 있다. 이때 두 번째 요청을 받는 코드는 어떤 상태를 만나도 원래 승인한 범위를 벗어나면 안 된다. 대상이 없는 경우와 전체 선택을 구분하고 이미 끝난 작업에는 그 결과를 돌려주는 방식이 한 예다. 실제 구글 코드의 구현을 재현한 설명은 아니다.</p></div></details>
+<details><summary>두 번째 요청이 왜 특히 위험할까?</summary><div class="answer"><p>같은 서버를 종료하는 요청을 2번 보냈을 때 첫 요청이 완료되면 대상 서버가 아직 목록에 없을 수도 있다. 두 번째 요청에서 대상 목록을 찾지 못했다고 해서 다른 모든 서버를 종료해서는 안 된다. 서버 ID를 명확히 지정하고 대상이 이미 없다면 이전 작업이 끝났는지 확인해 결과를 반환하도록 설계할 수 있다. 실제 구글 소스 코드가 아니라 중복 요청을 안전하게 처리하는 방법을 설명하는 예다.</p></div></details>
 <h2 id="s5">6. 복구 절차를 미리 연습하기</h2>
 <p>실제 운영 장비를 멈추지 않고도 대응 훈련을 할 수 있다. 진행자가 사고 상황을 시간순으로 조금씩 알려 주고 당시 맡았을 역할에 따라 어떤 판단과 조치를 할지 함께 정한다.</p>
 <p>당직자가 실험을 멈추겠다고 하면 다음 정보를 준다. ‘중단은 성공했다. 이미 적용한 권한 복원은 실패했다.’ 여기서 누가 대체 수단을 알고 있는지, 그 사람에게 어떻게 연락하는지, 어느 지표로 복구를 확인할지 직접 찾아본다.</p>

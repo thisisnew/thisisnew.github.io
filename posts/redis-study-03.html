@@ -3,29 +3,29 @@
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><pre><code>SET product:7:name apple
 SET product:7:price 1000
 SET product:7:stock 8</code></pre>
-<p>잘 동작한다. 그런데 상품 수가 백만 개가 되면 키도 삼백만 개가 된다. 이름을 길게 쓰는 것 외에 키 개수가 늘어난다는 사실 자체가 무엇을 바꾸는지 생각하자.</p>
-<h2 id="lesson-1">키와 필드의 차이</h2>
-<p><code>product:7:name</code>과 <code>product:7:stock</code>이 같은 상품에 속한다는 것은 앱에서 정한 규칙이다. Redis는 콜론에 특별한 의미를 부여하지 않는다. 두 키는 독립적으로 저장되고 각각 삭제하거나 만료시킬 수 있다.</p>
-<p>Java에서 상품 ID를 키로, 이름·가격·재고를 필드로 가진 객체를 값으로 넣는 <code>Map</code>과 비슷한 구성을 Redis에서도 만들 수 있다. Redis의 Hash라는 자료형을 사용하면 하나의 Redis 키 아래에서 필드 이름으로 값을 찾을 수 있다. 위의 세 명령과 같은 데이터를 넣으려면 다음처럼 작성한다.</p>
+<p>잘 동작한다. 그런데 상품 수가 100만 개가 되면 키 이름도 300만 개가 된다. 이름을 길게 쓰는 것 외에 키 개수가 늘어난다는 사실 자체가 무엇을 바꾸는지 생각하자.</p>
+<h2 id="lesson-1">상품 정보를 키 여러 개로 저장할까, Hash에 묶을까?</h2>
+<p>Redis에서 데이터를 저장하려면 찾을 때 쓰는 이름인 키(key)와 그 키에 연결된 값(value)을 정해야 한다. 예를 들어 product:7:name은 7번 상품의 이름을, product:7:stock은 그 상품의 재고를 구분하기 위해 개발자가 정한 문자열이다.</p><p>여기서 콜론(:)은 개발자가 키 이름을 읽기 쉽게 구분하기 위해 넣은 기호다. Redis는 두 키의 이름 전체가 다르므로 서로 다른 데이터로 취급한다. 상품 번호가 같다는 이유로 자동으로 묶거나 함께 삭제하지 않는다. 재고 키만 삭제하면 상품 이름 키는 그대로 남는다.</p>
+<p>Java에서 상품 ID를 키로, 이름·가격·재고를 필드로 가진 객체를 값으로 넣는 <code>Map</code>과 비슷한 구성을 Redis에서도 만들 수 있다. Redis의 Hash라는 자료형을 사용하면 하나의 Redis 키 아래에서 필드 이름으로 값을 찾을 수 있다. 위의 명령 3개와 같은 데이터를 넣으려면 다음처럼 작성한다.</p>
 <pre><code>HSET product:7 name apple price 1000 stock 8
 HGET product:7 stock</code></pre>
-<p>첫 명령은 세 필드를 가진 Hash를 만든다. 두 번째 명령은 그중 재고만 읽어서 8을 반환한다. <code>HGETALL product:7</code>로 전부 읽을 수도 있지만 필요한 필드 하나만 가져오면 나머지 값은 응답에 포함되지 않는다.</p>
-<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">같은 상품 값의 두 가지 저장 모델</figcaption><ol class="redis-diagram-grid redis-compare"><li><span class="redis-diagram-label">String 3개</span><span class="redis-diagram-value">product:7:name → apple / product:7:price → 1000 / product:7:stock → 8</span></li><li><span class="redis-diagram-label">Hash 1개</span><span class="redis-diagram-value">product:7 → { name: apple, price: 1000, stock: 8 }</span></li><li><span class="redis-diagram-label">차이</span><span class="redis-diagram-value">키와 관리 정보 반복 / 자료형에 따라 조회·갱신 방식 다름</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
+<p>첫 명령은 필드 3개를 가진 Hash를 만든다. 두 번째 명령은 그중 재고만 읽어서 8을 반환한다. <code>HGETALL product:7</code>로 전부 읽을 수도 있지만 필요한 필드 하나만 가져오면 나머지 값은 응답에 포함되지 않는다.</p>
+<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">같은 상품 값의 2가지 저장 모델</figcaption><ol class="redis-diagram-grid redis-compare"><li><span class="redis-diagram-label">String 3개</span><span class="redis-diagram-value">product:7:name → apple / product:7:price → 1000 / product:7:stock → 8</span></li><li><span class="redis-diagram-label">Hash 1개</span><span class="redis-diagram-value">product:7 → { name: apple, price: 1000, stock: 8 }</span></li><li><span class="redis-diagram-label">차이</span><span class="redis-diagram-value">키와 관리 정보 반복 / 자료형에 따라 조회·갱신 방식 다름</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
 <h2 id="lesson-2">Hash가 메모리를 아끼는 이유</h2>
 <p>상품 속성을 각각 String 키로 만들면 product:7: 같은 접두사와 키별 관리 정보가 반복해서 필요하다. Hash는 상품당 키 하나 아래 이름과 가격, 재고 같은 필드를 두므로 관리에 필요한 공간을 줄일 수 있다.</p>
-<p>더 중요한 점이 하나 있다. 자료형은 우리가 어떤 명령으로 데이터를 다루는지 정하는 반면, 내부 표현 방식(encoding)은 실제 메모리에서 그 데이터를 어떤 형태로 놓아두는지를 말한다. 예를 들어 필드가 세 개뿐인 Hash를 저장할 때 굳이 값마다 별도의 관리 구조를 만들 필요가 없을 수 있다. Redis는 필드와 값을 연달아 붙여 담는 listpack 같은 작은 표현을 사용할 수 있다.</p>
-<p>listpack은 작은 항목들을 조밀하게 넣는 구조다. 각 필드의 주소를 별도의 표에서 찾지 않고 몇 항목을 차례로 확인하는 방식이더라도 검색할 것이 세 개뿐이라면 부담이 작을 수 있다. 반대로 필드가 수천 개라면 매번 원하는 필드를 순서대로 찾기보다 해시 테이블을 사용해 찾아가는 편이 유리하다. 메모리를 줄이는 것이 항상 검색에 유리한 것은 아니기 때문에 Redis는 내부 표현을 상황에 맞게 바꾼다.</p>
-<h2 id="lesson-3">Hash 내부 인코딩 확인</h2>
+<p>더 중요한 점이 하나 있다. 자료형은 우리가 어떤 명령으로 데이터를 다루는지 정하는 반면, 내부 표현 방식(encoding)은 실제 메모리에서 그 데이터를 어떤 형태로 놓아두는지를 말한다. 예를 들어 필드가 3개뿐인 Hash를 저장할 때 굳이 값마다 별도의 관리 구조를 만들 필요가 없을 수 있다. Redis는 필드와 값을 연달아 붙여 담는 listpack 같은 작은 표현을 사용할 수 있다.</p>
+<p>listpack은 작은 항목들을 조밀하게 넣는 구조다. 각 필드의 주소를 별도의 표에서 찾지 않고 몇 항목을 차례로 확인하는 방식이더라도 검색할 것이 3개뿐이라면 부담이 작을 수 있다. 반대로 필드가 수천 개라면 매번 원하는 필드를 순서대로 찾기보다 해시 테이블을 사용해 찾아가는 편이 유리하다. 메모리를 줄이는 것이 항상 검색에 유리한 것은 아니기 때문에 Redis는 내부 표현을 상황에 맞게 바꾼다.</p>
+<h2 id="lesson-3">Hash가 값을 실제 메모리에 저장하는 방식 확인</h2>
 <p>Redis 7.2.5의 기본 설정에서 Hash 인코딩에 쓰이는 임계값은 512개 필드, 필드 이름 또는 값 길이 64바이트다. 실제 설정은 서버에서 확인해야 한다. 한글 UTF-8 문자열처럼 한 글자가 여러 바이트인 경우가 있으므로 글자 수로 판단하지 않는다.</p>
 <pre><code>CONFIG GET hash-max-listpack-entries
 CONFIG GET hash-max-listpack-value
 TYPE product:7
 OBJECT ENCODING product:7</code></pre>
 <p><code>TYPE</code>이 hash이고 <code>OBJECT ENCODING</code>이 listpack이라고 해도 모순이 아니다. 앱에서는 계속 HGET을 사용하며, Redis 내부 저장 표현만 listpack인 것이다. 값이 커져 표현이 바뀌어도 앱은 같은 Hash 명령으로 읽는다.</p>
-<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">동일한 3개 속성을 직접 비교</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편 테스트 서버에서 새로운 study: 접두사를 써서 입력한다. Redis 버전과 설정에 따라 메모리 바이트 및 인코딩 출력이 달라진다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>MSET study:p7:name apple study:p7:price 1000 study:p7:stock 8</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>세 개의 String 키를 만든다.</p></li><li><div class="redis-lab-command"><code>HSET study:p7 name apple price 1000 stock 8</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 3 (처음 실행 시)</p><p>하나의 Hash 키에 세 개의 필드를 만든다.</p></li><li><div class="redis-lab-command"><code>TYPE study:p7 / HGET study:p7 stock (각각 실행)</code></div><p class="redis-lab-expected"><strong>예상: </strong>hash / "8"</p><p>저장 자료형과 특정 필드 조회를 확인한다.</p></li><li><div class="redis-lab-command"><code>OBJECT ENCODING study:p7</code></div><p class="redis-lab-expected"><strong>예상: </strong>작은 값에서는 listpack일 수 있음</p><p>Hash라는 논리적 자료형과 내부 저장 표현이 다르다.</p></li><li><div class="redis-lab-command"><code>MEMORY USAGE study:p7</code></div><pre><code>MEMORY USAGE study:p7:name
+<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">동일한 3개 속성을 직접 비교</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편 테스트 서버에서 새로운 study: 접두사를 써서 입력한다. Redis 버전과 설정에 따라 메모리 바이트 및 인코딩 출력이 달라진다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>MSET study:p7:name apple study:p7:price 1000 study:p7:stock 8</code></div><p class="redis-lab-expected"><strong>예상: </strong>OK</p><p>3개의 String 키를 만든다.</p></li><li><div class="redis-lab-command"><code>HSET study:p7 name apple price 1000 stock 8</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 3 (처음 실행 시)</p><p>하나의 Hash 키에 3개의 필드를 만든다.</p></li><li><div class="redis-lab-command"><code>TYPE study:p7 / HGET study:p7 stock (각각 실행)</code></div><p class="redis-lab-expected"><strong>예상: </strong>hash / "8"</p><p>저장 자료형과 특정 필드 조회를 확인한다.</p></li><li><div class="redis-lab-command"><code>OBJECT ENCODING study:p7</code></div><p class="redis-lab-expected"><strong>예상: </strong>작은 값에서는 listpack일 수 있음</p><p>Hash라는 논리적 자료형과 내부 저장 표현이 다르다.</p></li><li><div class="redis-lab-command"><code>MEMORY USAGE study:p7</code></div><pre><code>MEMORY USAGE study:p7:name
 MEMORY USAGE study:p7:price
-MEMORY USAGE study:p7:stock</code></pre><p class="redis-lab-expected"><strong>예상: </strong>실제 바이트 수</p><p>String 3개의 MEMORY USAGE를 합한 값과 Hash 하나의 값을 비교하되 실제 비용이나 접근 특성에 따라 결과가 다르다.</p></li></ol><div class="redis-lab-conclusion"><p>이름이 비슷한 키 세 개는 Redis에게 자동으로 하나의 상품 객체가 되지 않는다. Hash라는 자료형을 명시해 묶는 것이다. 예전 데이터를 읽던 앱이 String 명령으로 Hash에 접근하면 오류가 날 수 있으므로 자료형을 바꿀 때는 앱의 읽기 방식까지 변경해야 한다.</p></div><p class="redis-lab-proof"><strong>실제 확인: Redis 7.2.5(libc allocator)의 이 로컬 샘플에서는 Hash 인코딩이 listpack, Hash 한 키가 104바이트, String 세 키의 합은 216바이트였다. 이 수치는 다른 데이터나 allocator, 설정의 결과를 보장하지 않는다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
-<p>실제 실습의 로컬 Hash 하나는 104바이트, String 세 키의 합은 216바이트였다. 차이는 112바이트다. 이것이 백만 상품에 고스란히 적용된다고 가정할 때 약 112MB의 차이가 생긴다. 다만 실제 데이터의 길이와 바이트 표현, allocator 설정, 키 개수와 Redis 버전에 따라 다르므로 이 계산을 운영 서버 메모리 절감량으로 확정하면 안 된다.</p>
+MEMORY USAGE study:p7:stock</code></pre><p class="redis-lab-expected"><strong>예상: </strong>실제 바이트 수</p><p>String 3개의 MEMORY USAGE를 합한 값과 Hash 하나의 값을 비교하되 실제 비용이나 접근 특성에 따라 결과가 다르다.</p></li></ol><div class="redis-lab-conclusion"><p>이름이 비슷한 키 3개는 Redis에게 자동으로 하나의 상품 객체가 되지 않는다. Hash라는 자료형을 명시해 묶는 것이다. 예전 데이터를 읽던 앱이 String 명령으로 Hash에 접근하면 오류가 날 수 있으므로 자료형을 바꿀 때는 앱의 읽기 방식까지 변경해야 한다.</p></div><p class="redis-lab-proof"><strong>실제 확인: Redis 7.2.5(libc allocator)의 이 로컬 샘플에서는 Hash 인코딩이 listpack, Hash 한 키가 104바이트, String 키 3개의 합은 216바이트였다. 이 수치는 다른 데이터나 allocator, 설정의 결과를 보장하지 않는다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
+<p>실제 실습의 로컬 Hash 하나는 104바이트, String 키 3개의 합은 216바이트였다. 차이는 112바이트다. 이것이 백만 상품에 고스란히 적용된다고 가정할 때 약 112MB의 차이가 생긴다. 다만 실제 데이터의 길이와 바이트 표현, allocator 설정, 키 개수와 Redis 버전에 따라 다르므로 이 계산을 운영 서버 메모리 절감량으로 확정하면 안 된다.</p>
 <h2 id="lesson-4">큰 Hash와 만료 시간</h2>
 <p>Redis 7.2에서는 Hash의 개별 필드에 TTL을 정할 수 없다. 상품 이름을 하루, 재고를 10초만 캐싱해야 한다면 같은 Hash로 묶기 곤란하다. Redis Cluster에서 Hash 하나는 슬롯 하나에 들어가므로 상품 전체를 한 Hash로 만들면 데이터와 요청이 한 서버에 몰릴 수도 있다.</p>
 <p>반면 상품 데이터가 아니라 '7번 상품이 오늘 검수 완료됐는지' 같은 참·거짓 상태만 기록하려면 각 항목을 비트 하나로 표현하는 bitmap도 생각할 수 있다. 참·거짓 값의 밀집된 번호를 관리할 때 유용하지만 매우 큰 위치를 지정하면 중간 영역의 저장 공간도 필요하다. 상품 속성들을 담는 Hash와는 다른 문제에 쓰는 자료형이다.</p>
@@ -34,7 +34,7 @@ MEMORY USAGE study:p7:stock</code></pre><p class="redis-lab-expected"><strong>�
 <p>또 Java 객체를 JSON이나 다른 직렬화 방식으로 변환하면 Redis로 보내는 바이트 수가 달라진다. 실제 앱이 보내는 대표 데이터로 메모리, 요청 횟수, 만료 요구를 모두 비교해 본 뒤 선택하는 것이 좋다. 제품 정보가 같이 조회되고 같은 기간 동안 유효하다면 Hash는 좋은 출발점이지만, 모든 키를 단순히 묶는 것을 목표로 삼을 필요는 없다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>HSET product:7 name apple price 1000 stock 8
 HGET product:7 stock</code></pre><section class="try-it" id="lesson-check"><h3>한 Hash에 묶었다면 재고만 읽을 때도 전체 상품을 받아야 할까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>무조건 전부 읽는다</summary><p><strong>다시 생각해 보세요.</strong> HGETALL은 전체를 읽지만 HGET은 지정한 항목만 읽습니다.</p></details><details name="choice" class="choice"><summary>HGET으로 재고만 읽는다</summary><p><strong>맞습니다.</strong> 키 이름과 그 안의 항목 이름을 함께 지정할 수 있습니다.</p></details></section><a class="continue" href="/posts/redis-study-04.html">다음 글 · Redis RDB: 스냅샷의 시점과 복원 범위 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>상품 속성을 한 Hash에 담으면 얼마나 아낄까?</strong></p>
 <p>실제 키와 값 길이로 두 구조를 만들고 <code>MEMORY USAGE</code>로 비교한다. 함께 읽는 범위와 만료 시점도 살펴야 한다.</p>
-<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-18">격리 실습 A: 작은 Hash의 인코딩 경계를 직접 보기</a> · <a href="#worked-example">재고만 30초 뒤에 만료돼야 한다면?</a> · <a href="#section-23">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">이름과 가격, 재고를 묶을 때</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-18">실습 A: Hash 크기가 커질 때 자료 저장 방식의 변화 확인</a> · <a href="#worked-example">재고만 30초 뒤에 만료돼야 한다면?</a> · <a href="#section-23">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">이름과 가격, 재고를 묶을 때</a></li>
 <li><a href="#section-2">자료형과 내부 인코딩의 차이</a></li>
 <li><a href="#section-3">논리 자료형과 내부 인코딩</a></li>
 <li><a href="#section-4">바이트, 글자 수, Java String.length()의 차이</a></li>
@@ -42,26 +42,26 @@ HGET product:7 stock</code></pre><section class="try-it" id="lesson-check"><h3>�
 <li><a href="#section-6">내부 원리: 조밀하게 붙여 담으면 무엇이 줄어드는가</a></li>
 <li><a href="#section-7">임계값과 인코딩 전환</a></li>
 <li><a href="#section-8">내부 원리: 내부 인코딩이 바뀌는 조건</a></li>
-<li><a href="#section-9">모델 A: 속성별 String</a></li>
-<li><a href="#section-10">모델 B: 사용자별 Hash</a></li>
-<li><a href="#section-11">모델링: 상품 정보 한 건을 세 가지 방식으로 표현하기</a></li>
-<li><a href="#section-12">모델 C: 작은 객체 여러 개를 버킷 Hash에 묶기</a></li>
-<li><a href="#section-13">모델링: 큰 Hash에 묶으면 Cluster가 알아서 나누어 주는가</a></li>
-<li><a href="#section-14">bitmap: 참/거짓을 한 비트로 표현하기</a></li>
-<li><a href="#section-15">모델링: bitmap을 직접 계산해 보기</a></li>
+<li><a href="#section-9">방법 A: 항목마다 별도의 String 키 사용</a></li>
+<li><a href="#section-10">방법 B: 사용자마다 Hash 1개 사용</a></li>
+<li><a href="#section-11">상품 정보 1건을 저장하는 3가지 방법</a></li>
+<li><a href="#section-12">방법 C: 작은 데이터 여러 건을 Hash로 묶어 저장</a></li>
+<li><a href="#section-13">큰 Hash를 여러 Cluster 서버로 나누어 저장할 수 있을까?</a></li>
+<li><a href="#section-14">bitmap: 참/거짓을 1비트로 표현하기</a></li>
+<li><a href="#section-15">비트맵으로 데이터를 저장할 때 필요한 메모리 계산</a></li>
 <li><a href="#section-16">Java 직렬화가 메모리 최적화를 무효화하는 경우</a></li>
-<li><a href="#section-17">Hash serializer는 네 군데 설정 중 두 군데다</a></li>
-<li><a href="#section-18">격리 실습 A: 작은 Hash의 인코딩 경계를 직접 보기</a></li>
-<li><a href="#section-19">격리 실습 B: 표현의 비용과 기능을 함께 비교</a></li>
+<li><a href="#section-17">Hash serializer는 4군데 설정 중 2군데다</a></li>
+<li><a href="#section-18">실습 A: Hash 크기가 커질 때 자료 저장 방식의 변화 확인</a></li>
+<li><a href="#section-19">실습 B: 저장 방식마다 필요한 메모리와 명령 비교</a></li>
 <li><a href="#section-20">실습 보충. 결과를 읽는 법까지 포함한 비교 노트</a></li>
-<li><a href="#section-21">운영 사고: 어느 날 특정 사용자만 느려졌다</a></li>
+<li><a href="#section-21">특정 사용자의 조회만 느려지는 사례</a></li>
 <li><a href="#section-22">이관: 메모리를 줄이려고 형식을 바꿀 때 지켜야 할 순서</a></li>
 <li><a href="#worked-example">재고만 30초 뒤에 만료돼야 한다면?</a></li>
 <li><a href="#section-23">면접 질문과 답변</a></li>
 <li><a href="#section-24">자료구조 선택의 이유 설명하기</a></li>
 <li><a href="#section-25">공식 자료와 정리</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">이름과 가격, 재고를 묶을 때</h2>
-</summary><div class="redis-topic-body"><p>String 세 개에 저장하면 상품번호가 들어간 키 이름도 세 번 저장한다. Hash는 공통 키를 한 번 쓰지만 필드와 값의 크기에 따라 내부 표현이 달라진다.</p>
-<table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>일반 상품</td><td>각 String 키의 메모리 합계와 Hash 한 개의 사용량을 비교한다.</td></tr>
+</summary><div class="redis-topic-body"><p>String 3개에 저장하면 상품번호가 들어간 키 이름도 3번 저장한다. Hash는 공통 키를 한 번 쓰지만 필드와 값의 크기에 따라 내부 표현이 달라진다.</p>
+<table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>일반 상품</td><td>각 String 키의 메모리 합계와 Hash 1개의 사용량을 비교한다.</td></tr>
 <tr><td>설명이 긴 상품</td><td>긴 값을 추가하고 <code>OBJECT ENCODING</code>과 메모리 사용량을 다시 읽는다.</td></tr>
 <tr><td>재고 조회가 잦은 상품</td><td><code>HGET</code>으로 한 필드를 읽을 때와 전체를 읽을 때의 응답 크기를 잰다.</td></tr></tbody></table>
 <p>오래된 설정 예제에는 zipmap이나 ziplist가 보인다. Redis 7.0 계열 이후의 Hash 압축 인코딩 설명에서는 listpack이 등장하며, 필드 만료는 Redis 7.4부터 HEXPIRE 등 별도 명령으로 제공된다.</p>
@@ -70,7 +70,7 @@ HGET product:7 stock</code></pre><section class="try-it" id="lesson-check"><h3>�
 </summary><div class="redis-topic-body"><p>Redis 자료형은 사용자가 어떤 작업을 할 수 있는지 정하는 약속이다. String에는 값을 넣고 읽거나 숫자 증가와 비트 연산을 할 수 있고 Hash에는 이름 붙은 필드와 값을 넣을 수 있다.</p>
 <p>인코딩은 그 약속을 서버 메모리 안에서 어떻게 구현하는지에 관한 선택이다. 같은 메뉴의 음식을 여러 조리법으로 만들 수 있지만 주문한 메뉴의 의미는 유지되는 것처럼 생각하면 쉽다.</p>
 <p>Java 앱은 Hash 필드를 HGET으로 읽는다. 내부 인코딩이 listpack에서 해시 테이블 등으로 바뀌어도 같은 Hash 명령을 사용한다. 성능을 조사할 때는 OBJECT ENCODING으로 실제 내부 표현을 확인할 수 있다.</p>
-<p>자료형과 인코딩을 혼동하면 두 종류의 오류가 생긴다. 첫째는 “Hash라는 이름이니 무조건 해시 테이블이다”라고 생각하는 것이다. 둘째는 “인코딩이 바뀌었으니 애플리케이션 데이터가 손상됐다”라고 생각하는 것이다.</p>
+<p>자료형과 인코딩을 혼동하면 2종류의 오류가 생긴다. 첫째는 “Hash라는 이름이니 무조건 해시 테이블이다”라고 생각하는 것이다. 둘째는 “인코딩이 바뀌었으니 애플리케이션 데이터가 손상됐다”라고 생각하는 것이다.</p>
 <p>Redis는 같은 논리 자료형의 기능을 유지하면서 크기와 내용에 따라 다른 내부 표현을 사용할 수 있다. 변화 자체가 오류는 아니다.</p>
 <p>확인 명령도 질문에 맞춰 사용한다. <code>TYPE key</code>는 사용자가 바라보는 자료형을 묻는다. <code>OBJECT ENCODING key</code>는 내부 표현을 묻는다. <code>MEMORY USAGE key</code>는 그 키의 메모리 비용을 추정한다. 세 결과를 한 번에 읽으면 “Hash인데 왜 메모리가 갑자기 늘었지?”를 더 구체적으로 설명할 수 있다. 어떤 명령도 혼자서 데이터 모델이 좋은지 나쁜지 판정해 주지는 않는다.</p>
 <table>
@@ -116,8 +116,8 @@ HGET product:7 stock</code></pre><section class="try-it" id="lesson-check"><h3>�
 <p><code>TYPE key</code>는 논리 자료형을 알려 준다. <code>OBJECT ENCODING key</code>는 현재 내부 표현을 알려 준다. <code>MEMORY USAGE key</code>는 해당 키의 메모리 비용을 관찰하는 도구다. 내부 인코딩 이름은 애플리케이션의 영구 계약이 아니다. 코드가 “반드시 listpack이어야 한다”는 전제로 동작하면 서버 업그레이드나 데이터 성장에 취약해진다.</p>
 <p>애플리케이션의 정합성은 논리 명령의 의미에 기대고, 인코딩은 성능 진단에 사용한다. <a href="https://redis.io/docs/latest/commands/object-encoding/">OBJECT ENCODING</a></p>
 </div></details><details class="redis-topic"><summary><h2 id="section-4">바이트, 글자 수, Java String.length()의 차이</h2>
-</summary><div class="redis-topic-body"><p>컴퓨터가 저장하고 전송하는 것은 바이트다. 사람은 화면의 글자를 센다. Java의 <code>String.length()</code>는 UTF-16 코드 단위 수를 반환한다. 이 세 개가 우연히 같은 경우도 있지만 언제나 같은 것은 아니다. ASCII 문자 <code>A</code>는 이런 차이를 잘 드러내지 못한다. 한글과 이모지를 넣어 보면 서로 다른 기준임을 쉽게 확인할 수 있다.</p>
-<p>예를 들어 문자열 <code>서울</code>은 화면상 한글 두 글자다. Java length는 이 예에서 2이고 UTF-8로 인코딩한 바이트 길이는 6이다. 웃는 얼굴 이모지 하나는 Java에서 두 개의 UTF-16 코드 단위를 사용할 수 있고 UTF-8에서는 4바이트가 된다. 더 복잡한 조합 문자는 화면상 한 글자처럼 보이더라도 여러 코드 포인트로 이루어질 수 있다. 따라서 코드 포인트 수조차 사람이 인식하는 글자 수와 항상 같지는 않다.</p>
+</summary><div class="redis-topic-body"><p>컴퓨터가 저장하고 전송하는 것은 바이트다. 사람은 화면의 글자를 센다. Java의 <code>String.length()</code>는 UTF-16 코드 단위 수를 반환한다. 이 3개가 우연히 같은 경우도 있지만 언제나 같은 것은 아니다. ASCII 문자 <code>A</code>는 이런 차이를 잘 드러내지 못한다. 한글과 이모지를 넣어 보면 서로 다른 기준임을 쉽게 확인할 수 있다.</p>
+<p>예를 들어 문자열 <code>서울</code>은 화면상 한글 2글자다. Java length는 이 예에서 2이고 UTF-8로 인코딩한 바이트 길이는 6이다. 웃는 얼굴 이모지 하나는 Java에서 2개의 UTF-16 코드 단위를 사용할 수 있고 UTF-8에서는 4바이트가 된다. 더 복잡한 조합 문자는 화면상 한 글자처럼 보이더라도 여러 코드 포인트로 이루어질 수 있다. 따라서 코드 포인트 수조차 사람이 인식하는 글자 수와 항상 같지는 않다.</p>
 <p>이 구별이 Redis 인코딩과 무슨 관련이 있을까? 내부 표현의 크기 조건은 애플리케이션에서 사람이 센 글자 수와 다를 수 있기 때문이다. 한글 설명을 “20자 이하”로 제한했다고 저장 바이트가 20 이하가 되지는 않는다.</p>
 <p>값 길이에 민감한 경계를 실험할 때는 실제 serializer가 만든 바이트를 확인해야 한다. Java 문자열을 바로 UTF-8로 보내는지, JSON으로 감싸는지, 다른 형식을 쓰는지에 따라 결과가 달라진다.</p>
 <p>아래는 Java 21에서 독립 실행할 수 있는 작은 관찰 코드다. Redis 연결은 필요 없다.</p>
@@ -142,16 +142,16 @@ public final class RedisTextBytes {
     }
 }
 </code></pre>
-<p><code>StandardCharsets.UTF_8</code>을 명시한 이유는 실행 환경의 기본 문자셋에 기대지 않기 위해서다. 학습 코드의 목적이 UTF-8 바이트 수 비교라면 어떤 환경에서 실행해도 그 의도가 분명해야 한다. 실행 명령은 <code>javac --release 21 RedisTextBytes.java</code>와 <code>java RedisTextBytes</code>다.</p>
+<p><code>StandardCharsets.UTF_8</code>을 명시한 이유는 실행 환경의 기본 문자셋에 기대지 않기 위해서다. 학습 코드의 목적이 UTF-8바이트 수 비교라면 어떤 환경에서 실행해도 그 의도가 분명해야 한다. 실행 명령은 <code>javac --release 21 RedisTextBytes.java</code>와 <code>java RedisTextBytes</code>다.</p>
 <p>이 코드는 JSON 직렬화 비용은 측정하지 않는다. 예를 들어 <code>{"name":"서울"}</code>을 저장하면 필드 이름, 따옴표, 중괄호와 콜론도 바이트를 차지한다. serializer가 이스케이프를 어떻게 하는지에 따라 표현이 달라질 수도 있다. 실제 저장 비용을 비교할 때는 같은 Java 객체에 실제 운영 serializer를 적용한 결과를 먼저 측정하고 Redis의 키별 비용 및 전체 증가량과 이어서 비교한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-5">작은 자료구조에서 선형 탐색이 유리할 수 있는 이유</h2>
-</summary><div class="redis-topic-body"><p>해시 테이블은 평균적으로 빠른 조회를 제공하지만 무료가 아니다. 버킷 배열, 엔트리, 포인터, 키와 값의 분리된 할당 등에 비용이 든다. 작은 필드 다섯 개를 저장하는데 이런 관리 구조를 넉넉히 만드는 것이 아까울 수 있다. 조밀한 인코딩은 필드와 값을 가까이 붙여 저장해 부가 비용을 줄인다.</p>
-<p>CPU는 메모리를 한 바이트씩 무작위로 가져오는 단순 기계가 아니다. 캐시 라인 단위로 가까운 데이터를 함께 가져온다. 서로 가까이 있는 짧은 데이터들을 순서대로 읽으면, 포인터를 따라 여러 위치를 방문하는 것보다 실제 시간이 짧을 수 있다. 이것을 <strong>캐시 지역성</strong>의 이익이라고 이해하면 된다.</p>
+</summary><div class="redis-topic-body"><p>해시 테이블은 평균적으로 빠른 조회를 제공하지만 무료가 아니다. 버킷 배열, 엔트리, 포인터, 키와 값의 분리된 할당 등에 비용이 든다. 작은 필드 5개를 저장하는데 이런 관리 구조를 넉넉히 만드는 것이 아까울 수 있다. 조밀한 인코딩은 필드와 값을 가까이 붙여 저장해 부가 비용을 줄인다.</p>
+<p>CPU는 메모리를 1바이트씩 무작위로 가져오는 단순 기계가 아니다. 캐시 라인 단위로 가까운 데이터를 함께 가져온다. 서로 가까이 있는 짧은 데이터들을 순서대로 읽으면, 포인터를 따라 여러 위치를 방문하는 것보다 실제 시간이 짧을 수 있다. 이것을 <strong>캐시 지역성</strong>의 이익이라고 이해하면 된다.</p>
 <p>여기서 빅오 표기만으로 결론을 내리면 곤란하다. O(N)은 원소 수가 증가할 때 비용이 어떻게 커지는지 설명한다. N이 항상 아주 작도록 제한되면 선형 탐색의 실제 비용도 작을 수 있다.</p>
 <p>반대로 임계값을 크게 늘려 N이 수만이 되면 “작은 자료구조 최적화”라는 전제가 깨진다. 연속 메모리에 중간 삽입이나 확장이 필요하면 데이터를 이동하거나 다시 할당하는 비용도 생길 수 있다.</p>
 <p>따라서 “listpack이 해시 테이블보다 무조건 빠르다”도, “O(N)이니까 반드시 느리다”도 아니다. 자료 크기와 접근 패턴에 따라 CPU와 메모리를 교환하는 설계다. 이 원리는 Redis 외에도 작은 배열 기반 맵, 인라인 저장, 구조체 압축에서 반복된다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-6">내부 원리: 조밀하게 붙여 담으면 무엇이 줄어드는가</h2>
-</summary><div class="redis-topic-body"><p>작은 Hash를 종이 카드 몇 장으로 상상해 보자. 카드마다 별도의 서랍을 배정하고 위치표를 만드는 방식은 찾기 편하지만 서랍과 위치표의 비용이 든다. 카드가 세 장뿐이라면 한 봉투에 차례로 넣는 편이 공간을 덜 쓸 수 있다.</p>
+</summary><div class="redis-topic-body"><p>작은 Hash를 종이 카드 몇 장으로 상상해 보자. 카드마다 별도의 서랍을 배정하고 위치표를 만드는 방식은 찾기 편하지만 서랍과 위치표의 비용이 든다. 카드가 3장뿐이라면 한 봉투에 차례로 넣는 편이 공간을 덜 쓸 수 있다.</p>
 <p>조밀한 표현은 이런 식으로 작은 항목들을 가까이 담아 개별 포인터와 할당의 비용을 줄이는 방향으로 이해할 수 있다.</p>
 <p>하지만 봉투 속 세 번째 카드를 찾으려면 앞의 카드들을 살펴봐야 할 수 있다. 중간에 카드를 넣거나 내용을 크게 바꾸면 뒤쪽의 배치를 옮겨야 할 수 있다. 공간을 적게 쓰는 것과 모든 작업이 더 빠른 것은 별개다.</p>
 <p>작은 규모에서는 비교 횟수가 적고 메모리 지역성이 좋아 실용적일 수 있지만 크기가 커지면 탐색과 이동 비용이 드러난다.</p>
@@ -165,15 +165,15 @@ public final class RedisTextBytes {
 <pre><code class="language-redis">CONFIG GET hash-max-listpack-entries
 CONFIG GET hash-max-listpack-value
 </code></pre>
-<p>중요한 점은 <strong>원소 개수만 세면 안 된다는 것</strong>이다. 필드가 두 개뿐이어도 하나의 길이가 임계값을 넘으면 다른 표현으로 바뀔 수 있다. 길이는 사용자에게 보이는 글자 수가 아니라 인코딩된 바이트 수와 관련된다. 한글 세 글자와 ASCII 세 글자는 UTF-8에서 같은 바이트 크기가 아니다. Java의 <code>String.length()</code>도 UTF-8 바이트 길이와 같지 않다.</p>
+<p>중요한 점은 <strong>원소 개수만 세면 안 된다는 것</strong>이다. 필드가 2개뿐이어도 하나의 길이가 임계값을 넘으면 다른 표현으로 바뀔 수 있다. 길이는 사용자에게 보이는 글자 수가 아니라 인코딩된 바이트 수와 관련된다. 한글 3글자와 ASCII 3글자는 UTF-8에서 같은 바이트 크기가 아니다. Java의 <code>String.length()</code>도 UTF-8바이트 길이와 같지 않다.</p>
 <p>한 번 임계값을 넘어 전환된 키를 다시 줄였을 때 원래 인코딩으로 즉시 돌아올 것이라고 가정해서도 안 된다. 전환 방향과 재압축 여부는 자료형·버전·작업 경로에 따라 다를 수 있다. 중요한 것은 프로그램이 자동 복귀를 기대하지 않고 실제 <code>OBJECT ENCODING</code>으로 확인하는 것이다.</p>
 <p>전환은 서비스 요청 경로의 비용이 될 수 있다. 평소에는 짧은 필드를 저장하다가 특정 사용자에게 매우 긴 소개 글을 넣는 순간 자료구조가 커질 수 있다. 메모리 그래프가 계단처럼 증가하면 “누수”만 의심하지 말고 데이터 분포와 인코딩 경계를 조사한다.</p>
 <p>임계값을 올려 전환을 피하는 것은 다른 요청의 탐색과 이동 비용을 키우는 선택이므로 p95/p99와 최대 객체 크기를 함께 시험한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-8">내부 원리: 내부 인코딩이 바뀌는 조건</h2>
-</summary><div class="redis-topic-body"><p>가상의 Hash가 작은 필드 네 개를 갖고 있다고 하자. 실습을 위해 작은 인코딩의 필드 수 임계값을 4로 낮췄다. 다섯 번째 필드를 추가하면 서버가 다른 표현으로 바꿀 수 있다.</p>
+</summary><div class="redis-topic-body"><p>가상의 Hash가 작은 필드 4개를 갖고 있다고 하자. 실습을 위해 작은 인코딩의 필드 수 임계값을 4로 낮췄다. 다섯 번째 필드를 추가하면 서버가 다른 표현으로 바꿀 수 있다.</p>
 <p>늘어난 업무 데이터는 필드 하나인데 내부 표현은 기존 필드들을 포함해 전환되므로 메모리 증가가 필드 하나의 바이트만큼에 그치지 않을 수 있다.</p>
 <p>이때 사용자 입장에서 HSET 명령은 여전히 한 번이다. 하지만 내부에서는 새 표현을 마련하고 기존 내용을 옮기는 작업이 발생할 수 있다. 그래서 어떤 명령은 같은 종류의 다른 요청보다 오래 걸릴 수 있다. 이는 모든 HSET이 느리다는 뜻이 아니라 <strong>데이터의 상태에 따라 같은 명령의 실제 일이 달라질 수 있다</strong>는 뜻이다.</p>
-<p>필드 수가 적어도 긴 필드 이름이나 값이 경계를 넘을 수 있다. “사용자 Hash에는 필드가 다섯 개뿐이니 항상 작은 인코딩”이라고 생각하면 긴 소개글이나 외부 시스템 코드가 들어온 순간 예상이 깨질 수 있다.</p>
+<p>필드 수가 적어도 긴 필드 이름이나 값이 경계를 넘을 수 있다. “사용자 Hash에는 필드가 5개뿐이니 항상 작은 인코딩”이라고 생각하면 긴 소개글이나 외부 시스템 코드가 들어온 순간 예상이 깨질 수 있다.</p>
 <p>임계값 실험에서 개수와 바이트 길이를 따로 바꾸는 이유가 여기에 있다. 한 번에 둘을 바꾸면 어느 조건이 전환을 일으켰는지 분리하기 어렵다.</p>
 <p>전환 이후 원소를 지웠다고 즉시 원래 표현으로 되돌아간다고 가정하지 않는다. 계속 경계 주변을 오갈 때 양방향 전환을 매번 수행하면 그 자체가 비용이 될 수 있다.</p>
 <p>실제 전환 정책은 자료형과 버전, 명령 경로에 따라 확인해야 한다. 프로그램의 기능은 인코딩에 의존하지 않게 만들고, 운영 분석에서는 관측한 결과를 버전과 함께 기록한다.</p>
@@ -212,26 +212,26 @@ CONFIG GET hash-max-listpack-value
 </tr>
 </tbody></table>
 <p>벤치마크에서 첫 실행만 느렸다면 인코딩 전환 외에도 연결 생성, JIT, 캐시 상태 등 다른 요인을 고려해야 한다. 전환을 설명하려면 같은 시점의 OBJECT ENCODING과 데이터 상태를 증거로 남긴다. 한 번의 느린 측정값만으로 내부 원인을 확정하지 않는 태도가 중요하다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-9">모델 A: 속성별 String</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-9">방법 A: 항목마다 별도의 String 키 사용</h2>
 </summary><div class="redis-topic-body"><pre><code class="language-redis">SET user:42:name "Mina"
 SET user:42:region "Seoul"
 SET user:42:tier "silver"
 </code></pre>
 <p>이 모델은 각 속성에 독립된 TTL, 접근 제어 패턴, 개별 삭제와 교체 단위를 적용하기 쉽다. 필요한 항목만 직관적으로 읽고 쓸 수 있다. 그러나 사용자 ID와 접두사가 여러 키에 반복되고, 각 키마다 최상위 사전과 관리 비용이 생긴다.</p>
-<p>원격 호출을 세 번 하면 네트워크 왕복도 세 번 발생할 수 있다. 파이프라이닝이나 적절한 다중 키 명령으로 왕복을 줄일 수 있지만 메모리 표현 자체가 자동으로 합쳐지지는 않는다.</p>
+<p>원격 호출을 3번 하면 네트워크 왕복도 3번 발생할 수 있다. 파이프라이닝이나 적절한 다중 키 명령으로 왕복을 줄일 수 있지만 메모리 표현 자체가 자동으로 합쳐지지는 않는다.</p>
 <p>운영에서는 키 패턴을 기준으로 관측하기 쉬운 장점도 있다. 다만 속성이 매우 많으면 키 수가 급격히 늘고 SCAN 기반 관리 작업의 총 비용도 커진다. 이 모델이 나쁘다는 뜻이 아니라, 독립 수명과 관리 단위라는 기능에 비용을 지불하는 것이다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-10">모델 B: 사용자별 Hash</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-10">방법 B: 사용자마다 Hash 1개 사용</h2>
 </summary><div class="redis-topic-body"><pre><code class="language-redis">HSET user:42 name "Mina" region "Seoul" tier "silver"
 HGET user:42 name
 HMGET user:42 name tier
 </code></pre>
 <p>사용자라는 객체의 속성들을 한 키 아래에 묶는다. 작은 Hash가 조밀한 인코딩을 유지하면 관리 비용을 줄일 수 있다. 일부 속성만 바꿀 때 JSON 전체를 읽고 수정하고 다시 저장할 필요도 없다.</p>
-<p>한 명의 사용자라는 자연스러운 경계가 있으므로 무한히 커지는 전역 Hash보다 크기를 예측하기 쉽다.</p>
+<p>1명의 사용자라는 자연스러운 경계가 있으므로 무한히 커지는 전역 Hash보다 크기를 예측하기 쉽다.</p>
 <p>단점도 분명하다. 키 단위 TTL은 사용자 객체 전체에 적용된다. 지원 버전에서 필드별 만료를 사용할 수 있어도 클라이언트 지원, 만료 메타데이터 비용, 명령 의미를 따로 확인해야 한다.</p>
-<p>키 단위 eviction, Cluster에서의 키 배치, 큰 Hash 응답 비용은 여전히 남는다. 필드 TTL이 생겼다고 Hash가 독립 키의 모든 기능과 운영 경계를 그대로 대체하는 것은 아니다.</p>
-<p>또한 <code>HGETALL</code>은 모든 필드와 값을 반환한다. 지금은 다섯 필드라 괜찮아도 미래에 수만 필드가 되면 응답 크기가 커진다. 필요한 필드가 정해져 있으면 <code>HMGET</code>을 고려하고 전체 순회가 필요하면 데이터 규모와 일관성 요구에 맞는 순회 전략을 택한다. “Hash를 썼으니 최적화가 끝났다”가 아니라 요청당 처리량까지 계산한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-11">모델링: 상품 정보 한 건을 세 가지 방식으로 표현하기</h2>
-</summary><div class="redis-topic-body"><p>입고 화면에서 상품 번호, 이름, 센터 코드, 상태를 읽는 상황을 생각하자. 세 가지 후보가 있다. 속성마다 String 키를 만들거나, 상품별 Hash를 만들거나, 상품 전체 JSON을 String에 넣는 방식이다. 같은 정보를 담아도 읽기와 갱신, TTL, 직렬화의 경계가 달라진다.</p>
+<p>Redis에 남은 메모리가 부족할 때 키를 제거하는 정책(eviction)은 여전히 키 단위로 동작할 수 있다. Cluster에서도 하나의 Hash 키는 하나의 슬롯에 속하고, 큰 Hash 전체를 조회하면 응답 데이터가 많아진다. Hash의 필드별로 만료 시간을 정할 수 있는 버전이라도 여러 독립 키를 사용하는 설계와 모든 동작이 같지는 않다.</p>
+<p>또한 <code>HGETALL</code>은 모든 필드와 값을 반환한다. 지금은 필드 5개라 괜찮아도 미래에 수만 필드가 되면 응답 크기가 커진다. 필요한 필드가 정해져 있으면 <code>HMGET</code>을 고려하고 전체 순회가 필요하면 데이터 규모와 일관성 요구에 맞는 순회 전략을 택한다. “Hash를 썼으니 최적화가 끝났다”가 아니라 요청당 처리량까지 계산한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-11">상품 정보 1건을 저장하는 3가지 방법</h2>
+</summary><div class="redis-topic-body"><p>입고 화면에서 상품 번호, 이름, 센터 코드, 상태를 읽는 상황을 생각하자. 3가지 후보가 있다. 속성마다 String 키를 만들거나, 상품별 Hash를 만들거나, 상품 전체 JSON을 String에 넣는 방식이다. 같은 정보를 담아도 읽기와 갱신, TTL, 직렬화의 경계가 달라진다.</p>
 <p>속성별 String은 각 값의 수명을 독립적으로 정하기 쉽다. 이름은 오래 보관하고 상태는 짧게 보관해야 한다면 자연스러울 수 있다. 그러나 키 접두사와 상품 번호가 반복되고, 여러 속성을 한 화면에서 읽을 때 다중 키 조회나 파이프라인을 고려해야 한다.</p>
 <p>Cluster에서는 여러 키의 배치와 다중 키 명령의 슬롯 조건도 확인해야 한다.</p>
 <p>상품별 Hash는 같은 상품의 속성을 한 키에 묶는다. 필요한 필드만 읽고 개별 필드를 바꾸기 쉽다. 하지만 “상품 정보”라는 이름 아래 변화가 무한한 활동 이력을 계속 추가하면 처음의 작고 예측 가능한 경계가 사라진다.</p>
@@ -284,27 +284,27 @@ HMGET user:42 name tier
 <td>큰 JSON·전송량</td>
 </tr>
 </tbody></table>
-<p>여기서 “필드 간 불변식”이란 여러 값이 함께 만족해야 하는 업무 규칙이다. 예를 들어 상태가 완료이면 완료 시각도 있어야 한다는 규칙이 있다면, 두 필드를 어떤 명령 경계로 바꿀지 정해야 한다.</p>
+<p>여기서 “필드 간 불변식”이란 여러 값이 함께 만족해야 하는 업무 규칙이다. 예를 들어 상태가 완료이면 완료 시각도 있어야 한다는 규칙이 있다면, 필드 2개를 어떤 명령 경계로 바꿀지 정해야 한다.</p>
 <p>Hash에 넣었다고 여러 번의 HSET이 자동으로 하나의 원자적 작업이 되지는 않는다. 한 명령으로 묶을 수 있는 경우와 조건 확인까지 필요한 경우를 구분한다.</p>
 <p>읽기 패턴도 판단을 바꾼다. 매번 전체 정보를 읽는데 속성 키를 수십 개로 나누면 호출과 관리가 복잡해질 수 있다. 반대로 매번 상태 하나만 읽는데 수백 KiB JSON 전체를 가져오면 불필요한 전송이 많다. 모델 선택은 자료형의 이름보다 <strong>한 요청이 어떤 데이터에 접근하는지</strong>에서 출발해야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-12">모델 C: 작은 객체 여러 개를 버킷 Hash에 묶기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-12">방법 C: 작은 데이터 여러 건을 Hash로 묶어 저장</h2>
 </summary><div class="redis-topic-body"><p>원문은 숫자 ID를 접두사와 끝자리로 나누어 여러 객체를 한 Hash에 담는 아이디어를 소개한다. 예를 들어 ID 1234를 버킷 <code>object:12</code>, 필드 <code>34</code>로 표현한다. 균등한 숫자 ID와 작은 값이라면 최상위 키 수를 줄일 수 있다. 다만 이는 단순한 저장 형식 변경이 아니라 <strong>애플리케이션의 주소 지정 규칙 변경</strong>이다.</p>
 <pre><code class="language-text">원래 주소: object:1234
 새 주소:   key=object:12, field=34
 </code></pre>
-<p>주소 변환은 모든 읽기와 쓰기에서 같은 규칙을 써야 한다. 음수, 앞자리 0, 문자열 ID, ID 범위 변경도 정의해야 한다. “끝 두 글자를 자른다”는 구현이 숫자 나눗셈과 항상 같은 의미는 아니다.</p>
+<p>주소 변환은 모든 읽기와 쓰기에서 같은 규칙을 써야 한다. 음수, 앞자리 0, 문자열 ID, ID 범위 변경도 정의해야 한다. “끝 2글자를 자른다”는 구현이 숫자 나눗셈과 항상 같은 의미는 아니다.</p>
 <p>여러 언어 서비스가 공유한다면 테스트 벡터를 만들어 동일 입력이 동일 키와 필드로 변환되는지 검증한다.</p>
 <p>버킷을 너무 크게 만들면 hot key가 된다. 특정 버킷에 요청이 집중되면 Cluster의 여러 노드가 있어도 그 키의 작업은 하나의 배치 경계에 집중된다.</p>
 <p>독립 객체들이 eviction이나 키 삭제의 운명을 공유할 수도 있다. 관측과 이관도 복잡해진다. 따라서 수십만 독립 키를 하나의 거대한 Hash로 바꾸는 것은 메모리 절약보다 큰 운영 비용을 만들 수 있다.</p>
 <p>원문의 과거 측정값을 “우리 서비스도 몇 배 절약된다”는 약속으로 쓰지 않는다. Redis 버전, 값 길이, allocator, 실제 분포가 다르면 비율은 달라진다.</p>
 <p>자연스러운 객체 경계의 Hash부터 검토하고 인위적인 버킷화는 비용 절약이 실제로 필요한 경우에만 비교 실험으로 선택한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-13">모델링: 큰 Hash에 묶으면 Cluster가 알아서 나누어 주는가</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-13">큰 Hash를 여러 Cluster 서버로 나누어 저장할 수 있을까?</h2>
 </summary><div class="redis-topic-body"><p>그렇지 않다. Cluster는 키의 배치를 기준으로 동작하며 Hash의 필드들을 자동으로 여러 primary에 분산하는 모델이 아니다. 상품 100만 개를 전역 Hash 하나의 필드로 넣으면 그 키의 접근이 하나의 배치 단위에 집중된다. 서버를 늘렸는데 그 요청이 같은 곳으로 계속 모이는 이유가 여기에 있다.</p>
 <p>이 문제는 고속도로와 계산대의 차이로 비유할 수 있다. 건물로 들어오는 길을 여러 개 만들었어도 모든 손님이 하나의 계산대로 가야 한다면 계산대의 병목은 남는다.</p>
 <p>Cluster에 노드를 추가하는 일과 큰 키 하나의 일을 나누는 일은 같은 작업이 아니다. 데이터 모델이 병렬 처리 경계를 결정한다.</p>
 <p>버킷 Hash는 전체를 하나로 묶는 대신 일정한 범위의 객체를 묶는 타협이다. 예를 들어 ID를 100개씩 나누는 규칙을 만들 수 있다. 하지만 100은 정답이 아니다.</p>
 <p>ID의 분포, 각 객체의 크기, 접근 쏠림, 삭제와 보존 정책에 따라 버킷의 실제 크기와 부하가 달라진다. 숫자상 객체 수가 같아도 특정 상품의 조회가 압도적으로 많으면 버킷 부하는 균등하지 않다.</p>
-<p>따라서 버킷 모델에는 주소 변환의 안정성이 중요하다. 같은 ID가 어떤 key와 field로 가는지 모든 서비스가 동일하게 계산해야 한다. Java에서는 정수 나눗셈으로 구현했는데 다른 언어 서비스는 문자열 마지막 두 자리를 잘라 구현했다면 음수나 앞자리 0, 문자열 ID에서 의미가 달라질 수 있다. 지원 입력 범위를 명확히 제한하고 공통 테스트 벡터를 둔다.</p>
+<p>따라서 버킷 모델에는 주소 변환의 안정성이 중요하다. 같은 ID가 어떤 key와 field로 가는지 모든 서비스가 동일하게 계산해야 한다. Java에서는 정수 나눗셈으로 구현했는데 다른 언어 서비스는 문자열 마지막 2자리를 잘라 구현했다면 음수나 앞자리 0, 문자열 ID에서 의미가 달라질 수 있다. 지원 입력 범위를 명확히 제한하고 공통 테스트 벡터를 둔다.</p>
 <p>아래는 양의 정수 ID만 받는 학습용 주소 변환이다. Redis에 연결하지 않고 규칙 자체를 검사한다.</p>
 <pre><code class="language-java">public final class RedisBucketAddress {
     private static final long BUCKET_SIZE = 100;
@@ -334,13 +334,13 @@ HMGET user:42 name tier
 <p><code>1234 / 100</code>은 정수 나눗셈이라 12이고 나머지는 34다. ID 1299는 같은 12번 버킷의 99번 필드로 간다. ID 1300은 13번 버킷의 0번 필드로 간다. 0이라는 필드 이름이 오류는 아니다. 원본 ID는 양수지만 나머지는 0일 수 있다. ID 1부터 99까지는 0번 버킷에 속한다는 점도 규칙의 일부다.</p>
 <p>이 함수가 주소 충돌을 피한다고 모델 전체의 정합성이 보장되는 것은 아니다. 필드를 어떤 값으로 저장하는지, 동일 ID의 동시 갱신을 어떻게 처리하는지, 오래된 데이터를 언제 지우는지는 별도다.</p>
 <p>또한 버킷 크기를 바꾸면 같은 ID의 주소가 바뀌므로 단순 설정 변경이 아니라 데이터 이관이 필요하다. 접두사의 v1은 이런 규칙 세대를 구분하는 예시다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-14">bitmap: 참/거짓을 한 비트로 표현하기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-14">bitmap: 참/거짓을 1비트로 표현하기</h2>
 </summary><div class="redis-topic-body"><p>사용자별 출석 여부를 문자열 <code>true</code>로 저장하는 대신 비트 하나로 나타낼 수 있다. bitmap은 별도 논리 자료형이라기보다 String의 비트를 다루는 방식이다. <code>SETBIT attendance:day:2026-10-21 42 1</code>은 해당 비트 위치를 1로 만든다. <code>GETBIT</code>은 그 위치의 값을 읽고, <code>BITCOUNT</code>는 설정된 비트 수를 셀 수 있다.</p>
 <p>밀집된 ID 0부터 9,999,999까지 천만 명을 나타내면 순수 비트 수는 천만 비트이고, 8로 나누면 약 125만 바이트다. 여기에 키와 문자열 관리 비용이 더해진다. 이 계산은 저장 구조를 선택하기 전 가능한 절감 폭을 감 잡는 데 도움이 된다.</p>
-<p>하지만 희소한 ID에는 주의한다. 사용자 한 명의 ID가 10억이라고 그 위치를 바로 설정하면 그 위치까지 표현할 문자열 공간이 필요해질 수 있다. 실제 사용자가 두 명뿐이어도 최대 offset이 크면 메모리가 커진다.</p>
+<p>하지만 희소한 ID에는 주의한다. 사용자 1명의 ID가 10억이라고 그 위치를 바로 설정하면 그 위치까지 표현할 문자열 공간이 필요해질 수 있다. 실제 사용자가 2명뿐이어도 최대 offset이 크면 메모리가 커진다.</p>
 <p>큰 offset을 처음 확장하는 명령은 할당과 초기화 비용도 유발할 수 있다. 반드시 ID 범위와 밀도를 검토하고 날짜나 범위별로 나누는 전략과 최대 크기를 정한다.</p>
-<p>bitmap은 사용자의 이름이나 여러 속성을 저장하지 않는다. 무엇이 1인지의 의미와 ID 매핑은 애플리케이션이 유지해야 한다. 사용자 ID를 재사용하면 옛 비트가 다른 사용자의 기록처럼 보일 수 있다. 압축은 의미를 없애는 마법이 아니라 표현 규칙을 더 엄격하게 만드는 선택이다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-15">모델링: bitmap을 직접 계산해 보기</h2>
+<p>Bitmap은 0과 1로 어떤 상태인지 표시하는 방식이다. 예를 들어 7번 사용자가 출석했으면 7번 위치의 비트를 1로 설정한다. 실제 사용자 이름, 나이 등은 Bitmap에 저장되지 않는다. 어떤 비트가 누구를 뜻하는지는 앱이 관리해야 한다. 탈퇴한 사용자 번호 7을 다른 사용자가 다시 사용하면 이전 출석 기록이 남아 있는 경우 잘못된 결과가 나온다. 메모리를 아끼려면 이런 ID 재사용 규칙까지 함께 관리해야 한다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-15">비트맵으로 데이터를 저장할 때 필요한 메모리 계산</h2>
 </summary><div class="redis-topic-body"><p>비트는 0 또는 1을 나타내는 최소 단위이고 8비트가 1바이트다. bitmap에서 offset은 비트의 위치를 나타낸다. 위치가 0부터 시작한다는 점이 중요하다.</p>
 <p>offset 0부터 7까지는 첫 번째 바이트에 들어가고 offset 8을 사용하려면 두 번째 바이트가 필요하다. 따라서 가장 큰 offset이 8이면 “8비트니까 1바이트”가 아니라 최소 2바이트의 내용 공간이 필요하다.</p>
 <p>일반적으로 가장 큰 offset이 k라면 필요한 내용 바이트를 <code>k / 8 + 1</code>로 계산할 수 있다. 정수 나눗셈을 사용한다. 이 계산은 실제 Redis 객체의 총 메모리 비용이 아니라 비트열을 담는 내용 길이를 이해하기 위한 것이다. 키와 객체 관리비, 할당 여유는 별도다.</p>
@@ -384,8 +384,8 @@ HMGET user:42 name tier
 <td>밀집된 1만 위치의 내용 크기</td>
 </tr>
 </tbody></table>
-<p>여기서 함정은 켜진 비트의 개수와 최대 위치를 혼동하는 것이다. offset 1과 9999만 켜도 가장 큰 위치까지 표현할 공간이 필요하다. 사용자가 두 명이라는 사실만으로 2비트만 쓰는 것은 아니다.</p>
-<p>ID가 매우 희소하면 Set에 두 ID를 저장하는 방식이 더 자연스러울 수 있다. 어떤 모델이 작은지는 ID 범위와 밀도를 함께 비교해야 한다.</p>
+<p>여기서 함정은 켜진 비트의 개수와 최대 위치를 혼동하는 것이다. offset 1과 9999만 켜도 가장 큰 위치까지 표현할 공간이 필요하다. 사용자가 2명이라는 사실만으로 2비트만 쓰는 것은 아니다.</p>
+<p>ID가 매우 희소하면 Set에 ID 2개를 저장하는 방식이 더 자연스러울 수 있다. 어떤 모델이 작은지는 ID 범위와 밀도를 함께 비교해야 한다.</p>
 <p>날짜별 출석 기록이라면 날짜를 키에 포함해 보존 기간을 나누는 방법을 생각할 수 있다. 이때 날짜 기준의 시간대도 계약이다. 서버마다 날짜를 다른 시간대로 계산하면 같은 출석 이벤트가 서로 다른 키에 들어갈 수 있다. 데이터 구조 최적화가 업무 의미를 대신 정해 주지 않는다.</p>
 <p>날짜 키를 나누었다고 사용자 ID의 큰 offset 문제가 사라지는 것은 아니다. ID 범위별 버킷까지 나누거나 별도 연속 번호 매핑을 둘 수 있지만 그러면 매핑의 안정성과 조회 비용이 추가된다.</p>
 <p>번호를 재사용했을 때 이전 기록이 새 사용자에게 연결되지 않도록 해야 한다. 비트를 아끼기 위해 도입한 매핑이 새로운 정합성 책임을 만든다는 점을 이해해야 한다.</p>
@@ -406,9 +406,9 @@ redisTemplate.opsForHash().putAll("lab:user:42", fields);
 <p>이 코드는 문자열 기반 템플릿 구성을 전제로 한 개념 예시다. 실제 Spring Data Redis 설정에서는 키, 값, Hash 필드, Hash 값의 직렬화기를 구별한다.</p>
 <p>프레임워크 기본값을 추측하지 말고 구성과 저장된 바이트를 확인한다. 운영 중 serializer를 바꾸면 기존 형식과 새 형식의 데이터가 섞일 수 있다. 따라서 새 접두사를 어떻게 쓸지, 이전 데이터를 읽을 수 있는지 계획해야 한다. 백필과 전환 기간까지 포함해 마이그레이션을 설계한다.</p>
 <p>JSON은 디버깅과 언어 간 호환에 유리할 수 있지만 필드 이름과 문법 바이트가 반복된다. 압축은 크기를 줄여도 CPU와 작은 부분 갱신을 어렵게 한다. 직렬화 선택은 메모리 숫자뿐 아니라 호환성, 관측성, 배포 순서까지 함께 비교해야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-17">Hash serializer는 네 군데 설정 중 두 군데다</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-17">Hash serializer는 4군데 설정 중 2군데다</h2>
 </summary><div class="redis-topic-body"><p>Spring Data Redis에서 키와 값을 직렬화한다고 말할 때 일반 key/value와 Hash의 field/value를 구분해야 한다. 바깥 키는 <code>goods:123</code>, Hash 필드는 <code>name</code>, Hash 값은 <code>배추</code>처럼 서로 다른 위치의 바이트다. 설정한 serializer가 어디에 적용되는지 모르고 기본값만 가정하면 CLI에서 보는 값과 Java에서 읽는 값이 어긋날 수 있다.</p>
-<p>문자열로만 된 예제에서는 StringRedisTemplate을 사용하면 의도가 읽기 쉽다. 다음 코드는 상품의 두 속성을 저장하고 필요한 필드만 읽는 형태다. Spring 연결 구성과 의존성이 있는 프로젝트에서 사용하는 예제이며 독립 Java 실행 예제와 구분한다.</p>
+<p>문자열로만 된 예제에서는 StringRedisTemplate을 사용하면 의도가 읽기 쉽다. 다음 코드는 상품의 속성 2개를 저장하고 필요한 필드만 읽는 형태다. Spring 연결 구성과 의존성이 있는 프로젝트에서 사용하는 예제이며 독립 Java 실행 예제와 구분한다.</p>
 <pre><code class="language-java">import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -444,7 +444,7 @@ public final class GoodsHashCache {
 <p>이 예제는 Hash 저장과 읽기의 의미를 분리해서 보여 주기 위해 TTL 설정을 넣지 않았다. 실제 캐시에서는 보존 정책이 필요하다. HSET 뒤 별도 EXPIRE를 보내는 방식은 둘 사이의 실패 구간이 있으므로 그 조건을 받아들일지, 지원되는 원자적 묶음이나 스크립트를 사용할지 설계해야 한다.</p>
 <p>String SET의 TTL 옵션처럼 모든 자료형의 쓰기 명령에 같은 옵션이 있다고 생각하면 안 된다.</p>
 <p>또한 putAll은 지정한 필드를 쓰는 것이지 기존 Hash의 모든 다른 필드를 자동으로 없애는 “객체 전체 교체”가 아니다. 이전 버전이 <code>legacyStatus</code> 필드를 썼다면 새 코드가 name과 center만 쓴다고 그 필드가 사라지지 않는다. 직렬화와 스키마를 바꿀 때는 추가뿐 아니라 삭제와 오래된 필드의 해석도 계획해야 한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-18">격리 실습 A: 작은 Hash의 인코딩 경계를 직접 보기</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-18">실습 A: Hash 크기가 커질 때 자료 저장 방식의 변화 확인</h2>
 </summary><div class="redis-topic-body"><p>포트 16381의 일회용 인스턴스를 만든다. 운영 서버의 임계값을 바꾸지 않는다. 아래 설정명은 listpack 지원 버전을 전제로 하므로 먼저 버전을 확인한다. 해당 설정이 없으면 자신의 버전 문서를 따라 실습을 조정하고 모르는 설정을 억지로 적용하지 않는다.</p>
 <pre><code class="language-bash">LAB=$(mktemp -d /tmp/redis-encoding-lab.XXXXXX)
 redis-server --bind 127.0.0.1 --port 16381 --protected-mode yes \
@@ -465,7 +465,7 @@ redis-cli -h 127.0.0.1 -p 16381 HSET lab:small d 4 e 5
 redis-cli -h 127.0.0.1 -p 16381 OBJECT ENCODING lab:small
 redis-cli -h 127.0.0.1 -p 16381 MEMORY USAGE lab:small
 </code></pre>
-<p>예상 관찰은 논리 자료형은 계속 Hash지만 임계값을 넘긴 뒤 내부 표현과 메모리 비용이 달라질 수 있다는 것이다. listpack 경로를 사용하는 해당 버전에서는 처음 <code>listpack</code>, 이후 <code>hashtable</code>과 같은 변화가 관찰될 수 있다. 실제 이름과 바이트 수를 기록하고 버전과 함께 해석한다. 응답을 그대로 교재의 고정 성능 보장으로 받아들이지 않는다.</p>
+<p>예상되는 결과는 Redis의 명령에서 여전히 Hash로 취급하지만, 필드 수나 값 크기가 특정 기준을 넘으면 Redis가 메모리 안에 저장하는 방식이 바뀔 수 있다는 것이다. listpack 경로를 사용하는 해당 버전에서는 처음 <code>listpack</code>, 이후 <code>hashtable</code>과 같은 변화가 관찰될 수 있다. 실제 이름과 바이트 수를 기록하고 버전과 함께 해석한다. 응답을 그대로 교재의 고정 성능 보장으로 받아들이지 않는다.</p>
 <p>이번에는 필드 수 대신 값 길이를 바꾼다.</p>
 <pre><code class="language-bash">redis-cli -h 127.0.0.1 -p 16381 HSET lab:long a short
 redis-cli -h 127.0.0.1 -p 16381 OBJECT ENCODING lab:long
@@ -473,7 +473,7 @@ redis-cli -h 127.0.0.1 -p 16381 HSET lab:long b 12345678901234567
 redis-cli -h 127.0.0.1 -p 16381 OBJECT ENCODING lab:long
 </code></pre>
 <p>왜 17자 ASCII를 사용했는가? 이 실습에서 길이 임계값을 16으로 설정했으므로 경계 넘김을 명확히 하려는 것이다. 원소 수와 길이 중 어느 조건이 원인인지 분리했다. 이런 식으로 한 변수씩 바꾸어야 관찰 결과를 설명할 수 있다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-19">격리 실습 B: 표현의 비용과 기능을 함께 비교</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-19">실습 B: 저장 방식마다 필요한 메모리와 명령 비교</h2>
 </summary><div class="redis-topic-body"><p>같은 전용 인스턴스에서 다음 데이터를 만든다. 앞 실습의 작은 임계값이 남아 있으므로 비교 전에 원래 조회해 둔 값으로 복원하거나 새 인스턴스를 사용한다. 다른 설정이 섞이면 공정한 비교가 아니다.</p>
 <pre><code class="language-redis">SET lab:string:user:1:name Mina
 SET lab:string:user:1:region Seoul
@@ -488,20 +488,20 @@ SETBIT lab:attendance 100 1
 BITCOUNT lab:attendance
 STRLEN lab:attendance
 </code></pre>
-<p>위 Redis 명령은 반드시 <code>redis-cli -h 127.0.0.1 -p 16381</code>로 접속한 실습 세션에 입력한다. String 세 개의 비용 합과 Hash 하나를 비교하되, 이 작은 표본만으로 서비스 전체 절감률을 확정하지 않는다. 전체 사용량에는 사전 용량 확장과 고정 비용이 있고 <code>MEMORY USAGE</code>의 중첩 자료구조 추정은 샘플링 설정의 영향을 받을 수 있다.</p>
-<p>bitmap 예시는 아주 작은 offset만 사용해 안전하게 구조를 관찰한다. <code>BITCOUNT</code>는 두 비트가 켜진 상황에서 2를 기대하고 <code>STRLEN</code>은 가장 큰 offset까지 담는 바이트 길이를 보여 준다. 실제 사용자 ID를 무작위로 거대한 offset에 대입하는 실험은 하지 않는다.</p>
+<p>위 Redis 명령은 반드시 <code>redis-cli -h 127.0.0.1 -p 16381</code>로 접속한 실습 세션에 입력한다. String 3개의 비용 합과 Hash 하나를 비교하되, 이 작은 표본만으로 서비스 전체 절감률을 확정하지 않는다. 전체 사용량에는 사전 용량 확장과 고정 비용이 있고 <code>MEMORY USAGE</code>의 중첩 자료구조 추정은 샘플링 설정의 영향을 받을 수 있다.</p>
+<p>bitmap 예시는 아주 작은 offset만 사용해 안전하게 구조를 관찰한다. <code>BITCOUNT</code>는 2비트가 켜진 상황에서 2를 기대하고 <code>STRLEN</code>은 가장 큰 offset까지 담는 바이트 길이를 보여 준다. 실제 사용자 ID를 무작위로 거대한 offset에 대입하는 실험은 하지 않는다.</p>
 <p>비교표에는 메모리 사용량뿐 아니라 호출 수와 읽는 바이트도 적는다. TTL을 적용하는 단위, 최대 객체 크기, Cluster에 배치되는 단위도 기록한다. 장애가 났을 때 영향을 받는 범위까지 함께 비교한다. 메모리 20%를 아끼지만 한 키가 수백 MiB가 되어 전송과 이관이 어려워진다면 성공이라고 부르기 어렵다. 실습 종료는 자신이 만든 인스턴스에만 <code>SHUTDOWN NOSAVE</code>를 보낸다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-20">실습 보충. 결과를 읽는 법까지 포함한 비교 노트</h2>
 </summary><div class="redis-topic-body"><p>앞의 인코딩 실습에서 MEMORY USAGE 숫자를 얻었다면 바로 “Hash가 몇 배 좋다”라고 결론 내리지 않는다. 먼저 같은 논리 정보를 비교했는지 확인한다.</p>
 <p>String 모델에는 긴 접두사를 쓰고 Hash 모델에는 짧은 키를 썼다면 절감의 일부는 키 이름 차이일 수 있다. 그 차이도 실제 설계의 이익일 수 있지만 무엇 때문에 줄었는지 분리해 설명해야 한다.</p>
-<p>다음으로 TTL 조건이 같은지 확인한다. 한쪽만 만료를 관리하거나 한쪽만 오래된 키가 남아 있으면 공정한 비교가 아니다. 두 모델이 동일한 기능을 제공하지 않는다면 메모리 수치만으로 우열을 정할 수 없다.</p>
+<p>다음으로 TTL 조건이 같은지 확인한다. 한쪽만 만료를 관리하거나 한쪽만 오래된 키가 남아 있으면 공정한 비교가 아니다. 모델 2개가 동일한 기능을 제공하지 않는다면 메모리 수치만으로 우열을 정할 수 없다.</p>
 <p>속성별 독립 TTL이 필요한 서비스를 한 키로 묶은 모델과 비교할 때 특히 그렇다.</p>
 <p>세 번째로 임계값과 실행 버전을 기록한다. 앞의 실험에서 작은 임계값을 설정했다면 그 상태로 이어서 “기본 설정의 Hash 효율”을 주장하지 않는다. 설정을 복구하거나 새 인스턴스를 사용하고 현재값을 다시 읽는다.</p>
 <p>실험자가 의도한 설정과 실제 설정을 나누어 확인하는 01편의 습관이 여기서 다시 필요하다.</p>
-<p>네 번째로 호출 패턴을 맞춘다. String 세 개를 각각 요청하는 경우와 한 번의 다중 키 명령을 사용하는 경우는 왕복 비용이 다르다. Hash 전체를 읽는 경우와 필요한 두 필드만 읽는 경우도 다르다.</p>
+<p>네 번째로 호출 패턴을 맞춘다. String 3개를 각각 요청하는 경우와 한 번의 다중 키 명령을 사용하는 경우는 왕복 비용이 다르다. Hash 전체를 읽는 경우와 필요한 필드 2개만 읽는 경우도 다르다.</p>
 <p>저장 공간 실험과 API 응답 시간 실험은 관련되지만 같은 실험은 아니다. 비교표에 호출 수와 응답 바이트를 별도로 적으면 해석이 명확해진다.</p>
 <p>마지막으로 반복 가능한 입력을 보관한다. 무작위 데이터를 만들었다면 시드와 분포를 기록하고 실제 데이터를 사용했다면 민감정보를 제거한 대표 형태를 만든다. 평균 길이만 맞추는 것보다 짧은 값과 긴 값의 비율, 필드 수의 분포가 중요할 수 있다. 인코딩 전환은 평균이 아니라 개별 객체의 경계에서 일어나기 때문이다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-21">운영 사고: 어느 날 특정 사용자만 느려졌다</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-21">특정 사용자의 조회만 느려지는 사례</h2>
 </summary><div class="redis-topic-body"><p>대부분의 사용자 Hash는 필드 10개와 짧은 값으로 이루어져 있었다. 그런데 일부 사용자에게 “최근 활동 전체”를 필드로 계속 추가했다. 사용자별 크기 상한이 없어서 몇 개의 Hash만 거대해졌다고 하자. 이 경우 평균 키 크기와 평균 요청 지연은 괜찮아도 특정 사용자 요청에서 큰 응답과 긴 처리 시간이 생길 수 있다.</p>
 <p>진단 순서는 느린 명령과 키 유형, 필드 수, 반환 크기, 인코딩, 메모리 비용을 함께 보는 것이다. 운영에서 모든 키에 비싼 전체 조회를 반복하면 진단이 새로운 부하가 된다.</p>
 <p>승인된 샘플링과 낮은 빈도의 관측으로 접근한다. 사용자 개인정보를 그대로 로그에 출력하지 않고 키 식별자와 크기 메타데이터만으로 조사할 수 있는지도 검토한다.</p>
@@ -513,7 +513,7 @@ STRLEN lab:attendance
 <p>가장 이해하기 쉬운 출발점은 새 접두사로 새 표현을 구분하는 것이다. 예를 들어 기존 <code>goods:json:v1:123</code>과 새 <code>goods:hash:v2:123</code>을 구별한다. 이 방식은 충돌을 줄이지만 이관 기간에 두 표현이 함께 존재해 메모리가 일시적으로 증가한다. 메모리를 아끼려는 변경이 배포 중에는 더 많은 메모리를 요구할 수 있다는 역설을 미리 계산해야 한다.</p>
 <p>읽기 전환도 정책이 필요하다. 새 키가 없으면 기존 키를 읽고 새 형태로 채울 수 있다. 하지만 그 사이 상품이 수정되면 오래된 값으로 새 키를 덮을 위험이 있다.</p>
 <p>버전 비교나 변경 이벤트 처리, 재생성 기준을 정해야 한다. 데이터 모델 변경은 00편의 캐시 정합성과 연결된다. 표현만 바꾸었다고 동시 갱신의 문제가 사라지지 않는다.</p>
-<p>쓰기를 두 군데로 보내는 이중 쓰기는 단순해 보여도 부분 성공을 만든다. 첫 쓰기는 성공하고 두 번째가 실패하면 두 표현이 달라진다. 순서를 반대로 해도 같은 종류의 문제가 남는다.</p>
+<p>쓰기를 2군데로 보내는 이중 쓰기는 단순해 보여도 부분 성공을 만든다. 첫 쓰기는 성공하고 두 번째가 실패하면 두 표현이 달라진다. 순서를 반대로 해도 같은 종류의 문제가 남는다.</p>
 <p>업무상 재생성 가능한 캐시라면 원본 DB에서 새 캐시를 만드는 전략이 자연스러울 수 있고 Redis가 원본 상태를 보유한다면 훨씬 엄격한 이관 절차가 필요하다.</p>
 <p>전환 완료 여부는 “새 코드가 배포됐다”만으로 판단하지 않는다. 이전 코드가 모두 종료됐는지, 새 키의 채움 비율과 오류율이 어떤지, 기존 키를 참조하는 배치가 남아 있지 않은지 확인한다.</p>
 <p>기존 표현을 제거하는 시점은 롤백 가능 기간과 연결된다. 롤백한 코드가 필요한 데이터를 이미 지웠다면 코드만 되돌려도 서비스가 복구되지 않을 수 있다.</p>

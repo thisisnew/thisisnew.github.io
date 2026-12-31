@@ -11,14 +11,14 @@ input,select{font:inherit;max-width:100%;padding:4px 8px;background:#fffbea;colo
 input{width:7em}
 output{color:var(--series-ink);font-weight:700}
 footer{margin-top:3em;border-top:2px dashed #b2997e;padding-top:16px;font-size:15px}
-table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 32장</p><h1>제작팀과 운영팀의 협업: 운영 준비 검토(PRR)</h1></header><article><aside class="callout">Production Readiness Review(PRR)는 개발팀과 운영팀이 운영 준비 상태를 함께 검토하는 절차다.</aside><nav class="toc"><a href="#s0">1. 운영을 맡는 데 필요한 조건</a><a href="#s1">2. 요청 흐름을 따라 운영 준비 검토</a><a href="#s2">3. 지원 범위 합의와 인수인계</a><a href="#s3">4. 개발 초기 설계 검토의 장점</a><a href="#s4">5. 운영 책임을 넘기는 기준</a></nav><p>금요일에 새 서비스 서버 목록과 담당자 문서가 운영팀에 공유됐다고 하자. 월요일부터 장애 알림을 받아 달라는 요청이지만 어떤 기능을 중단해 피해를 줄일 수 있는지 아직 확인하지 않았다. 연락처를 바꾸기 전에 운영할 수 있는 조건을 검토해야 한다.</p>
+table{width:100%;border-collapse:collapse;font-size:clamp(14px,2vw,16px);margin:1.5em 0}td,th{border:1px solid #ae9576;padding:8px;text-align:left}th{background:var(--series-tint)}.grid{overflow:auto}article code{white-space:normal;overflow-wrap:anywhere}h3{margin-top:2em}</style></head><body id="top" data-series="sre"><main><a class="series-home" href="/?category=sre#archive">SRE · 전체 목록 →</a><header><p class="meta">SITE RELIABILITY ENGINEERING · 32장</p><h1>제작팀과 운영팀의 협업: 운영 준비 검토(PRR)</h1></header><article><aside class="callout">Production Readiness Review(PRR)는 개발팀과 운영팀이 운영 준비 상태를 함께 검토하는 절차다.</aside><nav class="toc"><a href="#s0">1. 운영을 맡는 데 필요한 조건</a><a href="#s1">2. 사용자의 요청부터 응답까지 운영할 준비가 되었는지 확인하기</a><a href="#s2">3. 지원 범위 합의와 인수인계</a><a href="#s3">4. 개발 초기 설계 검토의 장점</a><a href="#s4">5. 운영 책임을 넘기는 기준</a></nav><p>서비스를 개발한 팀에서 운영을 맡을 팀에게 업무를 전달할 때 서버 주소와 담당자 연락처만 공유해서는 장애에 충분히 대응할 수 없다. 운영 담당자가 직접 장애를 확인하고 피해를 줄일 수 있는 권한, 도구, 절차를 갖추어야 한다.</p><p>금요일에 개발팀이 운영팀에게 서버 목록과 기술 문서를 전달했고 월요일부터 알림을 받아 달라고 했다고 하자. 어떤 기능을 잠시 중단하면 고객의 피해를 줄일 수 있는지 확인하지 않았다면 먼저 운영 준비 상태를 검토해야 한다.</p>
 <h2 id="s0">1. 운영을 맡는 데 필요한 조건</h2>
 <p>야간 호출을 받은 사람이 장애 범위를 확인할 모니터링 정보, 피해를 줄일 수단과 실행 권한을 갖춰야 한다. 개발팀과 협업해 위험한 변경을 중단하거나 나중에 기능 문제를 개선할 책임도 정해야 한다.</p>
-<p>구글의 PRR(Production Readiness Review)은 운영 준비 상태를 개발팀과 SRE가 함께 살피는 과정이다. 먼저 어떤 사용자 경험과 신뢰성 수준을 목표로 할지 합의해야 준비 여부도 평가할 수 있다.</p>
-<h2 id="s1">2. 요청 흐름을 따라 운영 준비 검토</h2>
-<p>주문 흐름을 예로 들어 보자. 앱이 주문을 접수하고 결제사의 승인을 받으면 이벤트가 발행된다. 배송 팀은 이벤트를 읽고 출고를 준비한다. 주문 HTTP API가 200 응답을 보내도 배송 이벤트가 누락되면 고객이 상품을 받지 못한다.</p>
+<p>구글의 PRR(Production Readiness Review)은 서비스가 실제 고객 요청을 받기 전에 개발팀과 운영 담당 SRE가 운영 준비 상태를 확인하는 절차다. 예를 들어 주문이 1초 안에 얼마나 자주 성공해야 하는지를 목표로 합의하고, 장애를 감지할 지표와 필요한 복구 기능이 마련됐는지 확인한다.</p>
+<h2 id="s1">2. 사용자의 요청부터 응답까지 운영할 준비가 되었는지 확인하기</h2>
+<p>앱이 주문을 접수하고 결제사의 승인을 받으면 주문 서비스가 배송 서비스에 처리할 주문 정보를 메시지(이벤트)로 보낸다고 하자. 배송 서비스는 이 내용을 읽고 출고를 준비한다. 주문 API에서 HTTP 상태 코드 200(요청 성공)을 받았더라도 배송으로 필요한 메시지가 전달되지 않으면 고객은 상품을 받지 못한다.</p>
 <p>예를 들어 승인된 주문이 지정된 시간 안에 배송 준비 목록에 표시된 비율을 성공 기준으로 정할 수 있다. 누락된 주문 번호를 찾는 방법, 재처리 시 중복을 막는 장치, 배송 팀에 연락할 조건도 검토한다.</p>
-<details><summary>문서에 ‘재처리 가능’이라고 쓰여 있으면?</summary><div class="answer"><p>연습 환경에서 새 담당자가 누락 한 건을 골라 재처리해 본다. 같은 번호를 두 번 전달하고 출고 지시가 하나인지 확인한다. 절차가 맞아도 권한이 없으면 인수 전에 고친다.</p></div></details>
+<details><summary>문서에 ‘재처리 가능’이라고 쓰여 있으면?</summary><div class="answer"><p>연습 환경에서 새 담당자가 누락 1건을 골라 재처리해 본다. 같은 번호를 2번 전달하고 출고 지시가 하나인지 확인한다. 절차가 맞아도 권한이 없으면 인수 전에 고친다.</p></div></details>
 <h2 id="s2">3. 지원 범위 합의와 인수인계</h2>
 <p>개발팀과 SRE가 지원 범위, 서비스 목표와 투입할 시간을 합의한다. 분석 단계에서는 요청 경로와 의존 서비스, 모니터링, 자원 용량, 배포와 복구 방식을 확인한다. 확인된 위험마다 조치할 팀과 완료 조건을 정한다.</p>
 <p>운영팀에게는 개발자가 시스템을 설명하고 담당자가 직접 요청 경로를 확인할 기회를 준다. 초기 당직에는 개발팀이 지원할 수 있도록 한다. 이후 실제 호출 기록을 검토해 손이 많이 가는 운영 과정을 다시 개선한다.</p>

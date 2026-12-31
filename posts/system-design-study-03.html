@@ -1,23 +1,24 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="초당 유입 요청과 처리 완료 건수, 오류율과 지연 시간을 구분해 k6 부하 테스트에서 처리 용량을 확인한다."><title>시스템 디자인 03 · RPS와 p95: 부하 테스트 결과 읽는 법 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/system-design-study-03.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/system-design-study.css"><script src="/assets/series-category.js" defer></script></head>
 <body data-series="system-design"><main><a href="/">← 전체 글</a> · <a href="/posts/system-design-study-00.html">시스템 디자인 공부 순서와 실습 안내</a><header><p class="meta">SYSTEM DESIGN 03 / 25</p><h1>RPS와 p95: 부하 테스트 결과 읽는 법</h1><p class="lead">초당 유입 요청과 처리 완료 건수, 오류율과 지연 시간을 구분해 k6 부하 테스트에서 처리 용량을 확인한다.</p></header><article>
-<section><h2>요청 수와 응답 시간의 의미</h2>
-<p>RPS(Requests Per Second)는 1초에 처리하거나 발생시킨 요청 수다. 무엇을 센 값인지 밝히지 않으면 숫자가 같아도 비교할 수 없다. 입고 조회 API의 유입 목표를 초당 80건에서 200건으로 높였다고 하자. 실제 시작 요청은 200건인데 성공 응답은 150건이라면 남은 50건이 기다리는 중인지 실패로 끝났는지 확인한다. 동일한 집계 구간에서 시작, 완료, 성공, 실패를 나눠 기록한다.</p>
+<section><h2>초당 요청 수(RPS)와 응답 시간(p95) 읽기</h2>
+<p>서버가 얼마나 많은 사용자의 요청을 처리할 수 있는지 알고 싶다면 무엇을 세는지 먼저 정해야 한다. RPS(Requests Per Second)는 1초당 요청 수다. 들어온 요청 수와 처리한 요청 수가 항상 같은 것은 아니다. 예를 들어 입고 조회 API에 1초에 200건이 들어왔는데 같은 집계 기간에 150건만 정상 완료됐다면, 나머지 50건이 아직 처리 중인지 아니면 실패했는지 확인해야 한다.</p>
+<p>부하 테스트(load test)는 일정한 양의 가상 요청을 보내 서버가 얼마나 빠르고 안정적으로 답하는지 검사하는 실험이다. 이 글에서는 k6라는 부하 테스트 도구를 사용한다. 유입, 완료, 성공, 실패를 따로 기록하고 어떤 집계 구간으로 계산했는지 남긴다.</p>
 <pre><code>부하 발생기 ── 시작: 200건/초 ──→ 대기열 → 실행 중 → 완료
                    ↘ 시작 못 한 작업                 ├─ 성공
                                                      └─ 실패</code></pre>
-<p>p95는 응답 시간 분포의 95번째 백분위수다. 예를 들어 유효한 요청 100건의 시간을 짧은 순서로 나열했을 때 가장 가까운 순위를 사용하는 방식에서 95번째가 400ms라면 p95는 400ms다. 100건 모두 400ms가 걸렸다는 뜻은 아니다. 실제 계산 방식은 도구마다 다를 수 있다. 빠르게 실패한 요청을 섞으면 전체 p95가 좋아 보일 수 있으므로 성공한 요청의 지연과 오류율을 함께 본다.</p>
-<p>1분 평균 100 RPS가 60초 동안 일정하게 100건씩 유입됐다는 의미는 아니다. 5초 동안 집중적으로 몰리면 대기열이 커진다. 여러 태스크의 p95를 단순 평균해도 전체 p95가 되지 않는다. 전체 요청 샘플 또는 동일 버킷 경계를 가진 히스토그램을 합쳐 다시 계산한다.</p></section>
+<p>응답 시간을 평균값으로만 보면 느린 요청 일부를 놓칠 수 있다. p95는 측정된 요청의 약 95%가 완료되는 시간이다. 100건의 응답 시간을 짧은 것부터 긴 것까지 순서대로 늘어놓았을 때 95번째 값이 400ms라면, 가장 가까운 순위를 사용하는 계산법에서 p95는 400ms다. 100건 전부가 400ms였다는 의미가 아니다. 계산 방식은 도구마다 조금씩 다르며, 에러가 나서 즉시 끝난 요청까지 넣으면 느린 서버가 오히려 빨라 보일 수 있다. 성공 요청의 p95와 오류율을 함께 확인한다.</p>
+<p>1분 평균 100 RPS라도 매초 정확히 100건씩 들어오는 것은 아니다. 앞의 5초에 요청이 몰리면 뒤쪽 요청이 줄을 서 더 오래 기다린다. 서버 A의 p95가 100ms, 서버 B의 p95가 900ms라고 두 p95를 평균 낸 500ms를 전체 p95로 사용할 수도 없다. 서버별 원본 응답 시간 기록을 합쳐 다시 계산하거나, 응답 시간을 일정한 범위별로 세는 히스토그램(histogram)의 동일한 범위별 건수를 합친 다음 계산한다.</p></section>
 <section><h2>k6로 부하를 단계별로 높인다</h2><ol>
 <li><strong>대상을 고정한다.</strong> 전용 테스트 환경의 읽기 API를 고르고 가짜 레코드를 준비한다. 앱 버전, 태스크 수, DB 데이터 크기, 캐시가 미리 채워졌는지 기록한다. 샘플 상품만 반복 조회하면 실제 요청보다 캐시 적중률이 높아 처리량이 높게 보일 수 있다.</li>
 <li><strong>유입을 일정하게 만든다.</strong> k6에서 <code>constant-arrival-rate</code>를 선택하고, 예를 들어 30 RPS에서 시작한 뒤 60, 90 RPS를 별도 실행한다. 한 iteration에 HTTP 호출을 한 번만 두면 설정한 iteration 수를 요청 수와 대응시키기 쉽다. 같은 부하를 받을 때 두 버전 비교가 가능한 구간 길이를 잡는다.</li>
 <li><strong>성공 조건을 먼저 쓴다.</strong> 가상의 목표를 성공 요청 p95 300ms 이하, 전체 오류율 1% 미만으로 둔다. HTTP 200만 아니라 기대한 테스트 레코드가 응답에 있는지 확인한다. 도구의 <code>dropped_iterations</code>도 기록한다. 0이 아니라면 설정대로 요청이 시작되지 않았으며, 부하 발생기 용량과 가상 사용자 할당을 점검해야 한다.</li>
-<li><strong>같은 시각의 서버 지표를 본다.</strong> 시작 수, 완료 수, 응답 p95, 오류율을 한 축에 두고 앱 CPU, DB 연결 대기, SQL 시간, 큐 길이를 비교한다. 앱 CPU가 먼저 포화되고 DB 여유가 있으면 태스크를 늘려 같은 조건으로 다시 잰다. DB 대기부터 늘었다면 증설보다 느린 쿼리나 오래 열린 트랜잭션을 먼저 확인한다.</li></ol>
+<li><strong>같은 시각의 서버 지표를 본다.</strong> 요청을 시작한 건수, 완료 건수, p95, 오류율을 동일한 시간대의 그래프로 보고 앱 CPU, DB 연결 대기, SQL 시간, 큐 길이를 비교한다. 앱 CPU가 먼저 포화되고 DB 여유가 있으면 태스크를 늘려 같은 조건으로 다시 잰다. DB 대기부터 늘었다면 증설보다 느린 쿼리나 오래 열린 트랜잭션을 먼저 확인한다.</li></ol>
 <pre><code>예시 조건 (실측 아님)       성공 완료/초   성공 p95    오류율
 60건/초 시작                       60        170ms      0%
 90건/초 시작                       88        430ms      2.2%
 90건/초, 앱 태스크 증설 뒤         90        240ms      0%</code></pre>
-<p>가상의 표에서는 증설한 뒤 같은 90 RPS에서 목표 응답 시간과 오류율을 만족한다. 이 결과가 적용되는 범위는 테스트한 앱 버전, 캐시 적중률, 데이터 크기, 조회 비중과 부하 패턴이다. 표는 정상 구간을 충분히 유지하고 시작한 요청의 결과를 수집했다는 가정이며 실제 측정값은 아니다.</p>
+<p>가상의 표에서는 태스크를 늘린 뒤 동일한 90 RPS를 보내니 성공 요청 p95와 오류율 모두 목표를 만족했다. 이 수치는 동일한 앱 버전, 테스트 데이터 크기, 읽기 요청의 비중, 캐시에 이미 저장된 데이터의 비율, 요청이 몰리는 방식에서만 해석할 수 있다. 짧게 순간 최고 속도가 나온 값이 아니라 일정 시간 동안 부하를 유지하고 시작한 요청의 결과를 모았다는 가정이다. 실제 측정 결과는 아니다.</p>
 <details><summary>동시 사용자 수 100명과 100 RPS는 같을까?</summary><p>같지 않다. 100명이 이전 요청이 끝나야 다음 요청을 보내는 모델에서는 서버가 느려질 때 유입도 줄어든다. 일정한 유입을 유지하는 방식은 이런 숨은 감소를 줄일 수 있지만, 부하 도구가 요청을 만들지 못한 경우는 따로 드러내야 한다.</p></details></section>
 <section><h2>공식 문서</h2><ul><li><a href="https://grafana.com/docs/k6/latest/testing-guides/api-load-testing/">k6 API 부하 테스트</a></li><li><a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/">k6 일정 유입 방식</a></li><li><a href="https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/">생략된 iteration 해석</a></li></ul></section>
 

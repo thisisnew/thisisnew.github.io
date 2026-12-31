@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="한 고객의 여러 키를 같은 슬롯에 넣는 해시 태그 규칙과 부하 집중 문제를 예제로 살펴본다."><title>Redis 16 · Redis Cluster 키 설계: 해시 태그와 CROSSSLOT | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-16.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 16 / 30 · 기초부터 읽기</p><h1>Redis Cluster 키 설계: 해시 태그와 CROSSSLOT</h1><p class="lead">한 고객의 여러 키를 같은 슬롯에 넣는 해시 태그 규칙과 부하 집중 문제를 예제로 살펴본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">42번 고객의 장바구니 목록 cart:42:items와 변경 버전 cart:42:version을 String 키 두 개에 저장했다. 두 값을 MGET으로 읽으려는데 Cluster에서는 CROSSSLOT이 날 수 있다. Redis는 고객 번호라는 업무 의미를 이해하지 않는다. 슬롯 계산 규칙을 알아야 한다.</p>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="한 고객의 여러 키를 같은 슬롯에 넣는 해시 태그 규칙과 부하 집중 문제를 예제로 살펴본다."><title>Redis 16 · Redis Cluster 키 설계: 해시 태그와 CROSSSLOT | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-16.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 16 / 30 · 기초부터 읽기</p><h1>Redis Cluster 키 설계: 해시 태그와 CROSSSLOT</h1><p class="lead">한 고객의 여러 키를 같은 슬롯에 넣는 해시 태그 규칙과 부하 집중 문제를 예제로 살펴본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">42번 고객의 장바구니 목록 cart:42:items와 변경 버전 cart:42:version을 String 키 2개에 저장했다. MGET은 여러 키의 값을 한 명령으로 읽는 기능이다. 그러나 Cluster는 서로 다른 슬롯에 속하는 키에 MGET을 사용하면 CROSSSLOT이라는 오류를 돌려준다. 두 키의 이름에 모두 42가 적혀 있어도 Redis에게는 고객 번호라는 뜻이 없다. Redis가 키 전체에서 슬롯 번호를 계산하는 방식을 먼저 알아야 한다.</p>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><pre>MGET cart:42:items cart:42:version</pre>
-<p>서버 한 대에 두 키가 있을 때는 이 명령으로 다른 명령이 끼어들지 않게 두 값을 읽을 수 있다. 다만 장바구니를 수정할 때 목록과 버전도 일관되게 갱신하도록 설계해야 한다. 두 쓰기를 따로 실행하면 MGET이 두 쓰기 사이에 실행되어 서로 맞지 않는 값이 나올 수도 있다. 그런데 Redis Cluster로 전환하면 <code>CROSSSLOT</code>이라는 오류를 만날 수 있다. 분명 같은 42번 고객의 장바구니인데 Redis는 왜 두 키를 서로 관련 없는 데이터로 취급할까?</p>
+<p>서버 1대에 키 2개가 있을 때는 이 명령으로 다른 명령이 끼어들지 않게 값 2개를 읽을 수 있다. 다만 장바구니를 수정할 때 목록과 버전도 일관되게 갱신하도록 설계해야 한다. 두 쓰기를 따로 실행하면 MGET이 두 쓰기 사이에 실행되어 서로 맞지 않는 값이 나올 수도 있다. 그런데 Redis Cluster로 전환하면 <code>CROSSSLOT</code>이라는 오류를 만날 수 있다. 분명 같은 42번 고객의 장바구니인데 Redis는 왜 키 2개를 서로 관련 없는 데이터로 취급할까?</p>
 
 <h2 id="lesson-1">키 이름과 슬롯 번호</h2>
-<p>Cluster가 키를 어느 서버에 저장할지 정할 때는 키 이름의 바이트를 해시 함수로 계산한다. Redis는 CRC16 계산값을 16384로 나눈 나머지를 슬롯 번호로 정한다.</p>
-<p>예를 들어 여기서 42번 고객의 두 키를 일반적인 CRC16/XMODEM으로 계산하면 다음과 같다. 이 숫자는 키 문자열에서 직접 계산한 예시이며 실습 Redis의 조회값을 옮긴 것은 아니다.</p>
+<p>Redis Cluster는 키를 여러 서버에 나누어 넣는다. 어떤 키를 어디에 저장할지는 사람이 직접 하나씩 정하지 않고 키의 문자열을 숫자로 계산하는 규칙을 사용한다.</p><p>해시 함수는 입력값을 정해진 방식으로 숫자로 바꾸는 계산이다. Redis는 키의 바이트에 CRC16 규칙을 적용한 뒤 16,384로 나눈 나머지를 슬롯 번호로 사용한다. 예를 들어 계산 결과를 16,384로 나눈 나머지가 42라면 그 키는 42번 슬롯에 속한다.</p>
+<p>예를 들어 여기서 42번 고객의 키 2개를 일반적인 CRC16/XMODEM으로 계산하면 다음과 같다. 이 숫자는 키 문자열에서 직접 계산한 예시이며 실습 Redis의 조회값을 옮긴 것은 아니다.</p>
 <table><thead><tr><th>키</th><th>슬롯</th></tr></thead><tbody><tr><td>cart:42:items</td><td>6635</td></tr><tr><td>cart:42:version</td><td>2529</td></tr></tbody></table>
-<p>사람에게는 두 키 모두 장바구니라는 의미가 있는 반면, 컴퓨터의 계산 기준은 키 이름 전체다. <code>cart:42:</code>까지 같더라도 나머지 문자가 다르므로 같은 슬롯이 되리라는 보장이 없다. 가령 A가 0~5460번, B가 5461~10922번을 맡으면 한 키는 A에 있고 나머지는 B에 있다. 어느 서버도 두 값을 모두 가지고 있지 않다. 두 번의 GET으로 따로 읽으면 두 요청 사이에 다른 쓰기가 발생할 수 있으므로 원래 한 번에 읽으려던 요구에도 영향을 준다.</p>
+<p>사람에게는 키 2개 모두 장바구니라는 의미가 있는 반면, 컴퓨터의 계산 기준은 키 이름 전체다. <code>cart:42:</code>까지 같더라도 나머지 문자가 다르므로 같은 슬롯이 되리라는 보장이 없다. 가령 A가 0~5460번, B가 5461~10922번을 맡으면 한 키는 A에 있고 나머지는 B에 있다. 어느 서버도 값 2개를 모두 가지고 있지 않다. 2번의 GET으로 따로 읽으면 요청 2건 사이에 다른 쓰기가 발생할 수 있으므로 원래 한 번에 읽으려던 요구에도 영향을 준다.</p>
 
-<h2 id="lesson-2">해시 태그를 넣는 방법</h2>
-<p>두 키 이름에 <code>{42}</code>를 넣으면 해당 중괄호 안의 문자열로 슬롯을 계산한다. 첫 번째 여는 중괄호와 그다음 첫 닫는 중괄호 사이가 비어 있지 않을 때만 이 부분을 해시한다. 이를 해시 태그(hash tag)라고 한다.</p>
+<h2 id="lesson-2">여러 키를 같은 슬롯에 저장하는 방법 (해시 태그)</h2>
+<p>키 2개 이름에 <code>{42}</code>를 넣으면 해당 중괄호 안의 문자열로 슬롯을 계산한다. 첫 번째 여는 중괄호와 그다음 첫 닫는 중괄호 사이가 비어 있지 않을 때만 이 부분을 해시한다. 이를 해시 태그(hash tag)라고 한다.</p>
 <figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">Hash tag로 어떤 키들을 함께 배치할까?</figcaption><ol class="redis-diagram-grid redis-compare"><li><span class="redis-diagram-label">cart:{42}:items</span><span class="redis-diagram-value">해시 대상 = 42</span></li><li><span class="redis-diagram-label">cart:{42}:version</span><span class="redis-diagram-value">해시 대상 = 42 → 같은 슬롯</span></li><li><span class="redis-diagram-label">cart:{43}:items</span><span class="redis-diagram-value">해시 대상 = 43 → 다른 숫자일 수 있음</span></li><li><span class="redis-diagram-label">cart:{cart}:items · version</span><span class="redis-diagram-value">모든 고객에 같은 태그 사용 시 한 슬롯 집중</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
-<p>계산 기준이 같아졌는지 숫자로 확인한다. <code>cart:{42}:items</code>의 태그는 42이고, <code>cart:{42}:version</code>도 42다. 일반적인 CRC16/XMODEM 계산 결과 둘 다 슬롯 8000이다. <code>cart:{43}:items</code>는 태그 43에서 슬롯 3937을 얻는다. 이제 고객 한 명의 두 키는 같이 배치할 수 있다. 태그가 없는 키나 첫 중괄호 쌍이 빈 키는 전체 키를 계산한다. 태그가 여러 개인 이름에서도 규칙에 따라 첫 번째 쌍이 중요하다.</p>
+<p>계산 기준이 같아졌는지 숫자로 확인한다. <code>cart:{42}:items</code>의 태그는 42이고, <code>cart:{42}:version</code>도 42다. 일반적인 CRC16/XMODEM 계산 결과 둘 다 슬롯 8000이다. <code>cart:{43}:items</code>는 태그 43에서 슬롯 3937을 얻는다. 이제 고객 1명의 키 2개는 같이 배치할 수 있다. 태그가 없는 키나 첫 중괄호 쌍이 빈 키는 전체 키를 계산한다. 태그가 여러 개인 이름에서도 규칙에 따라 첫 번째 쌍이 중요하다.</p>
 <p>같은 태그를 쓰면 반드시 같은 슬롯이 되지만, 다른 태그가 반드시 다른 슬롯이 되는 것은 아니다. 가능한 슬롯은 16,384개로 한정되어 있어 서로 다른 고객이 우연히 같은 번호를 얻을 수도 있다. 같은 서버에 배치되어도 이름이 같은 키가 아닌 이상 각자의 값은 따로 저장된다.</p>
 
 <h2 id="lesson-3">태그의 크기와 부하 집중</h2>
@@ -22,40 +22,40 @@ cart:{cart}:42:version
 cart:{cart}:43:items
 cart:{cart}:43:version</pre>
 <p>이제 모든 장바구니가 같은 태그를 가지므로 여러 고객의 키를 한 서버에서 읽기 쉽다. 하지만 Redis Cluster를 쓰는 이유가 장바구니 트래픽과 메모리를 여러 서버에 나누기 위해서였다면 이 설계는 그 목적에 어긋난다. 고객이 1만 명으로 늘어나도 모든 요청과 데이터가 하나의 슬롯 담당자에게 집중된다.</p>
-<p>고객 42번의 두 키가 한 번에 처리되어야 한다는 요구만 있다면 42를 태그로 잡으면 된다. 고객 전체를 같은 태그로 잡을 이유는 없다. 반대로 한 고객의 장바구니가 지나치게 크거나 변경 요청이 집중되면 고객별 태그도 병목이 될 수 있다. 이 경우 키 설계뿐 아니라 어떤 상태를 Redis에서 함께 변경해야 하는지, 원본 업무 트랜잭션은 MySQL이 맡는지 다시 검토해야 한다.</p>
+<p>고객 42번의 키 2개가 한 번에 처리되어야 한다는 요구만 있다면 42를 태그로 잡으면 된다. 고객 전체를 같은 태그로 잡을 이유는 없다. 반대로 한 고객의 장바구니가 지나치게 크거나 변경 요청이 집중되면 고객별 태그도 병목이 될 수 있다. 이 경우 키 설계뿐 아니라 어떤 상태를 Redis에서 함께 변경해야 하는지, 원본 업무 트랜잭션은 MySQL이 맡는지 다시 검토해야 한다.</p>
 
-<h2 id="lesson-4">같은 노드와 같은 슬롯은 다르다</h2>
+<h2 id="lesson-4">서버가 같아도 슬롯 번호가 다를 수 있다</h2>
 <p>246번 슬롯과 805번 슬롯이 우연히 같은 A에 있더라도 서로 다른 슬롯을 한 MGET으로 읽을 수 있는 것은 아니다. 다음 리샤딩에서 슬롯 담당자가 바뀔 수 있기 때문이다. Cluster는 물리 서버가 아닌 같은 슬롯인지 검사한다.</p>
-<p>Spring에서 키를 만드는 메서드를 공통으로 둔다면 고객 번호를 사용해서 일관되게 태그를 구성할 수 있다. StringRedisTemplate로 MGET에 해당하는 작업을 사용할 때도 실제 직렬화된 키 바이트와 슬롯을 확인한다. 라이브러리가 서로 다른 슬롯의 조회를 여러 명령으로 나눠 줄 수 있는 경우가 있더라도, 그런 호출을 서버의 한 번의 원자적 MGET이라고 생각하면 안 된다.</p>
-<p>아래 명령으로 두 키의 실제 번호를 비교하고, 같은 번호가 어느 primary에 배정되어 있는지 알아볼 수 있다.</p>
+<p>Spring에서 키를 만드는 메서드를 공통으로 둔다면 고객 번호를 사용해서 일관되게 태그를 구성할 수 있다. StringRedisTemplate로 MGET에 해당하는 작업을 사용할 때도 라이브러리가 키 이름을 실제로 어떤 바이트로 바꿔 Redis에 보내는지 확인하고 그 키의 슬롯 번호도 조회한다. 라이브러리가 서로 다른 슬롯의 조회를 여러 명령으로 나눠 줄 수 있는 경우가 있더라도, 그 경우 Redis 명령을 2번에 나눠 실행하므로 중간에 다른 요청이 값을 바꿀 가능성이 있다. 그 동작을 Redis 서버 1대가 MGET으로 값을 함께 읽는 경우와 혼동하면 안 된다.</p>
+<p>아래 명령으로 키 2개의 실제 번호를 비교하고, 같은 번호가 어느 primary에 배정되어 있는지 알아볼 수 있다.</p>
 <section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">실제 슬롯 번호 계산을 비교하기</h2><p class="redis-lab-link"><a href="/posts/redis-study-13.html#section-8">Cluster 6노드 실습 환경 준비 (13편) →</a></p><p>격리된 Redis Cluster에서 read-only 명령을 실행한다. 결과 숫자는 예시로 임의 작성하지 않고 실제 반환값을 적는다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>redis-cli -p 7000 CLUSTER KEYSLOT 'cart:{42}:items'</code></div><p class="redis-lab-expected"><strong>예상: </strong>숫자 X</p><p>첫 번째 키의 슬롯을 확인한다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 7000 CLUSTER KEYSLOT 'cart:{42}:version'</code></div><p class="redis-lab-expected"><strong>예상: </strong>같은 숫자 X</p><p>같은 해시 태그라서 같아야 한다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 7000 CLUSTER KEYSLOT 'cart:{43}:items'</code></div><p class="redis-lab-expected"><strong>예상: </strong>숫자 Y</p><p>Y는 X와 다를 수 있지만 충돌 가능성을 배제하지 않는다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 7000 CLUSTER SHARDS</code></div><p class="redis-lab-expected"><strong>예상: </strong>슬롯 범위, primary 정보</p><p>숫자 X의 담당 서버 주소를 찾는다. 서버 추가 후에는 같은 번호의 담당 주소만 바뀔 수 있다.</p></li></ol><div class="redis-lab-conclusion"><p>원래의 기능 요구가 서로 다른 고객 장바구니를 원자적으로 갱신하는 것이라면 태그를 억지로 모두 같게 하기보다 DB 트랜잭션과 Redis 캐시 역할부터 분리할지 검토한다. 해시 태그가 데이터베이스의 모든 트랜잭션 기능을 제공하는 것은 아니다.</p></div></section>
 
 <h2 id="lesson-5">슬롯 맵과 노드 ID</h2>
 <p>슬롯 담당 노드는 운영 중 바뀔 수 있다. 주소가 같아도 새로 시작한 노드의 ID가 달라질 수 있다. Cluster 노드들은 cluster bus로 서로의 상태와 슬롯 구성을 알리고, 클라이언트는 담당자의 연결 주소를 알아내서 갱신한다.</p>
 <p>이 장의 핵심은 같이 처리해야 할 데이터의 범위를 먼저 정하는 것이다. 그 범위까지만 태그로 묶고, 나머지는 여러 슬롯에 나뉘도록 한다. Cluster는 논리 데이터베이스 0만 사용하고 키 패턴 검색 또한 어떤 서버를 대상으로 하는지에 따라 달라진다. 키 이름이 잘 정해졌다고 데이터베이스 전체를 대상으로 하나의 트랜잭션처럼 쓸 수 있는 것은 아니다.</p><h2 class="lesson-check-heading">이해 확인</h2><pre><code>cart:{42}:items
-cart:{42}:version</code></pre><section class="try-it" id="lesson-check"><h3>슬롯이 다른 두 키를 지금 우연히 같은 서버가 맡았다면 MGET으로 묶을 수 있을까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>같은 슬롯에 있어야 한다</summary><p><strong>맞습니다.</strong> 서버가 같아도 슬롯이 다르면 나중에 따로 이동할 수 있습니다. Cluster의 MGET은 같은 슬롯을 요구합니다.</p></details><details name="choice" class="choice"><summary>같은 서버니까 된다</summary><p><strong>다시 생각해 보세요.</strong> 검사하는 기준은 두 키의 슬롯 번호입니다. 현재 서버 주소만으로는 충분하지 않습니다.</p></details></section><a class="continue" href="/posts/redis-study-17.html">다음 글 · Redis Cluster의 MOVED와 ASK →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>해시 태그로 같은 슬롯에 모으면 언제 문제가 될까?</strong></p>
+cart:{42}:version</code></pre><section class="try-it" id="lesson-check"><h3>슬롯이 다른 키 2개를 지금 우연히 같은 서버가 맡았다면 MGET으로 묶을 수 있을까요?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>같은 슬롯에 있어야 한다</summary><p><strong>맞습니다.</strong> 서버가 같아도 슬롯이 다르면 나중에 따로 이동할 수 있습니다. Cluster의 MGET은 같은 슬롯을 요구합니다.</p></details><details name="choice" class="choice"><summary>같은 서버니까 된다</summary><p><strong>다시 생각해 보세요.</strong> 검사하는 기준은 키 2개의 슬롯 번호입니다. 현재 서버 주소만으로는 충분하지 않습니다.</p></details></section><a class="continue" href="/posts/redis-study-17.html">다음 글 · Redis Cluster의 MOVED와 ASK →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>해시 태그로 같은 슬롯에 모으면 언제 문제가 될까?</strong></p>
 <p>함께 바꿀 키를 모으면 다중 키 명령을 쓰기 쉽다. 범위를 너무 넓히면 바쁜 업무가 한 노드에 몰린다.</p>
 <p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-8">실습 준비 · 로컬 Cluster 실습 환경</a> · <a href="#worked-example">같은 primary에 저장된 키라면 여러 키 명령이 될까?</a> · <a href="#section-10">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">발주번호와 센터 코드 중 어느 쪽을 쓸까?</a></li>
-<li><a href="#section-2">키 → 슬롯 → 노드, 두 단계의 간접 참조</a></li>
+<li><a href="#section-2">키 → 슬롯 → 노드, 2단계의 간접 참조</a></li>
 <li><a href="#section-3">해시 태그는 중괄호 규칙을 정확히 읽어야 한다</a></li>
 <li><a href="#section-4">태그의 크기는 업무 원자성의 크기다</a></li>
 <li><a href="#section-5">노드 ID와 주소와 노드 ID의 차이</a></li>
 <li><a href="#section-6">cluster bus와 handshake는 발견과 합의의 기반이다</a></li>
-<li><a href="#section-7">패턴 검색과 DB 제약도 모델에 들어간다</a></li>
+<li><a href="#section-7">키 이름으로 검색할 때 알아야 할 Cluster의 제한</a></li>
 <li><a href="#section-8">실습 준비 · 로컬 Cluster 실습 환경</a></li>
 <li><a href="#section-9">키 설계 예제: 창고·배송·고객 중 무엇을 태그로 할까</a></li>
 <li><a href="#worked-example">같은 primary에 저장된 키라면 여러 키 명령이 될까?</a></li>
 <li><a href="#section-10">면접 질문과 답변</a></li>
 <li><a href="#section-11">공식 문서와 참고 자료</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">발주번호와 센터 코드 중 어느 쪽을 쓸까?</h2>
-</summary><div class="redis-topic-body"><p>발주 731번의 상태와 검수 수량을 함께 바꾸려고 한다. 비어 있지 않은 중괄호 한 쌍을 쓰면 안에 넣은 값으로 슬롯을 계산한다.</p>
-<table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td><code>po:{731}:state</code>와 <code>po:{731}:qty</code></td><td>같은 발주에 속한 두 키를 함께 다룰 수 있다.</td></tr>
+</summary><div class="redis-topic-body"><p>발주 731번의 상태와 검수 수량을 함께 바꾸려고 한다. 비어 있지 않은 중괄호 1쌍을 쓰면 안에 넣은 값으로 슬롯을 계산한다.</p>
+<table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td><code>po:{731}:state</code>와 <code>po:{731}:qty</code></td><td>같은 발주에 속한 키 2개를 함께 다룰 수 있다.</td></tr>
 <tr><td><code>po:{A}:731</code>과 <code>po:{A}:732</code></td><td>센터 A의 여러 발주가 한 슬롯에 모인다.</td></tr>
 <tr><td><code>po:{731}:state</code>와 <code>po:{732}:state</code></td><td>발주별로 분산할 수 있다. 서로 다른 태그도 우연히 같은 슬롯에 들어갈 수 있다.</td></tr></tbody></table>
 <p>Redis Cluster는 여러 서버에 데이터를 나누어 저장하고 일부 서버 장애에도 서비스를 유지하도록 설계됐다. 일반 요청에서는 중앙 프록시를 거치지 않고 클라이언트가 담당 노드에 직접 접속한다. 복제는 비동기로 이루어지므로 장애 상황에 따라 성공으로 응답한 쓰기도 유실될 수 있다. 서로 충돌하는 데이터를 일반적인 방식으로 합쳐 주는 구조도 아니다.</p>
 <p>“확장을 목표로 한다”와 “서버 N개면 모든 업무 처리량이 정확히 N배”는 다른 문장이다. workload와 핫키, 네트워크, 클라이언트 연결 수가 실제 결과를 결정한다.</p>
-<p>복잡한 자료구조를 자동 병합하지 않는 이유도 업무 의미와 비용에 있다. 서로 다른 primary에서 변경된 배송 이벤트 목록 두 개를 단순 합치면 중복과 순서 문제가 생길 수 있고 정렬 집합의 점수 충돌도 의미에 따라 다르게 처리해야 한다.</p>
+<p>복잡한 자료구조를 자동 병합하지 않는 이유도 업무 의미와 비용에 있다. 서로 다른 primary에서 변경된 배송 이벤트 목록 2개를 단순 합치면 중복과 순서 문제가 생길 수 있고 정렬 집합의 점수 충돌도 의미에 따라 다르게 처리해야 한다.</p>
 <p>Redis Cluster는 이런 충돌 해결을 일반적으로 대신 수행하는 시스템이 아니다. 이 설명을 모든 Redis 제품이나 별도의 CRDT 시스템으로 일반화하지 않고, 이 장의 대상인 Redis Open Source Cluster로 한정한다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-2">키 → 슬롯 → 노드, 두 단계의 간접 참조</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-2">키 → 슬롯 → 노드, 2단계의 간접 참조</h2>
 </summary><div class="redis-topic-body"><p>키를 바로 서버 수로 나눈다면 서버 수가 바뀔 때 많은 키의 계산 결과가 달라질 수 있다. Cluster는 고정된 16,384 슬롯을 중간에 두고 키는 슬롯에, 슬롯은 현재 primary에 매핑한다.</p>
 <p>서버가 추가되어도 같은 키의 슬롯 번호는 변하지 않는다. 바뀌는 것은 그 슬롯을 맡는 node ID다. 이 구분이 리샤딩과 클라이언트 슬롯 캐시의 기초다.</p>
 <pre><code class="language-text">shipment:{S300}:status ─┐
@@ -120,12 +120,12 @@ shipment:{S300}:events ─┘                         └→ replica P1
 </summary><div class="redis-topic-body"><p>노드들은 cluster bus의 이진 프로토콜로 서로 상태를 전파하고 장애 탐지·구성 변경 정보를 주고받는다. <strong>gossip</strong>은 자신이 알고 있는 다른 노드의 상태 일부를 이웃에게 전파해 전체 인식이 퍼지도록 하는 방식이다. 모든 요청마다 모든 노드에 값을 저장하는 동기 복제와 다르다. <code>CLUSTER MEET</code> 같은 handshake 경로는 노드가 서로를 알고 구성원 정보를 받아들이게 하는 절차다. 빈 노드를 알렸다고 자동으로 슬롯까지 맡는 것은 아니다.</p>
 <p>노드 수가 늘면 클라이언트 연결과 노드 사이의 통신 부담도 늘어난다. 16,384 슬롯이라는 수를 그대로 권장 primary 수로 읽으면 안 된다. 공식 명세의 확장 목표와 실제 운영의 권장 규모는 workload와 배치에 따라 검토한다.</p>
 <p>작은 테스트에서 명령 지연이 낮았다고 대규모 전체 연결 토폴로지의 비용을 무시해서는 안 된다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-7">패턴 검색과 DB 제약도 모델에 들어간다</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-7">키 이름으로 검색할 때 알아야 할 Cluster의 제한</h2>
 </summary><div class="redis-topic-body"><p>Redis Cluster에서는 DB 0만 사용할 수 있다. 단일 서버처럼 여러 논리 DB를 SELECT로 구분하지 않는다. 여러 고객의 데이터를 구분하려면 키 네임스페이스, ACL, 필요에 따라 별도 Redis를 사용한다. 한 노드의 SCAN 결과가 전체 Cluster 검색 결과는 아니다.</p>
 <p>일부 버전의 단일 슬롯을 추론할 수 있는 glob 패턴 최적화도 전역 검색이나 일반 성능 보장을 뜻하지 않는다. 운영 버전에서 지원 조건을 확인하고 전체 순회는 각 primary와 변경 중 중복·누락 가능성을 고려한다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-8">실습 준비 · 로컬 Cluster 실습 환경</h2>
 </summary><div class="redis-topic-body"><p>Cluster 실습 서버를 만드는 방법과 정리 순서는 <a href="/posts/redis-study-13.html#section-8">13편의 공통 실습 준비</a>에서 확인한다. 이 글에서는 해당 환경에서 조회·검증할 내용에 집중한다. 운영 환경에서는 실행하지 말고, 별도로 만든 일회용 로컬 인스턴스만 사용한다.</p></div></details><details class="redis-topic"><summary><h2 id="section-9">키 설계 예제: 창고·배송·고객 중 무엇을 태그로 할까</h2>
-</summary><div class="redis-topic-body"><p>배송 S400은 창고 W8에서 출고되고 고객 C9에 속한다고 하자. 키를 <code>warehouse:{W8}:shipment:S400</code>으로 만들면 같은 창고의 배송이 같은 슬롯으로 모인다. <code>shipment:{S400}:status</code>와 <code>shipment:{S400}:events</code>로 만들면 배송 한 건의 관련 데이터가 같은 슬롯으로 모인다. <code>customer:{C9}:shipment:S400</code>이라면 고객 단위로 모인다. 셋 다 문법적으로 가능하지만 원자성 범위와 부하 집중 지점이 다르다.</p>
+</summary><div class="redis-topic-body"><p>배송 S400은 창고 W8에서 출고되고 고객 C9에 속한다고 하자. 키를 <code>warehouse:{W8}:shipment:S400</code>으로 만들면 같은 창고의 배송이 같은 슬롯으로 모인다. <code>shipment:{S400}:status</code>와 <code>shipment:{S400}:events</code>로 만들면 배송 1건의 관련 데이터가 같은 슬롯으로 모인다. <code>customer:{C9}:shipment:S400</code>이라면 고객 단위로 모인다. 셋 다 문법적으로 가능하지만 원자성 범위와 부하 집중 지점이 다르다.</p>
 <table>
 <thead>
 <tr>
@@ -143,9 +143,9 @@ shipment:{S300}:events ─┘                         └→ replica P1
 </tr>
 <tr>
 <td>배송 ID</td>
-<td>배송 한 건의 상태·이벤트 처리</td>
+<td>배송 1건의 상태·이벤트 처리</td>
 <td>창고 전체 집계는 분산</td>
-<td>업무 처리 단위를 한 건으로 줄일 수 있는가?</td>
+<td>업무 처리 단위를 1건으로 줄일 수 있는가?</td>
 </tr>
 <tr>
 <td>고객 ID</td>
@@ -160,7 +160,7 @@ shipment:{S300}:events ─┘                         └→ replica P1
 <td>사실상 단일 shard를 원하는 것 아닌가?</td>
 </tr>
 </tbody></table>
-<p>정답은 태그 문법에서 나오지 않는다. 어떤 상태 전이가 같은 순간 적용되어야 하는지 업무 모델에서 나온다. 창고 전체의 집계는 비동기 조회 모델로 만들고 실제 출고의 원자성은 배송 한 건으로 제한할 수 있다면 배송 ID 태그가 유리할 수 있다.</p>
+<p>같은 해시 태그를 쓸 범위는 고객이나 배송 업무에서 어떤 값이 함께 바뀌어야 하는지를 먼저 정한 뒤 결정한다. 창고 전체의 집계는 비동기 조회 모델로 만들고 배송 1건의 출고에 필요한 데이터만 다른 명령이 끼어들지 않도록 함께 변경하면 된다면 배송 ID 태그가 유리할 수 있다.</p>
 <p>반대로 창고 재고의 원자적 예약이 핵심이면 재고 품목 단위 같은 다른 모델이 필요하다. Redis 키를 먼저 정하고 업무 트랜잭션을 억지로 끼워 맞추지 않는다.</p>
 <h3>Java 키 생성기에서 검증할 것</h3>
 <pre><code class="language-java">// 키 규칙을 보여 주는 개념 예제. 실제 프로젝트에서 별도 테스트한다.

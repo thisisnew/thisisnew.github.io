@@ -1,21 +1,21 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="블로킹 명령이 특정 연결을 대기하게 하는 방식과 I/O 다중화, 명령 실행 스레드를 구분한다."><title>Redis 29 · Redis 이벤트 루프: BLPOP과 명령 실행 스레드 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-29.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 29 / 30 · 기초부터 읽기</p><h1>Redis 이벤트 루프: BLPOP과 명령 실행 스레드</h1><p class="lead">블로킹 명령이 특정 연결을 대기하게 하는 방식과 I/O 다중화, 명령 실행 스레드를 구분한다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">주문 작업자 A가 BLPOP으로 주문을 30초 기다리고 있다. 그동안 다른 연결에서 상품 재고 GET을 보내면 어떻게 될까? BLPOP이 응답을 기다리는 연결을 표시하는 것과 Redis 메인 스레드를 30초 동안 차지하는 것은 다르다.</p>
 <nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><h2 id="lesson-1">List와 BLPOP 대기</h2>
-<p>List는 여러 값을 순서대로 저장하는 자료구조다. 주문 ID를 List orders에 넣고 작업자가 앞에서 한 개씩 꺼내 주문을 처리하는 상황을 가정한다.</p>
+<p>Redis List는 값들을 순서대로 보관하는 자료구조다. 예를 들어 처리해야 할 주문 번호를 List에 차례로 넣고 작업자가 앞에서 1개씩 꺼내 처리할 수 있다.</p><p>서버가 가져갈 주문이 없을 때까지 계속 Redis에 요청을 보내는 방식은 불필요한 네트워크 요청과 CPU 사용을 만들 수 있다. BLPOP은 목록이 비어 있으면 값이 들어올 때까지 해당 클라이언트 연결을 기다리게 하는 명령이다. 이때 Redis 서버 전체가 멈추는 것은 아니다.</p>
 <p><code>LPOP orders</code>는 List의 왼쪽에서 값을 하나 빼는 명령이다. List가 비어 있으면 바로 없다는 응답을 돌려준다. 매번 LPOP을 호출하고 아무것도 없으면 다시 호출하는 프로그램을 만들 수도 있다. 하지만 아무 주문도 없는 시간에 계속 요청하면서 CPU와 네트워크를 쓰는 건 낭비다.</p>
 <p>그래서 사용할 수 있는 명령이 <code>BLPOP orders 30</code>이다. List에 값이 있으면 바로 꺼내고, 없으면 최대 30초 동안 새 값이 들어오기를 기다린다. 값이 들어오면 반환한다. 그 시간 동안 끝내 값이 없으면 nil 응답이 온다.</p>
 <h2 id="lesson-2">대기 중 다른 명령 실행</h2>
 <p>스레드는 프로그램의 실행 흐름이다. Redis의 주요 명령 실행 스레드는 보통 한 명령씩 처리한다. BLPOP이 그 스레드를 30초 동안 점유한다고 가정하면 다른 GET도 기다려야 하지만 실제 동작은 그렇지 않다.</p>
 <p>실제 Redis는 빈 List의 BLPOP을 그렇게 처리하지 않는다. A가 <code>orders</code>라는 키의 값을 기다린다는 사실과 제한 시간을 서버의 자료구조에 적어 놓고 A의 응답을 보류한다. 그리고 다른 명령을 처리하러 간다. A의 프로그램은 결과를 기다리고 있지만 Redis의 실행 스레드는 다른 일을 할 수 있다.</p>
 <p>고객 B의 연결에서 <code>GET stock</code>이 도착하면 Redis는 이 값을 찾아서 반환한다. 그 뒤 프로그램 C가 <code>LPUSH orders 731</code>을 보내면 List의 왼쪽에 주문 ID 731이 들어온다. 서버는 이 List를 기다리는 A가 있다는 사실을 확인해 A에게 731을 돌려줄 수 있다.</p>
-<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">세 연결에서 주문 대기와 조회가 어떻게 처리되는가</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">A: BLPOP 빈 목록 30초</span><span class="redis-diagram-value">Redis는 A를 대기 상태로 기록</span></li><li><span class="redis-diagram-label">B: GET stock</span><span class="redis-diagram-value">준비된 요청이 있으므로 읽어서 처리</span></li><li><span class="redis-diagram-label">C: LPUSH orders 731</span><span class="redis-diagram-value">목록에 요소가 들어옴</span></li><li><span class="redis-diagram-label">A: 대기 해결</span><span class="redis-diagram-value">731을 반환하고 종료</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
-<p>A에게 아직 답이 오지 않은 상태에서 B의 GET에 답이 왔다. 두 명령을 동시에 계산했기 때문이 아니다. A를 기다리는 상태로 남겨 두고 실행 스레드를 다른 명령에 썼기 때문이다. 이 차이를 직접 두 연결로 확인할 수 있다. 실습에서는 터미널을 두 개만 준비하므로 B가 C의 LPUSH 역할도 맡는다.</p>
-<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">두 터미널로 기다리는 연결을 직접 구분하기</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편의 테스트 컨테이너를 이용한다. 터미널 A와 B에서 각각 <code>docker exec -it redis-reading-lab redis-cli</code>를 실행한다. 이번에 만든 새 키나 기존에 값이 없는 테스트 목록을 사용한다. 먼저 B에서 <code>SET study:loop:stock 10</code>을 입력한다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>A → BLPOP study:loop:orders 30</code></div><p class="redis-lab-expected"><strong>예상: </strong>목록이 비었으면 응답 대기</p><p>A에서 명령이 끝나지 않는다.</p></li><li><div class="redis-lab-command"><code>B → GET study:loop:stock</code></div><p class="redis-lab-expected"><strong>예상: </strong>"10" (준비한 값)</p><p>A는 기다리는 중이지만 B의 별도 연결에서 조회가 처리된다.</p></li><li><div class="redis-lab-command"><code>B → LPUSH study:loop:orders 731</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 1 (빈 목록에 추가하는 경우)</p><p>30초가 지나기 전 B가 값을 넣는다.</p></li><li><div class="redis-lab-command"><code>A의 기존 BLPOP</code></div><p class="redis-lab-expected"><strong>예상: </strong>목록 이름과 "731" 반환</p><p>A가 기다리던 조건이 충족돼 응답을 받을 수 있다.</p></li></ol><div class="redis-lab-conclusion"><p>B의 GET이 A의 BLPOP 종료까지 꼭 기다려야 하는지가 핵심 관찰이다. 정확한 지연 시간은 로컬 상태에 따라 달라진다. 30초를 넘겨 nil을 받았다면 먼저 A 명령부터 다시 보낸다. Redis의 명령 실행이 일반적으로 한 경로에서 직렬화된다고 해서 네트워크 연결 하나가 기다리는 동안 서버 전체가 멈춘다는 뜻은 아니다.</p></div><p class="redis-lab-proof"><strong>실제 확인: A가 BLPOP 대기 중인 상태에서 다른 연결의 GET이 10을 반환했다. B가 731을 LPUSH한 뒤 A에서 목록 이름과 731이 반환됐다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
-<h2 id="lesson-3">각 클라이언트의 소켓</h2>
+<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">연결 3개에서 주문 대기와 조회가 어떻게 처리되는가</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">A: BLPOP 빈 목록 30초</span><span class="redis-diagram-value">Redis는 A를 대기 상태로 기록</span></li><li><span class="redis-diagram-label">B: GET stock</span><span class="redis-diagram-value">준비된 요청이 있으므로 읽어서 처리</span></li><li><span class="redis-diagram-label">C: LPUSH orders 731</span><span class="redis-diagram-value">목록에 요소가 들어옴</span></li><li><span class="redis-diagram-label">A: 대기 해결</span><span class="redis-diagram-value">731을 반환하고 종료</span></li></ol><p class="redis-diagram-note">숫자와 이름은 이해를 위한 예시다.</p></figure>
+<p>A에게 아직 답이 오지 않은 상태에서 B의 GET에 답이 왔다. 명령 2개를 동시에 계산했기 때문이 아니다. A를 기다리는 상태로 남겨 두고 실행 스레드를 다른 명령에 썼기 때문이다. 이 차이를 직접 연결 2개로 확인할 수 있다. 실습에서는 터미널을 2개만 준비하므로 B가 C의 LPUSH 역할도 맡는다.</p>
+<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">터미널 2개로 기다리는 연결을 직접 구분하기</h2><p class="redis-lab-link"><a href="/posts/redis-study-00.html#redis-lab-title">단일 Redis 실습 서버 준비 (00편) →</a></p><p>00편의 테스트 컨테이너를 이용한다. 터미널 A와 B에서 각각 <code>docker exec -it redis-reading-lab redis-cli</code>를 실행한다. 이번에 만든 새 키나 기존에 값이 없는 테스트 목록을 사용한다. 먼저 B에서 <code>SET study:loop:stock 10</code>을 입력한다.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>A → BLPOP study:loop:orders 30</code></div><p class="redis-lab-expected"><strong>예상: </strong>목록이 비었으면 응답 대기</p><p>A에서 명령이 끝나지 않는다.</p></li><li><div class="redis-lab-command"><code>B → GET study:loop:stock</code></div><p class="redis-lab-expected"><strong>예상: </strong>"10" (준비한 값)</p><p>A는 기다리는 중이지만 B의 별도 연결에서 조회가 처리된다.</p></li><li><div class="redis-lab-command"><code>B → LPUSH study:loop:orders 731</code></div><p class="redis-lab-expected"><strong>예상: </strong>(integer) 1 (빈 목록에 추가하는 경우)</p><p>30초가 지나기 전 B가 값을 넣는다.</p></li><li><div class="redis-lab-command"><code>A의 기존 BLPOP</code></div><p class="redis-lab-expected"><strong>예상: </strong>목록 이름과 "731" 반환</p><p>A가 기다리던 조건이 충족돼 응답을 받을 수 있다.</p></li></ol><div class="redis-lab-conclusion"><p>B의 GET이 A의 BLPOP 종료까지 꼭 기다려야 하는지가 핵심 관찰이다. 정확한 지연 시간은 로컬 상태에 따라 달라진다. 30초를 넘겨 nil을 받았다면 먼저 A 명령부터 다시 보낸다. Redis는 대부분의 명령을 메인 스레드에서 한 번에 1개씩 처리한다. 하지만 BLPOP은 리스트가 비어 있을 때 그 연결을 기다리는 목록에 등록하고 메인 스레드가 다른 요청을 처리할 수 있게 한다. 따라서 특정 연결만 기다리는 것과 Redis 서버 전체가 멈추는 것은 다르다.</p></div><p class="redis-lab-proof"><strong>실제 확인: A가 BLPOP 대기 중인 상태에서 다른 연결의 GET이 10을 반환했다. B가 731을 LPUSH한 뒤 A에서 목록 이름과 731이 반환됐다.</strong> <a href="/learning/redis/reading-lab-checks.json">로컬 Redis 7.2.5 검사 기록</a> (Docker 구동이 아니라 따로 빌드한 동일 버전의 로컬 테스트 프로세스로 확인했다.)</p></section>
+<h2 id="lesson-3">Redis는 서로 다른 앱의 통신 연결을 어떻게 관리할까?</h2>
 <p>작업자 A와 고객 B는 각각 Redis로 별도의 TCP 연결을 연다. 운영체제는 각 연결을 소켓(socket)으로 관리한다. Redis는 특정 소켓에서 들어온 요청을 읽고 해당 소켓으로 응답한다.</p>
 <p>리눅스나 macOS에서는 프로그램이 열린 소켓을 구별할 수 있도록 운영체제가 정수 번호를 준다. 파일 디스크립터(file descriptor, fd)라고 부른다. 실제 번호는 운영체제가 정하므로 예를 들어 A가 10번, B가 11번, C가 12번이라고만 가정해 보자.</p>
-<p>연결이 세 개뿐이라면 Redis가 반복해서 10번에 읽을 데이터가 있는지, 11번에 있는지, 12번에 있는지 확인할 수도 있겠다. 그런데 연결이 1,000개이고 그중 지금 명령을 보낸 연결은 두 개뿐일 때, 매번 1,000개를 검사하는 일은 비효율적이다. 반대로 A의 연결에서 새 데이터가 올 때까지 한 곳에서 기다려 버리면 B의 요청을 놓칠 수 있다.</p>
-<h2 id="lesson-4">epoll, kqueue와 이벤트 루프</h2>
+<p>연결이 3개뿐이라면 Redis가 반복해서 10번에 읽을 데이터가 있는지, 11번에 있는지, 12번에 있는지 확인할 수도 있겠다. 그런데 연결이 1,000개이고 그중 지금 명령을 보낸 연결은 2개뿐일 때, 매번 1,000개를 검사하는 일은 비효율적이다. 반대로 A의 연결에서 새 데이터가 올 때까지 한 곳에서 기다려 버리면 B의 요청을 놓칠 수 있다.</p>
+<h2 id="lesson-4">운영체제가 데이터가 도착한 연결을 알려 주는 방식 (epoll, kqueue)</h2>
 <p>운영체제는 어떤 소켓이 읽기 또는 쓰기 준비가 되었는지 알려 줄 수 있다. Linux는 epoll, macOS와 BSD는 kqueue를 사용할 수 있다. 여러 소켓의 준비 상태를 한 곳에서 확인하는 일을 I/O 다중화라고 한다.</p>
 <p>가령 운영체제가 11번 소켓에서 읽을 데이터가 있다고 알려 준다. Redis는 11번 소켓의 바이트를 읽고 GET 명령을 해석해서 메모리의 재고를 조회한다. 준비된 응답은 출력 버퍼(전송을 기다리는 임시 메모리)에 기록한다. 소켓에 바로 쓸 수 있으면 보내고, 일부만 보냈다면 나머지는 다음에 쓸 수 있을 때 이어서 보낸다. 운영체제는 데이터가 읽기 가능한 상태라고 알려 주었을 뿐이다. 실제 명령을 해석하고 실행한 것은 Redis다.</p>
 <p>Redis가 이렇게 준비된 일을 찾아 처리하고 다시 준비된 일을 기다리는 반복 흐름을 이벤트 루프(event loop)라고 한다. 이벤트는 소켓에서 데이터를 읽을 수 있게 되거나 일정 시간이 지나서 처리할 일이 생긴 것처럼 서버가 반응해야 하는 사건이다. 예를 들어 BLPOP의 30초가 지나면 서버는 해당 대기 상태도 끝내야 한다.</p>
@@ -31,9 +31,9 @@
 연결 B  GET stock
 연결 C  LPUSH orders 731</code></pre><section class="try-it" id="lesson-check"><h3>B가 별도 연결 없이 A와 같은 연결의 BLPOP 뒤에 GET을 보내면?</h3><p>답을 선택하면 설명이 나온다.</p><details name="choice" class="choice"><summary>앞선 대기가 끝나야 그 연결의 다음 명령을 처리한다</summary><p><strong>맞습니다.</strong> A가 기다리는 동안에도 다른 연결을 처리할 수 있습니다. 같은 연결의 다음 명령과 구분해야 합니다.</p></details><details name="choice" class="choice"><summary>항상 별도 연결과 똑같이 바로 처리된다</summary><p><strong>다시 생각해 보세요.</strong> 대기 중인 연결 자체는 앞선 명령이 끝나기를 기다립니다. 보통 이런 작업에는 별도 연결을 둡니다.</p></details></section><a class="continue" href="/posts/redis-study-30.html">다음 글 · Redis 문자열 내부 구조: SDS와 바이트 길이 →</a></section><details class="extension" id="lesson-reference"><summary>상세 설명 및 면접 문답</summary><p class="subtitle"><strong>한 연결이 BLPOP으로 기다리는데 다른 연결에서 GET은 왜 될까?</strong></p>
 <p>Redis는 목록을 기다리는 클라이언트를 기록해 두고 다른 연결의 요청을 처리한다. 명령 하나가 실행 스레드를 오래 차지할 때와 다르다.</p>
-<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-11">안전한 로컬 실습: 클라이언트 대기와 서버 진행 분리</a> · <a href="#worked-example">한 연결을 공유하면 어떻게 될까?</a> · <a href="#section-13">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">두 연결에서 순서를 따라가 보자</a></li>
-<li><a href="#section-2">먼저 다섯 단어를 분리하자</a></li>
-<li><a href="#section-3">이벤트 루프의 두 가지 주요 사건</a></li>
+<p class="note">사례와 수치는 학습용 예시다. 실제로 시험한 항목과 Redis 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-11">로컬 실습: BLPOP으로 대기하는 동안 다른 명령이 실행되는지 확인</a> · <a href="#worked-example">한 연결을 공유하면 어떻게 될까?</a> · <a href="#section-13">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">연결 2개에서 순서를 따라가 보자</a></li>
+<li><a href="#section-2">연결, 소켓, 스레드 등 5가지 개념의 차이</a></li>
+<li><a href="#section-3">이벤트 루프의 2가지 주요 사건</a></li>
 <li><a href="#section-4">aeEventLoop 구조체의 저장 정보</a></li>
 <li><a href="#section-5">epoll, kqueue, select는 같은 역할의 다른 창구다</a></li>
 <li><a href="#section-6">GET 한 번이 지나가는 길</a></li>
@@ -41,16 +41,16 @@
 <li><a href="#section-8">싱글 스레드라는 표현을 정확하게 쓰기</a></li>
 <li><a href="#section-9">BLPOP은 왜 다른 클라이언트를 멈추지 않을까?</a></li>
 <li><a href="#section-10">느린 클라이언트와 출력 버퍼</a></li>
-<li><a href="#section-11">안전한 로컬 실습: 클라이언트 대기와 서버 진행 분리</a></li>
+<li><a href="#section-11">로컬 실습: BLPOP으로 대기하는 동안 다른 명령이 실행되는지 확인</a></li>
 <li><a href="#section-12">Java/Spring 설계로 옮기기</a></li>
 <li><a href="#worked-example">한 연결을 공유하면 어떻게 될까?</a></li>
-<li><a href="#section-13">면접 질문과 답변</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">두 연결에서 순서를 따라가 보자</h2>
-</summary><div class="redis-topic-body"><p>A는 빈 목록을 기다리고 B는 상품을 조회한다. 두 클라이언트가 서로 다른 물리 연결을 사용한다고 가정한다.</p>
+<li><a href="#section-13">면접 질문과 답변</a></li></ol></details></aside><details class="redis-topic"><summary><h2 id="section-1">연결 2개에서 순서를 따라가 보자</h2>
+</summary><div class="redis-topic-body"><p>A는 빈 목록을 기다리고 B는 상품을 조회한다. 클라이언트 2개가 서로 다른 물리 연결을 사용한다고 가정한다.</p>
 <table><thead><tr><th scope="col">상황</th><th scope="col">확인할 내용</th></tr></thead><tbody><tr><td>A가 <code>BLPOP jobs 5</code> 전송</td><td>목록이 비어 있어 A의 응답은 보류된다.</td></tr>
 <tr><td>B가 <code>GET</code> product:42 전송</td><td>A가 기다리는 동안에도 B는 결과를 받을 수 있다.</td></tr>
 <tr><td>B가 기한 안에 <code>LPUSH jobs task1</code> 전송</td><td>A가 기다리던 항목을 받아 처리를 시작한다.</td></tr></tbody></table>
 <p>이 장에서는 Redis 7.2 계열의 <code>ae</code> 이벤트 라이브러리를 구체적인 읽기 기준으로 사용한다. 제공된 학습 원문은 <code>redis.c</code>, 고정 배열 형태 등 오래된 코드 모양을 포함한다. 개념은 유용하지만 그 구조체와 함수 이름을 모든 최신 버전의 정확한 구현으로 외우지 않는다. Redis 8 이후 네트워킹 경로도 달라질 수 있으므로 실제 디버깅에서는 배포한 버전의 소스를 연다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-2">먼저 다섯 단어를 분리하자</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-2">연결, 소켓, 스레드 등 5가지 개념의 차이</h2>
 </summary><div class="redis-topic-body"><table>
 <thead>
 <tr>
@@ -88,12 +88,12 @@
 <p>Unix 계열 시스템에서 소켓도 파일 디스크립터로 다룬다. 이벤트 라이브러리의 <strong>파일 이벤트</strong>는 디스크 파일의 내용이 바뀌는지만 감시한다는 뜻이 아니다. 소켓 같은 fd가 읽거나 쓸 준비가 됐는지도 포함하는 용어다.</p>
 <p>TCP는 바이트 스트림이다. SET 명령 하나를 보냈다고 서버의 read 한 번이 그 명령 전체를 정확히 돌려주는 것은 아니다. 명령이 여러 읽기에 나뉠 수 있고 여러 명령이 한 번에 들어올 수도 있다.</p>
 <p>준비 상태와 프로토콜 메시지 경계를 분리해야 Redis의 입력 버퍼가 왜 필요한지 이해된다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-3">이벤트 루프의 두 가지 주요 사건</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-3">이벤트 루프의 2가지 주요 사건</h2>
 </summary><div class="redis-topic-body"><h3>3.1 파일 이벤트</h3>
 <p>소켓에서 읽을 데이터가 생기거나 쓸 공간이 생기면 해당 콜백을 호출한다. listen 소켓이 읽기 준비 상태라면 새 연결을 accept할 수 있다는 뜻이다.</p>
 <p>이미 연결된 소켓이 읽기 준비 상태라면 요청 바이트를 읽을 수 있다는 뜻이다. 같은 “읽기 가능”이지만 소켓 역할에 따라 할 일이 다르다.</p>
 <p>쓰기 준비는 응답 전체를 상대가 받았다는 뜻이 아니다. 로컬 커널의 송신 버퍼에 더 보낼 수 있다는 뜻이다. 네트워크가 느리거나 클라이언트가 읽지 않으면 일부만 전송되고 나머지는 다음 기회로 남을 수 있다.</p>
-<h3>3.2 시간 이벤트</h3>
+<h3>3.2시간 이벤트</h3>
 <p>일정 시간이 지난 뒤 실행할 관리 작업도 필요하다. Redis의 <code>serverCron</code> 같은 주기 작업은 서버 상태를 관리한다. 클라이언트와 메모리, 저장 관련 상태를 점검하는 등 여러 유지 작업도 담당한다. 만료 처리를 포함한 내부 유지 작업은 여러 경로에서 수행될 수 있으므로 모든 작업이 하나의 타이머에서만 일어난다고 단정하지 않는다.</p>
 <p>시간 이벤트는 하드 실시간 예약이 아니다. “100ms 뒤 실행 예정”은 정확히 그 시각에 CPU를 선점해서 실행한다는 뜻이 아니다. 앞의 명령이 오래 실행되면 콜백이 늦어질 수 있다. 이벤트 루프 구조에서는 작업 하나의 최대 실행 시간이 전체 지연에 영향을 준다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-4">aeEventLoop 구조체의 저장 정보</h2>
@@ -121,9 +121,9 @@
 </ul>
 <p><code>epoll_wait</code>가 반환했다고 작업 자체가 완료된 것은 아니다. 그 뒤 Redis가 read/write, 프로토콜 파싱, 명령 실행을 해야 한다. Redis 7.2의 epoll 백엔드는 EPOLLIN/EPOLLOUT 등을 매핑하며 일반적인 설명에서 무조건 edge-triggered라고 가정하면 안 된다.</p>
 <p>실제 등록 플래그를 소스에서 확인한다. <a href="https://github.com/redis/redis/blob/7.2/src/ae_epoll.c">Redis 7.2 ae_epoll.c</a></p>
-<h3>5.1 준비 상태는 힌트이며 재확인이 필요하다</h3>
+<h3>5.1 읽을 데이터가 있다고 통지받아도 다시 확인해야 하는 이유</h3>
 <p>read를 호출했는데 지금은 더 읽을 데이터가 없어 EAGAIN 같은 결과가 나올 수 있다. 비차단 소켓에서는 이 결과를 “서버 고장”으로 보지 않고 다음 준비 알림을 기다리는 흐름으로 처리한다. write도 일부 바이트만 처리할 수 있으므로 남은 위치를 기억해야 한다.</p>
-<p>이런 상태 관리는 이벤트 기반 서버의 핵심이다. 스레드가 함수 안에서 멈춰 기다리는 대신, 자료구조에 진행 상태를 저장하고 다음 이벤트에서 이어간다. 비동기 프로그래밍이 단지 문법이 아니라 상태 관리 방식이라는 점을 보여 준다.</p>
+<p>Redis가 어떤 연결에서 읽을 데이터가 없다고 해서 서버의 스레드가 그 연결만 바라보며 멈춰 기다릴 필요는 없다. 지금까지 어디까지 읽었는지 저장해 두고 다른 연결의 작업을 처리한다. 이후 운영체제가 해당 연결에 새 데이터가 왔다고 알려 주면 남은 위치부터 처리를 계속한다. 이런 방식으로 한 서버가 여러 연결의 요청을 다룰 수 있다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-6">GET 한 번이 지나가는 길</h2>
 </summary><div class="redis-topic-body"><p>아래 흐름은 이해를 위한 단순화다. TLS, I/O threading, 클러스터, 복제, 스크립트 등은 추가 경로를 만든다.</p>
 <pre><code class="language-text">1. 클라이언트가 TCP 연결을 연다.
@@ -138,7 +138,7 @@
 10. 남은 응답은 쓰기 준비 시 이어서 보낸다.
 </code></pre>
 <p>실제 구현은 성능을 위해 응답을 바로 쓰려 하거나, 보류된 쓰기를 모아서 처리하거나, I/O 스레드에 일부 일을 나누는 등 최적화한다. 위 순서를 모든 호출의 정확한 함수 스택이라고 이해하지 않는다. 핵심은 <strong>네트워크 입출력, 명령 해석, 명령 실행, 응답 전송이 서로 다른 단계</strong>라는 점이다. <a href="https://github.com/redis/redis/blob/7.2/src/networking.c">Redis 7.2 networking.c</a></p>
-<p>두 클라이언트가 동시에 데이터를 보냈더라도 전역적으로 “보낸 시간순” 실행을 보증한다고 해석하면 안 된다. 네트워크 도착과 poll 반환, 연결별 버퍼 처리 등 여러 요인이 있다. 단일 연결에서의 프로토콜 순서와 여러 연결 사이의 공정성·전체 순서는 다른 문제다.</p>
+<p>클라이언트 2개가 동시에 데이터를 보냈더라도 전역적으로 “보낸 시간순” 실행을 보증한다고 해석하면 안 된다. 네트워크 도착과 poll 반환, 연결별 버퍼 처리 등 여러 요인이 있다. 단일 연결에서의 프로토콜 순서와 여러 연결 사이의 공정성·전체 순서는 다른 문제다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-7">aeMain과 aeProcessEvents를 읽는 순서</h2>
 </summary><div class="redis-topic-body"><p>소스를 처음 읽을 때 모든 함수를 한 번에 외우려고 하지 않는다. 다음 의사코드를 머리에 두고 분기 조건을 확인한다.</p>
 <pre><code class="language-text">while stop이 아니면:
@@ -156,7 +156,7 @@
 </summary><div class="redis-topic-body"><p>“Redis는 싱글 스레드다”는 표현은 보통 전통적인 핵심 명령 실행 경로가 주로 한 메인 스레드에서 직렬 처리된다는 뜻으로 사용된다. Redis 프로세스 안에 스레드가 하나뿐이라는 뜻은 아니다.</p>
 <p>백그라운드 파일 작업, 비동기 메모리 해제, I/O threading 등이 존재할 수 있다.</p>
 <p>I/O threading은 네트워크 읽기·쓰기 같은 일을 여러 스레드에 분담해 메인 스레드의 부담을 줄이는 데 목적이 있다. 버전과 설정에 따라 파싱 등 분담 범위도 달라질 수 있다. 그러나 <strong>io-threads를 늘렸다고 일반적인 키 변경 명령이 전부 여러 코어에서 독립 병렬 실행되는 것은 아니다.</strong></p>
-<p>그래서 다음 두 문장은 동시에 참일 수 있다.</p>
+<p>그래서 다음 2문장은 동시에 참일 수 있다.</p>
 <ul>
 <li>Redis 프로세스가 여러 코어를 사용한다.</li>
 <li>오래 걸리는 한 명령이 다른 명령의 대기 시간을 늘린다.</li>
@@ -172,7 +172,7 @@
 <p>이때 무조건 연결 수를 늘리면 더 많은 출력 버퍼와 메모리를 소비할 수 있다. 응답 크기를 줄이고 읽는 속도를 높이며 클라이언트 출력 버퍼 제한 정책을 점검한다.</p>
 <p>파이프라인도 너무 깊으면 서버가 응답을 모아 두는 양이 커질 수 있다. 한 번에 많은 명령을 보낸다는 성능 기법은 무한히 크게 할수록 좋은 것이 아니다.</p>
 <p><strong>백프레셔</strong>는 받는 쪽의 처리 능력에 맞춰 보내는 양을 조절하는 개념이다. 시스템 각 단계의 큐가 무한하지 않다는 점을 인정하는 것이다. Redis 연결 풀의 크기만 제한해서는 부족하다. 비동기로 대기 중인 명령 수와 앱의 작업 큐도 함께 제한해야 메모리가 늘고 응답이 오래 지연되는 문제를 막을 수 있다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-11">안전한 로컬 실습: 클라이언트 대기와 서버 진행 분리</h2>
+</div></details><details class="redis-topic"><summary><h2 id="section-11">로컬 실습: BLPOP으로 대기하는 동안 다른 명령이 실행되는지 확인</h2>
 </summary><div class="redis-topic-body"><p>이 실습은 실제 실행 결과가 아니라 <strong>기대 관찰을 안내하는 절차</strong>다. 데이터가 없는 로컬 실습 인스턴스를 <code>127.0.0.1:16379</code>에 실행한다. 운영 서버에는 적용하지 않는다.</p>
 <pre><code class="language-bash">umask 077
 LAB=$(mktemp -d)
@@ -211,7 +211,7 @@ result.thenAccept(value -&gt; {
 <details class="question"><summary>Redis는 한 스레드로 어떻게 많은 연결을 처리하나요?</summary><div class="answer">
 
 <p>많은 연결은 대부분 데이터가 오기를 기다린다. 이벤트 루프는 준비된 fd를 OS에서 받아 해당 작업만 처리하므로 연결마다 대기 스레드를 만들 필요가 없다. 비차단 소켓과 연결별 상태 버퍼가 이 구조를 가능하게 한다.</p>
-<p>하지만 작업 한 건의 계산 시간이 길면 다른 작업의 대기가 늘 수 있다. 연결 수를 효율적으로 다룬다는 사실이 무한 처리량을 뜻하지 않는다. 네트워크 대기와 실제 명령 계산을 분리해서 설명해야 한다.</p>
+<p>하지만 작업 1건의 계산 시간이 길면 다른 작업의 대기가 늘 수 있다. 연결 수를 효율적으로 다룬다는 사실이 무한 처리량을 뜻하지 않는다. 네트워크 대기와 실제 명령 계산을 분리해서 설명해야 한다.</p>
 </div></details>
 
 <details class="question"><summary>읽기 가능 이벤트가 오면 명령 전체가 도착한 것인가요?</summary><div class="answer">
@@ -246,7 +246,7 @@ result.thenAccept(value -&gt; {
 
 <details class="question"><summary>한 스레드가 명령을 직렬 실행하면 GET 후 SET도 원자적인가요?</summary><div class="answer">
 
-<p>별도 요청 두 개는 자동으로 하나의 원자적 작업이 되지 않는다. GET과 SET 사이에 다른 클라이언트 명령이 실행될 수 있다. 직렬 실행은 각 명령의 실행 경로를 이해하는 데 도움이 되지만 여러 명령의 업무 원자성을 보장하지 않는다.</p>
+<p>별도 요청 2개는 자동으로 하나의 원자적 작업이 되지 않는다. GET과 SET 사이에 다른 클라이언트 명령이 실행될 수 있다. 직렬 실행은 각 명령의 실행 경로를 이해하는 데 도움이 되지만 여러 명령의 업무 원자성을 보장하지 않는다.</p>
 <p>필요하면 원자적 단일 명령, 트랜잭션과 WATCH, 스크립트 등 적절한 수단을 선택한다. 어떤 범위가 원자적인지 요청 단위로 설명해야 한다.</p>
 </div></details>
 

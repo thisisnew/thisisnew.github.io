@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="배열 인덱스 검사에서 예외가 발생했을 때 JVM이 catch를 찾는 과정과 명령어를 따라갑니다."><title>JVM 06 · 바이트코드와 예외 처리: 배열 범위 오류가 발생하면 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 06 / 16 · 예외 처리 · Java 21</p><h1>바이트코드와 예외 처리: 배열 범위 오류가 발생하면</h1><p class="lead">배열 인덱스 검사에서 예외가 발생했을 때 JVM이 catch를 찾는 과정과 명령어를 따라갑니다.</p></header><article><section class="walk beginner"><pre><code>int first(int[] items) {
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="배열 인덱스 검사에서 예외가 발생했을 때 JVM이 catch를 찾는 과정과 명령어를 따라갑니다."><title>JVM 06 · 바이트코드와 예외 처리: 배열 범위 오류가 발생하면 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-06.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 06 / 16 · 예외 처리 · Java 21</p><h1>바이트코드와 예외 처리: 배열 범위 오류가 발생하면</h1><p class="lead">Java에서 배열(array)은 같은 종류의 여러 값을 순서대로 담아 두는 자료구조입니다. 배열의 첫 번째 값은 인덱스 0으로 접근합니다. 길이가 0인 빈 배열에는 아무 값도 없으므로 0번째 값을 요청하는 코드가 실행되면 오류가 발생합니다.</p><p>JVM은 정상적으로 수행할 수 없는 상황을 예외(exception)라는 객체와 제어 흐름으로 표현합니다. 프로그램에 예외를 처리하는 catch가 있다면 해당 예외를 처리할 코드를 찾고 실행을 이어갈 수 있습니다. 그 과정이 클래스 파일의 바이트코드에 어떻게 표현되는지 확인해 보겠습니다.</p></header><article><section class="walk beginner"><pre><code>int first(int[] items) {
     return items[0];
 }</code></pre><p>배열에는 값을 순서대로 저장할 수 있습니다. 인덱스는 위치를 나타내는 번호이고 첫 값은 0번입니다. [7, 9]의 0번 인덱스는 7을 읽습니다.</p><h3><span class="seq">1</span> 배열 길이와 인덱스</h3>
 <pre><code>try {
@@ -12,7 +12,7 @@
 <h3><span class="seq">2</span> 예외가 발생하는 명령</h3>
 <p>JVM은 범위를 벗어난 배열 접근을 발견해 <code>ArrayIndexOutOfBoundsException</code>을 발생시킵니다. first는 값을 반환하지 못하므로 n 대입과 그 다음 출력도 실행하지 않습니다.</p>
 <h3><span class="seq">3</span> catch로 이동</h3>
-<p>first 안에 예외를 처리하는 코드가 없으니 JVM은 호출한 메서드에서 해당 예외를 잡는 곳을 찾습니다. 예시의 try 범위에는 대응하는 catch가 있어 empty를 출력합니다.</p><p class="lesson-end"><code>try</code>는 예외를 처리할 코드의 범위를 지정하고 <code>catch</code>는 특정 예외가 발생했을 때 실행할 코드를 지정합니다. 예외가 나면 실행 순서가 바뀝니다.</p><section class="try-it"><h3>new int[0] 대신 new int[1]을 넘기면?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>0이 찍힌다</summary><p><strong>정답: </strong>정수 칸이 한 개 생깁니다. 처음 값은 0이므로 0번 칸을 정상적으로 읽습니다.</p></details><details name="choice" class="choice"><summary>empty가 찍힌다</summary><p><strong>설명: </strong>값을 따로 넣지 않아도 칸은 있습니다. 정수 배열은 새로 만든 칸에 0이 들어 있습니다.</p></details></section><a class="continue" href="jvm-study-07.html">다음 글 · 클래스 파일 구조와 상수 풀: 메서드 참조를 읽는 법 →</a></section><details class="extension"><summary>실습 및 추가 설명 (06편)</summary><p class="shortcuts"><a href="#section-3">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">배열 접근과 예외 처리</h2><pre><code>static int first(int[] values) {
+<p>first 안에 예외를 처리하는 코드가 없으니 JVM은 호출한 메서드에서 해당 예외를 잡는 곳을 찾습니다. 예시의 try 범위에는 대응하는 catch가 있어 empty를 출력합니다.</p><p class="lesson-end"><code>try</code>는 예외를 처리할 코드의 범위를 지정하고 <code>catch</code>는 특정 예외가 발생했을 때 실행할 코드를 지정합니다. 예외가 나면 실행 순서가 바뀝니다.</p><section class="try-it"><h3>new int[0] 대신 new int[1]을 넘기면?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>0이 찍힌다</summary><p><strong>정답: </strong>정수 칸이 1개 생깁니다. 처음 값은 0이므로 0번 칸을 정상적으로 읽습니다.</p></details><details name="choice" class="choice"><summary>empty가 찍힌다</summary><p><strong>설명: </strong>값을 따로 넣지 않아도 칸은 있습니다. 정수 배열은 새로 만든 칸에 0이 들어 있습니다.</p></details></section><a class="continue" href="jvm-study-07.html">다음 글 · 클래스 파일 구조와 상수 풀: 메서드 참조를 읽는 법 →</a></section><details class="extension"><summary>실습 및 추가 설명 (06편)</summary><p class="shortcuts"><a href="#section-3">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">배열 접근과 예외 처리</h2><pre><code>static int first(int[] values) {
     return values[0];
 }</code></pre>
 <p><code>first(new int[]{7, 9})</code>를 호출하면 길이가 2라서 0번과 1번을 읽을 수 있습니다. 0번에 든 7이 돌아옵니다. 같은 메서드에 이번에는 길이가 0인 배열을 넘깁니다.</p>
@@ -116,13 +116,13 @@ javap -c -v -p Deep06
 <p>checkcast가 객체의 종류를 String으로 바꾸는 것은 아닙니다. 실제 객체가 String으로 사용 가능한지 검사합니다. null은 참조 cast를 통과할 수 있지만 뒤에서 메서드를 호출하면 NullPointerException이 발생할 수 있습니다. 캐스팅 성공과 null이 아님은 다른 조건입니다.</p>
 <h3>장애 로그에서 지목한 줄을 해석하기</h3>
 <p>raw type이나 검사되지 않은 변환으로 List에 Integer를 넣었다면 소스에 명시적인 <code>(String)</code>이 없어도 first의 get 호출 줄에서 ClassCastException이 날 수 있습니다. 컴파일러가 넣은 checkcast가 그 줄에 매핑되어 있기 때문입니다. 그래서 “내 코드에는 cast가 없는데 왜 캐스팅 에러인가?”라는 질문은 javap와 LineNumberTable로 풀 수 있습니다.</p>
-<p>실제 장애를 조사할 때는 로컬에서 다시 컴파일한 class가 아니라 문제가 난 JAR에서 추출한 class를 봅니다. 생성된 프록시나 에이전트가 런타임에 변환한 코드라면 디스크의 class와 실행 중 class가 다를 수도 있습니다. javap 결과는 <strong>그 명령에 제공한 바이너리</strong>에 대한 증거이지 모든 런타임 변환까지 자동 반영하는 것은 아닙니다.</p>
+<p>운영 서버에서 오류가 났다면 내 컴퓨터에서 새로 컴파일한 파일보다 실제 배포한 JAR(클래스 파일들을 묶어 놓은 파일)에서 문제 클래스를 찾아야 합니다. 라이브러리가 대신 만든 객체(프록시)나 실행 중 코드를 바꾸는 에이전트가 있으면 디스크의 클래스 파일과 JVM이 실행하는 코드가 달라질 수도 있습니다. <code>javap</code>는 해당 명령에 전달한 .class 파일을 분석할 뿐 실행 중 변경된 코드까지 저절로 찾아 주는 것은 아닙니다.</p>
 <h3>바이트코드로 성능을 단정하지 않기</h3>
-<p>명령이 다섯 개라서 CPU 명령도 다섯 개이고 다른 메서드보다 다섯 배 느리다는 식으로 읽으면 안 됩니다. HotSpot JIT는 실제 타입 정보를 이용해 호출을 인라인하고 불필요한 검사를 제거할 수 있습니다. 먼저 javap로 타입과 제어 흐름을 이해합니다. 성능을 판단하려면 그다음 JIT 결과와 프로파일을 보고, 실제 부하에서 측정해야 합니다.</p>
+<p>명령이 5개라서 CPU 명령도 5개이고 다른 메서드보다 5배 느리다는 식으로 읽으면 안 됩니다. HotSpot JIT는 실제 타입 정보를 이용해 호출을 인라인하고 불필요한 검사를 제거할 수 있습니다. 먼저 javap로 타입과 제어 흐름을 이해합니다. 성능을 판단하려면 그다음 JIT 결과와 프로파일을 보고, 실제 부하에서 측정해야 합니다.</p>
 <details class="question"><summary>심화 면접. List&lt;String&gt;에서 get하는 코드에도 런타임 타입 검사가 있나요?</summary><div class="answer"><p><strong>답변:</strong> 이 예제처럼 소거된 get의 반환 Object를 String으로 사용하는 곳에는 컴파일러가 checkcast를 넣을 수 있습니다. 제네릭의 컴파일 시 검사는 큰 도움이 되지만 raw type과 unchecked 변환으로 타입 안전성을 깨면 실행 중 실패할 수 있습니다.</p><p><strong>조사:</strong> 실제 class의 descriptor, checkcast 위치, LineNumberTable을 연결하고 타입 오염이 발생한 입력 경로를 찾겠습니다. 실패 줄에서 단순히 catch하는 것은 잘못 들어간 데이터의 원인을 제거하지 못합니다.</p><p><strong>한계:</strong> checkcast 존재만으로 실제 실행 비용을 단정하지 않습니다. JIT가 증명 가능한 조건에서 검사를 최적화할 수 있기 때문입니다.</p></div></details>
 
 <p>추가 근거: <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.6">JLS 타입 소거</a>, <a href="https://docs.oracle.com/en/java/javase/21/docs/specs/man/javap.html">javap 도구</a>.</p>
-</section></details><h2 id="case-study">컴파일러가 넣은 checkcast 명령</h2><p class="companion"><a href="#section-11">Deep06.java 코드 보기</a></p>
+</section></details><h2 id="case-study">객체가 원하는 타입인지 JVM이 검사하는 명령 (checkcast)</h2><p class="companion"><a href="#section-11">Deep06.java 코드 보기</a></p>
 <p><code>Deep06</code>에서 문자열 목록의 첫 원소를 꺼내는 줄을 찾으세요. 소스에는 String으로 바꾸라는 코드가 없어도 <code>javap -c -p Deep06</code>을 보면 List.get 호출 뒤에 <code>checkcast</code>가 보입니다.</p>
 <p>컴파일한 get의 반환 형식은 Object입니다. 호출부에서는 그 결과를 String으로 써야 하니 컴파일러가 검사를 넣었습니다. 반대로 결과를 Object 변수에 그대로 받도록 고쳐 다시 컴파일하면 이 위치에서 String인지 검사할 이유가 사라집니다.</p>
 <details class="question"><summary>지역변수 이름이 출력되지 않으면 어떤 옵션을 확인할까요?</summary><div class="answer"><p>javac -g로 디버그 정보를 넣고 <code>javap -l -p</code>로 표를 확인합니다. -v는 상수 풀과 Code 속성까지 보여 줍니다. 이미 빠진 변수명이나 소스 주석을 javap가 되살릴 수는 없습니다.</p></div></details>
@@ -192,7 +192,7 @@ javap -c -v -p Deep06
 </tr>
 </tbody></table>
 <p>Java 소스의 모든 메서드 호출이 invokevirtual은 아닙니다. Java 21의 문자열 연결에는 invokedynamic이 보일 수 있습니다. 람다도 관련 메커니즘을 사용하지만 “invokedynamic은 람다 전용”이라고 할 수 없습니다. class 파일의 <code>BootstrapMethods</code> 속성을 함께 보아야 연결 방식을 추적할 수 있습니다.</p>
-<p>이 표는 명령의 일반적 용도를 이해하기 위한 것입니다. 정확한 대상 선택과 접근 규칙은 각 명령과 JVMS 해석·메서드 선택 절을 확인해야 합니다. JIT는 해당 의미를 유지하면서 호출을 인라이닝할 수도 있습니다.</p>
+<p>이 표는 JVM의 각 호출 명령이 주로 어떤 메서드를 호출하는 데 쓰이는지 설명합니다. 실제로 어느 클래스의 메서드를 선택하는지는 상속 관계, 호출할 메서드의 이름과 타입, 접근 권한 등의 규칙으로 결정됩니다. JIT는 실행 중에 해당 메서드의 코드를 호출한 쪽에 포함(인라이닝)해도 프로그램에서 기대한 호출 결과는 유지해야 합니다.</p>
 </section></details><details class="topic" id="section-6"><summary>배열 초기화를 명령으로 따라가기</summary><section>
 <p><code>int[] values = {box.read(), 9}</code>는 배열을 만들고 각 원소를 채우는 동작입니다. <code>newarray int</code>는 기본형 int 배열을 만들고, <code>iastore</code>는 인덱스 위치에 int를 저장합니다. 배열 참조·인덱스·값이 필요하므로 단순히 값 하나만 스택에 있으면 되는 명령이 아닙니다.</p>
 <p><code>first</code>에는 보통 <code>aload_0</code>, <code>iconst_0</code>, <code>iaload</code>, <code>ireturn</code>이 있습니다. 배열 참조를 올리고 인덱스 0을 올린 뒤 원소를 읽습니다. 참조가 null이면 <code>NullPointerException</code>, 길이가 0이면 범위 오류가 발생합니다. 참조 배열은 <code>anewarray</code>, <code>aaload</code>, <code>aastore</code> 등 다른 명령을 사용합니다. 배열 자체도 객체이며 <code>length</code>는 별도 <code>arraylength</code> 명령으로 읽습니다.</p>
@@ -208,11 +208,11 @@ javap -c -v -p Deep06
 <p>finally는 JVM의 'finally 명령 하나'로 전부 실행되는 기능이 아닙니다. javac는 정상 경로와 예외 경로에 필요한 정리 동작과 예외 처리 표를 구성합니다.</p>
 <p>try-with-resources에서는 닫는 중 예외가 발생했을 때 원래 예외와 suppressed 예외를 다루는 코드도 생길 수 있습니다. 명령이 길어졌다고 자동으로 나쁜 코드가 된다는 뜻은 아닙니다.</p>
 <p>javap 출력은 메서드 descriptor부터 읽어 보세요. 정상 경로에서 어떤 입력을 받아 어떤 결과를 내는지 따라간 뒤, 분기 대상을 확인합니다. 그다음 예외 표와 상수 풀을 살펴보면 됩니다. 처음부터 verbose 출력의 모든 #번호를 외우려 하면 실제 제어 흐름을 놓치기 쉽습니다.</p>
-<details class="question"><summary>심화 Q. 소스 한 줄에서 예외가 났다면 명령도 한 개만 조사하면 되나요?</summary><div class="answer"><p>한 줄에 객체 생성·메서드 호출·배열 접근 등이 함께 있을 수 있습니다. LineNumberTable은 명령과 소스의 대략적 연결을 제공하므로 같은 줄에 여러 실패 지점이 있을 수 있습니다.</p><p>긴 표현식을 나누어 재현하거나 예외 메시지·호출 스택·바이트코드 범위를 함께 확인해야 합니다. 줄 번호 하나를 실제 CPU 명령 하나로 해석하지 않습니다.</p></div></details>
+<details class="question"><summary>심화 Q. 소스 한 줄에서 예외가 났다면 명령도 1개만 조사하면 되나요?</summary><div class="answer"><p>한 줄에 객체 생성·메서드 호출·배열 접근 등이 함께 있을 수 있습니다. LineNumberTable은 명령과 소스의 대략적 연결을 제공하므로 같은 줄에 여러 실패 지점이 있을 수 있습니다.</p><p>긴 표현식을 나누어 재현하거나 예외 메시지·호출 스택·바이트코드 범위를 함께 확인해야 합니다. 줄 번호 하나를 실제 CPU 명령 하나로 해석하지 않습니다.</p></div></details>
 
 </section></details><details class="topic" id="section-10"><summary>javap 출력의 descriptor, Code, Exception table</summary><section>
 <p>메서드의 <strong>이름과 descriptor</strong>부터 확인한 다음 <strong>Code의 명령 목록</strong>을 읽고 명령이 가리키는 <strong>상수 풀 항목</strong>을 찾습니다. 마지막으로 예외 처리 표와 디버그 정보를 확인합니다. descriptor는 인자와 반환 타입을 나타냅니다. <code>()V</code>는 인자 없는 void 메서드, <code>(I)I</code>는 int 하나를 받아 int를 반환하는 메서드입니다.</p>
-<p>명령 앞의 <code>0:</code>, <code>1:</code>, <code>4:</code>는 Java 소스의 줄 번호가 아닙니다. 해당 메서드의 Code 안에서 명령이 놓인 바이트 위치를 뜻합니다. 명령 길이가 모두 같지 않으므로 숫자가 한 칸씩 증가하지 않을 수 있습니다. <code>#7</code>, <code>#12</code> 같은 표기는 별도로 상수 풀의 항목 번호입니다. 오프셋과 상수 풀 번호를 같은 주소라고 해석하면 호출 대상을 잘못 찾게 됩니다.</p>
+<p>명령 앞의 <code>0:</code>, <code>1:</code>, <code>4:</code>는 Java 소스의 줄 번호가 아닙니다. 해당 메서드의 Code 안에서 명령이 놓인 바이트 위치를 뜻합니다. 명령 길이가 모두 같지 않으므로 숫자가 1칸씩 증가하지 않을 수 있습니다. <code>#7</code>, <code>#12</code> 같은 표기는 별도로 상수 풀의 항목 번호입니다. 오프셋과 상수 풀 번호를 같은 주소라고 해석하면 호출 대상을 잘못 찾게 됩니다.</p>
 <h3>new와 dup를 손으로 따라가기</h3>
 <p><code>new Box(7)</code>의 대표적인 명령 흐름을 단순화해 보겠습니다. 실제 상수 풀 번호와 오프셋은 빌드에 따라 달라집니다.</p>
 <table>

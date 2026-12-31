@@ -4,8 +4,8 @@
   "lessons": [
     {
       "lesson": 1,
-      "title": "MySQL 입문: 서버, 연결, 트랜잭션과 SQL 실행",
-      "body_chars": 12455,
+      "title": "MySQL 입문: 데이터베이스는 어떻게 저장하고 조회할까?",
+      "body_chars": 13208,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/docker-mysql-getting-started.html",
@@ -17,8 +17,8 @@
     },
     {
       "lesson": 2,
-      "title": "MySQL 계정과 권한: 접근 가능한 사용자와 작업 제한하기",
-      "body_chars": 12093,
+      "title": "MySQL 계정과 권한: 누가 어떤 데이터를 읽고 바꿀 수 있을까?",
+      "body_chars": 12597,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/account-names.html",
@@ -33,8 +33,8 @@
     },
     {
       "lesson": 3,
-      "title": "InnoDB 페이지와 버퍼 풀: DB가 메모리를 사용하는 방식",
-      "body_chars": 12038,
+      "title": "InnoDB는 데이터를 어떻게 읽을까? 페이지와 버퍼 풀",
+      "body_chars": 12492,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/innodb-buffer-pool.html",
@@ -48,8 +48,8 @@
     },
     {
       "lesson": 4,
-      "title": "InnoDB 로그와 커밋: redo, undo, binlog와 장애 복구",
-      "body_chars": 12060,
+      "title": "MySQL 서버가 꺼져도 데이터를 지키는 방법: redo, undo, binlog",
+      "body_chars": 12491,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/innodb-redo-log.html",
@@ -63,8 +63,8 @@
     },
     {
       "lesson": 5,
-      "title": "MySQL 트랜잭션과 MVCC: 격리 수준, 읽기 버전, 동시 갱신",
-      "body_chars": 11944,
+      "title": "트랜잭션과 MVCC: 여러 사람이 동시에 주문하면 어떻게 될까?",
+      "body_chars": 12486,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/innodb-multi-versioning.html",
@@ -77,8 +77,8 @@
     },
     {
       "lesson": 6,
-      "title": "InnoDB 잠금과 데드락: 레코드, 갭, 넥스트키",
-      "body_chars": 11617,
+      "title": "InnoDB 잠금과 데드락: 왜 다른 SQL이 끝날 때까지 기다릴까?",
+      "body_chars": 12140,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/innodb-locking.html",
@@ -92,8 +92,8 @@
     },
     {
       "lesson": 7,
-      "title": "InnoDB B-tree 인덱스: 기본 키와 보조 인덱스",
-      "body_chars": 11589,
+      "title": "MySQL 인덱스: B-tree, 기본 키와 보조 인덱스의 구조",
+      "body_chars": 12484,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/innodb-index-types.html",
@@ -106,8 +106,8 @@
     },
     {
       "lesson": 8,
-      "title": "MySQL 복합 인덱스: 검색 범위, 정렬, 커버링",
-      "body_chars": 12603,
+      "title": "MySQL 복합 인덱스: 열의 순서가 검색 속도에 미치는 영향",
+      "body_chars": 13310,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/multiple-column-indexes.html",
@@ -121,8 +121,8 @@
     },
     {
       "lesson": 9,
-      "title": "MySQL 옵티마이저: 통계와 조인 순서로 실행 계획 선택",
-      "body_chars": 12016,
+      "title": "MySQL 옵티마이저: SQL을 실행할 방법은 어떻게 고를까?",
+      "body_chars": 12713,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/optimizer-statistics.html",
@@ -135,8 +135,8 @@
     },
     {
       "lesson": 10,
-      "title": "MySQL 실행 계획 읽기: EXPLAIN과 EXPLAIN ANALYZE",
-      "body_chars": 11720,
+      "title": "느린 SQL을 찾는 방법: EXPLAIN과 EXPLAIN ANALYZE",
+      "body_chars": 12002,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/explain.html",
@@ -147,8 +147,8 @@
     },
     {
       "lesson": 11,
-      "title": "InnoDB 데이터 압축: 테이블 압축과 페이지 압축",
-      "body_chars": 11526,
+      "title": "InnoDB 압축: 디스크 공간을 줄이면 조회도 빨라질까?",
+      "body_chars": 11947,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/innodb-table-compression.html",
@@ -162,8 +162,8 @@
     },
     {
       "lesson": 12,
-      "title": "MySQL 저장 암호화와 백업: keyring, 시점 복구, 복원 검증",
-      "body_chars": 12918,
+      "title": "MySQL 암호화와 백업: 저장된 데이터를 보호하고 복원하는 방법",
+      "body_chars": 13380,
       "questions": 12,
       "sources": [
         "https://dev.mysql.com/doc/refman/8.0/en/innodb-data-encryption.html",

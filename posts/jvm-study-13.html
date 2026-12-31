@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="G1 리전 크기, 휴먼거스 객체, GC 전후 로그의 숫자를 구분해 메모리 사용량을 읽습니다."><title>JVM 13 · G1 GC 로그: Humongous 리전 수와 큰 객체 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 13 / 16 · G1과 리전 · Java 21</p><h1>G1 GC 로그: Humongous 리전 수와 큰 객체</h1><p class="lead">G1 리전 크기, 휴먼거스 객체, GC 전후 로그의 숫자를 구분해 메모리 사용량을 읽습니다.</p></header><article><section class="walk beginner"><pre><code>Humongous regions: 68-&gt;8</code></pre><p>GC 로그의 Humongous regions: 68-&gt;8은 큰 객체가 차지한 리전 수가 GC 전 68개, 후 8개였음을 나타냅니다. 로그에는 객체 개수가 아니라 리전 개수가 표시됩니다.</p><h3><span class="seq">1</span> 리전 크기와 Humongous 기준</h3>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="G1 리전 크기, Humongous(큰 객체), GC 전후 로그의 숫자를 구분해 메모리 사용량을 읽습니다."><title>JVM 13 · G1 GC 로그: Humongous 리전 수와 큰 객체 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-13.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 13 / 16 · G1과 리전 · Java 21</p><h1>G1 GC 로그: Humongous 리전 수와 큰 객체</h1><p class="lead">G1은 JVM의 힙(객체가 저장되는 메모리)을 일정한 크기의 구역인 리전(Region)으로 나누어 관리하는 GC 방식입니다. 큰 배열이나 사진 데이터처럼 실제 객체 크기가 리전 크기의 절반을 넘어서는 객체는 Humongous 객체라는 특별한 유형으로 처리될 수 있습니다.</p><p>GC 로그의 Humongous regions: 68-&gt;8은 어떤 시점에 큰 객체들이 차지한 리전 수가 68개였고 GC 이후 8개가 되었다는 뜻입니다. 이는 객체 수의 변화를 직접 표시하는 수치가 아닙니다. 리전 하나의 크기와 객체가 몇 리전에 걸쳐 저장되었는지도 함께 살펴보겠습니다.</p></header><article><section class="walk beginner"><pre><code>Humongous regions: 68-&gt;8</code></pre><p>이제 이 숫자가 실제 사진 배열의 크기와 어떻게 연결되는지 1MiB 리전부터 계산해 보겠습니다.</p><h3><span class="seq">1</span> 리전 크기와 Humongous 기준</h3>
 <p>G1은 힙을 일정 크기의 리전(Region)으로 나눠 관리합니다. 실습의 리전은 1,024KiB, 사진을 담은 배열은 700KiB입니다. KiB는 1,024바이트 단위입니다.</p>
 <p>이 실습에서는 리전의 절반인 512KiB보다 큰 700KiB 배열을 Humongous 객체로 처리합니다. 사진 하나가 리전 하나를 차지합니다. 정확한 경계는 객체 헤더, 정렬, HotSpot 구현을 확인해야 합니다.</p>
 <h3><span class="seq">2</span> 사진을 새 것으로 바꾼다</h3>
-<p>아홉 번째 사진이 들어오면 보관 목록에서 처음 사진을 제외합니다. 목록에는 여전히 8장뿐이지만 GC가 처음 사진의 공간을 회수하기 전에는 9장 분량의 리전이 남을 수 있습니다.</p>
+<p>9번째 사진이 들어오면 보관 목록에서 처음 사진을 제외합니다. 목록에는 여전히 8장뿐이지만 GC가 처음 사진의 공간을 회수하기 전에는 9장 분량의 리전이 남을 수 있습니다.</p>
 <h3><span class="seq">3</span> GC 전후 리전 수</h3>
-<p>같은 방식으로 사진 68장이 할당된 뒤 최근 8장만 도달 가능한 상태가 됐다고 가정합니다. 나머지의 리전을 회수하면 GC 전 68개, 후 8개가 됩니다.</p><p class="lesson-end">이 예제의 배열은 객체 하나가 리전 하나를 차지합니다. 더 큰 배열은 연속된 리전 여러 개를 차지할 수 있으므로 GC 로그의 리전 수를 객체 수로 해석하면 안 됩니다.</p><section class="try-it"><h3>사진 한 장이 두 구역을 쓴다면 사진 8장을 보관하는 데 몇 구역이 필요할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>8구역</summary><p><strong>설명: </strong>한 장이 두 구역을 쓰므로 사진 수에 2를 곱합니다.</p></details><details name="choice" class="choice"><summary>16구역</summary><p><strong>정답: </strong>8장에 두 구역씩입니다. 로그의 숫자만 보고 사진이 몇 장인지 단정할 수 없는 이유입니다.</p></details></section><a class="continue" href="jvm-study-14.html">다음 글 · JIT 컴파일: 워밍업과 인라이닝 →</a></section><details class="extension"><summary>실습 및 추가 설명 (13편)</summary><p class="shortcuts"><a href="#section-8">실습 코드</a> · <a href="#section-12">심화 실습</a> · <a href="#section-13">면접 문답</a></p><section class="walk"><h2 id="section-2">G1 리전과 Humongous 객체</h2><p>G1은 자바 힙을 같은 크기의 구역으로 나눠 관리합니다. 구역 하나를 <strong>리전</strong>이라고 부릅니다. 이 예제에서는 리전의 절반인 512KiB보다 큰 700KiB 배열을 Humongous로 처리합니다. 정확한 경계는 객체 헤더와 정렬, HotSpot 구현에 따라 확인해야 합니다.</p>
+<p>같은 방식으로 사진 68장이 할당된 뒤 최근 8장만 도달 가능한 상태가 됐다고 가정합니다. 나머지의 리전을 회수하면 GC 전 68개, 후 8개가 됩니다.</p><p class="lesson-end">이 예제의 배열은 객체 하나가 리전 하나를 차지합니다. 더 큰 배열은 연속된 리전 여러 개를 차지할 수 있으므로 GC 로그의 리전 수를 객체 수로 해석하면 안 됩니다.</p><section class="try-it"><h3>사진 1장이 구역 2개를 쓴다면 사진 8장을 보관하는 데 몇 구역이 필요할까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>8구역</summary><p><strong>설명: </strong>1장이 구역 2개를 쓰므로 사진 수에 2를 곱합니다.</p></details><details name="choice" class="choice"><summary>16구역</summary><p><strong>정답: </strong>8장에 구역 2개씩입니다. 로그의 숫자만 보고 사진이 몇 장인지 단정할 수 없는 이유입니다.</p></details></section><a class="continue" href="jvm-study-14.html">다음 글 · JIT 컴파일: 워밍업과 인라이닝 →</a></section><details class="extension"><summary>실습 및 추가 설명 (13편)</summary><p class="shortcuts"><a href="#section-8">실습 코드</a> · <a href="#section-12">심화 실습</a> · <a href="#section-13">면접 문답</a></p><section class="walk"><h2 id="section-2">G1 리전과 Humongous 객체</h2><p>G1은 자바 힙을 같은 크기의 구역으로 나눠 관리합니다. 구역 하나를 <strong>리전</strong>이라고 부릅니다. 이 예제에서는 리전의 절반인 512KiB보다 큰 700KiB 배열을 Humongous로 처리합니다. 정확한 경계는 객체 헤더와 정렬, HotSpot 구현에 따라 확인해야 합니다.</p>
 <table class="steps"><thead><tr><th>리전 크기</th><th>절반</th><th>700KiB 배열의 분류</th></tr></thead><tbody><tr><td>1MiB</td><td>512KiB</td><td>큰 객체</td></tr><tr><td>2MiB</td><td>1,024KiB</td><td>일반 객체</td></tr></tbody></table>
 <p>배열에는 길이 같은 부가 정보도 들어갑니다. 이 예제는 경계에서 충분히 떨어져 있어서 그 크기를 포함해도 표의 결과가 같습니다.</p>
 <h3>1MiB에서 남은 324KiB는 누가 쓸까?</h3>
 <p>큰 객체는 전용 리전의 시작부터 배치됩니다. 데이터만 빼면 1,024에서 700을 뺀 324KiB가 남습니다. 이 중 일부는 배열 자체의 부가 정보가 차지하고 나머지 꼬리 공간에는 다른 객체를 채워 넣을 수 없습니다.</p>
 <pre><code>Humongous regions: 68-&gt;8</code></pre>
-<p>왼쪽은 수집 전, 오른쪽은 수집 후의 리전 수입니다. 실습은 배열을 240번 만들면서 최근 8개를 계속 보관합니다. 새 배열로 덮어쓴 예전 배열들은 다른 참조가 없다면 회수할 수 있습니다. 수집 시점에 따라 양쪽 숫자는 달라질 수 있습니다.</p><details class="check"><summary>60개가 줄었으니 큰 객체 60개를 회수한 걸까?</summary><p>한 객체가 여러 리전을 차지할 수 있습니다. 예를 들어 1MiB 리전에서 1.5MiB 배열 하나를 회수하면 두 리전이 빕니다. 운영 로그에서는 리전 크기와 실제 할당한 객체의 크기를 함께 확인해야 합니다.</p></details></section><h2 id="practice">실습: 리전 크기와 GC 로그</h2><details class="topic" id="section-8"><summary>Region 크기를 고정한 로컬 실습</summary><section>
+<p>왼쪽은 수집 전, 오른쪽은 수집 후의 리전 수입니다. 실습은 배열을 240번 만들면서 최근 8개를 계속 보관합니다. 새 배열로 덮어쓴 예전 배열들은 다른 참조가 없다면 회수할 수 있습니다. 수집 시점에 따라 양쪽 숫자는 달라질 수 있습니다.</p><details class="check"><summary>60개가 줄었으니 큰 객체 60개를 회수한 걸까?</summary><p>한 객체가 여러 리전을 차지할 수 있습니다. 예를 들어 1MiB 리전에서 1.5MiB 배열 하나를 회수하면 리전 2개가 빕니다. 운영 로그에서는 리전 크기와 실제 할당한 객체의 크기를 함께 확인해야 합니다.</p></details></section><h2 id="practice">실습: 리전 크기와 GC 로그</h2><details class="topic" id="section-8"><summary>Region 크기를 고정한 로컬 실습</summary><section>
 <pre><code class="language-java">// file: Lesson13.java
 public class Lesson13 {
     static volatile byte[] sink;
@@ -38,9 +38,9 @@ java -Xms32m -Xmx32m -XX:+UseG1GC -XX:G1HeapRegionSize=1m -Xlog:gc*,gc+humongous
 <p>로그의 <code>Humongous regions</code> 변화를 먼저 보고 GC 원인과 전체 흐름을 연결하세요. 이 작은 실습에서 Mixed와 Full GC가 반드시 모두 나타나지는 않습니다. Full GC를 관찰하지 못했다고 기능이 없다는 뜻은 아닙니다. 더 많은 객체를 영구 보관하는 변형은 OOM을 유발할 수 있어 기본 실습에 넣지 않았습니다.</p>
 </section></details><details class="topic" id="section-12"><summary>G1 로그를 보고 바꿀 설정을 결정하기 전에</summary><section>
 <h3>살려 둘 객체가 많을 때 드는 비용</h3>
-<p>수집할 리전 안에 살아 있는 객체가 많으면 다른 곳으로 복사할 데이터도 많습니다. 바깥에서 그 리전 안을 가리키는 참조도 찾아야 합니다. 같은 수의 리전을 비우더라도 두 작업에 드는 시간은 달라집니다.</p>
-<p>Old 객체가 Young 객체를 가리킨다면 Young 구역만 보고는 그 객체가 살아 있음을 알 수 없습니다. remembered set과 관련 장치는 구역 밖에서 들어오는 참조를 찾는 비용을 줄이는 데 쓰입니다.</p>
-<p>SATB는 동시 마킹 도중 참조 그래프가 바뀌어도 마킹 시작 시점의 생존 판단을 보수적으로 유지하기 위한 장치입니다. 두 장치가 모두 write barrier와 관련될 수 있어도 답하는 질문은 다릅니다.</p>
+<p>수집할 리전 안에 살아 있는 객체가 많으면 다른 곳으로 복사할 데이터도 많습니다. 바깥에서 그 리전 안을 가리키는 참조도 찾아야 합니다. 같은 수의 리전을 비우더라도 작업 2개에 드는 시간은 달라집니다.</p>
+<p>객체가 오래 살아 Old 영역으로 옮겨졌는데 새로 만든 Young 객체를 가리킬 수 있습니다. Young 영역만 조사하면서 Old 쪽 참조를 전부 놓치면 아직 쓰는 객체를 정리하는 오류가 생깁니다. Remembered set은 다른 리전에서 들어오는 참조가 있는 메모리 위치를 찾기 위한 기록입니다. 이 기록을 이용하면 매번 전체 힙을 조사하지 않고도 필요한 영역을 확인하는 데 도움이 됩니다.</p>
+<p>SATB(Snapshot-At-The-Beginning)는 G1이 애플리케이션 스레드와 동시에 참조를 조사할 때 사용하는 방식입니다. 조사 시작 순간 객체 A가 B를 가리키고 있었는데 앱이 조사 중에 그 참조를 지운다고 해 보겠습니다. GC는 처음 확인해야 할 참조를 놓치지 않도록 이전 값을 기록합니다. JVM의 write barrier는 객체의 참조가 바뀔 때 이런 추가 처리를 수행하는 코드입니다. Remembered set은 다른 리전에서 들어오는 참조를 찾기 위한 기록이라는 점에서 SATB와 목적이 다릅니다.</p>
 <h3>Old 쪽 컨테이너에 새 참조를 계속 저장하는 형태</h3>
 <pre><code class="language-java">// file: Deep13.java
 public class Deep13 {
@@ -105,7 +105,7 @@ java -Xms64m -Xmx64m -XX:+UseG1GC \
 </tbody></table>
 <p>단계 이름은 JVM 버전과 로깅 수준에 따라 다를 수 있습니다. 한 번의 긴 pause만 보고 설정을 결정하지 말고 반복 패턴과 서비스 지연의 겹침을 확인하세요. <code>MaxGCPauseMillis</code>는 목표이며 외부 SLO를 보장하는 상한선이 아닙니다. 목표를 낮추면 수집 작업이 작게 나뉘며 빈도와 처리량에 영향을 줄 수 있습니다.</p>
 <h3>Humongous를 이해하는 계산</h3>
-<p>Region이 1 MiB라면 객체 크기가 그 절반을 초과할 때 humongous로 다룹니다. 중요한 것은 배열 payload뿐 아니라 헤더 등을 포함한 객체 크기입니다. 따라서 <code>new byte[512 * 1024]</code>처럼 payload를 정확히 절반으로 맞춰도 전체 객체는 경계를 넘을 수 있습니다. 경계 실험에서는 헤더를 무시한 길이만으로 분류를 예언하지 않습니다.</p>
+<p>리전 크기가 1MiB(1,024KiB)라면 실제 객체 크기가 512KiB를 초과할 때 Humongous 객체로 처리합니다. <code>new byte[512 * 1024]</code>의 배열은 데이터만 512KiB입니다. 여기에 JVM이 배열 길이 등 관리 정보를 저장하는 헤더가 추가되어 기준 크기를 넘을 수 있습니다. 배열 길이만 보고 큰 객체인지 단정할 수 없는 이유입니다.</p>
 <p>큰 객체는 필요한 연속 Region 확보와 끝부분 낭비에 영향을 줄 수 있습니다. 하지만 Region을 크게 바꾸면 항상 해결되는 것은 아닙니다. 작은 수집 단위의 장점과 객체 분류가 함께 바뀝니다. 먼저 큰 엑셀·JSON·압축 결과를 하나의 배열에 전부 쌓는지 확인하세요. 스트리밍이나 청크 처리로 바꾸어 동시에 보관하는 데이터의 최대량을 줄일 수 있는지 검토합니다.</p>
 <h3>변경 하나에 검증 지표 하나만 붙이지 않기</h3>
 <p>Heap을 늘리거나 pause 목표를 바꾼 뒤 pause만 짧아졌다고 성공으로 보지 않습니다. 같은 부하에서 처리량과 p95·p99를 비교합니다.</p>
@@ -113,7 +113,7 @@ java -Xms64m -Xmx64m -XX:+UseG1GC \
 <details class="question"><summary>심화 면접. G1 pause 목표를 200 ms에서 20 ms로 낮추면 p99가 20 ms 이하가 되나요?</summary><div class="answer"><p><strong>답변:</strong> 아닙니다. G1의 pause 목표는 수집 작업을 선택하는 휴리스틱의 목표이며 모든 정지의 상한 보장도, 요청 전체 지연의 보장도 아닙니다.</p><p><strong>이유:</strong> 요청에는 DB·네트워크·큐·락 대기 시간이 있고 GC도 생존량, CPU와 여유 공간의 제약을 받습니다. 목표를 줄이며 수집 빈도와 처리량이 달라질 수 있습니다.</p><p><strong>검증:</strong> 같은 부하에서 단계별 GC 시간과 서비스 지연을 연결하고 총 정지 시간·처리량·CPU를 함께 비교하겠습니다. 수치 하나를 낮추는 것보다 목표 SLO를 만족하는지 확인하겠습니다.</p></div></details>
 
 <p>추가 근거: <a href="https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-garbage-collector-tuning.html">G1 튜닝</a>, <a href="https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html">G1 수집 과정과 humongous 객체</a>.</p>
-</section></details><h2 id="case-study">GC 전후 Humongous 리전 수 해석</h2><p class="companion"><a href="#section-12">Deep13.java 코드 보기</a></p>
+</section></details><h2 id="case-study">큰 객체에 할당된 리전 수가 얼마나 줄었는지 GC 로그에서 확인하기</h2><p class="companion"><a href="#section-12">Deep13.java 코드 보기</a></p>
 <p>Java 21에서 <code>java -XX:+UseG1GC -XX:G1HeapRegionSize=1m -Xmx256m -Xlog:gc+heap=info Lesson13</code>을 실행한 예입니다. 첫 수집에 <code>Humongous regions: 68-&gt;8</code>이 찍혔습니다. 줄어든 60은 리전 수입니다. 요청 60건을 처리했다는 뜻으로 읽으면 안 됩니다.</p>
 <p>코드는 배열을 240번 만들지만 최근 8개만 순환해서 보관합니다. 이번에는 리전 크기만 2m으로 바꾸고 같은 항목을 확인해 보세요. 이 실험으로 알 수 있는 건 할당 경로의 차이입니다. 실제 서비스에서 정지 시간이 줄어드는지는 같은 부하로 따로 재야 합니다.</p>
 <details class="question"><summary>Mixed라는 단어가 보이면 힙 전체를 정리한 걸까요?</summary><div class="answer"><p>Mixed 수집은 젊은 세대와 함께 일부 Old 리전을 골라 처리합니다. Full GC와 구분하려면 같은 GC 번호의 시작 줄에서 수집 종류를 읽고 끝 줄에서 정지 시간을 확인하세요.</p></div></details>
@@ -204,7 +204,7 @@ java -Xms64m -Xmx64m -XX:+UseG1GC \
 <p>그래서 “Heap을 꽉 채워야 효율적”이라는 생각은 위험합니다. live set이 크고 할당·승격이 많을 때 CPU까지 부족하면, GC의 동시 작업이 처리 속도를 따라가지 못할 수 있습니다. 원인을 제거하지 않고 Pause 목표만 줄여도 해결되지 않습니다.</p>
 </section></details><details class="topic" id="section-7"><summary>Humongous 객체가 별도 취급되는 이유</summary><section>
 <p>G1의 Humongous 경계는 Region 절반 크기와 연결됩니다. Oracle 가이드는 절반 이상으로 설명하지만 <a href="https://github.com/openjdk/jdk21u/blob/master/src/hotspot/share/gc/g1/g1CollectedHeap.hpp">HotSpot 21u의 실제 판정</a>은 임계값을 엄격히 초과하는 비교(<code>&gt;</code>)입니다.</p>
-<p>배열의 데이터 길이만이 아니라 헤더·정렬을 포함한 객체 할당 크기가 관련됩니다. 이 예제는 경계에 딱 맞는 값을 쓰지 않습니다. Humongous 객체는 연속된 여러 Region을 사용해 Old 쪽에 배치되며 마지막 Region의 남는 공간을 다른 일반 객체에 쓰지 못하는 비용이 생길 수 있습니다.</p>
+<p>배열의 실제 메모리 사용량에는 저장할 값의 길이뿐 아니라 JVM이 객체를 관리하기 위한 헤더 정보와 정렬 규칙에 따른 빈 공간 등이 포함됩니다. 그래서 이 실습은 리전 크기의 절반과 정확히 같은 길이 대신 여유 있는 크기의 배열을 사용합니다. Humongous 객체를 저장할 때는 이어 붙은 여러 리전을 사용하고 Old 영역에 배치할 수 있습니다. 마지막 리전에 빈 공간이 남아도 다른 일반 객체를 저장하는 데 사용할 수 없어 메모리 낭비가 발생할 수 있습니다.</p>
 <p>전체 빈 공간의 합이 충분해도 필요한 연속 Region이 부족하면 문제가 생길 수 있습니다. 대형 byte 배열, 대량 엑셀 전체 적재, 큰 JSON 중간 버퍼가 이런 경로와 연결됩니다. “G1은 객체를 잘 옮기니 단편화 문제는 절대 없다”는 결론은 틀립니다. 데이터 스트리밍·청크 처리·중간 복사 제거를 먼저 검토할 수 있습니다.</p>
 </section></details><details class="topic" id="section-9"><summary>장애 사례: 큰 엑셀 내보내기가 p99를 끌어올림</summary><section>
 <p>전체 데이터를 한 번에 조회한 뒤 거대한 문자열과 byte 배열을 여러 번 복사한다고 가정합니다. Humongous Region 증가와 동시 마킹 시작, 정지 시간이 요청 시간과 겹칠 수 있습니다. 먼저 JFR 할당 위치와 GC 로그를 요청 시각에 맞춰 보고 큰 객체를 만드는 경로를 찾습니다.</p>
@@ -258,13 +258,13 @@ java -Xms64m -Xmx64m -XX:+UseG1GC \
 </tbody></table>
 <p>실제 로그에는 더 세부적인 단계가 나오고 적응 정책에 따라 다음 행동이 결정됩니다. 이 표는 읽기 위한 흐름이지 모든 실행에서 동일 횟수와 간격으로 반복되는 고정 시간표가 아닙니다.</p>
 <h3>SATB와 remembered set을 서로 다른 질문으로 이해하자</h3>
-<p>SATB는 동시 마킹 도중 애플리케이션이 참조를 바꾸더라도 시작 시점의 생존성 추적에 필요한 정보를 놓치지 않기 위한 방식입니다. 기존 참조가 덮어써지는 순간에 필요한 정보를 기록하는 장벽이 관련됩니다. Heap 전체를 한 번 더 복사한 사진 파일을 만드는 것은 아닙니다.</p>
+<p>SATB에서 snapshot은 GC가 조사를 시작했을 때의 참조를 놓치지 않도록 정보를 기록한다는 뜻입니다. 앱이 참조를 바꾸기 전에 기존 값을 기록할 수 있게 write barrier가 동작합니다. 힙 전체를 다른 메모리에 복사하는 기능은 아닙니다.</p>
 <p>Remembered set은 특정 Region을 수집할 때 <strong>바깥에서 이 Region으로 들어오는 참조를 어디서 찾을지</strong>에 관계됩니다. 관련 쓰기 장벽과 카드 추적이 이 정보를 관리하는 데 사용됩니다. SATB는 마킹 중 참조가 바뀌어도 시작 시점에 살아 있던 객체를 놓치지 않도록 참조 변경을 기록합니다.</p>
 <p>remembered set은 일부 영역만 수집할 때 다른 영역에서 들어오는 참조를 찾는 데 사용합니다. 둘 다 참조를 다룬다는 공통점 때문에 하나로 외우지 마세요.</p>
 <h3>정지 목표를 낮추면 어떤 교환이 생길까</h3>
 <p>학습용으로 정지 목표를 200ms에서 50ms로 낮췄다고 가정해 봅시다. G1은 예측 모델을 이용해 한 번의 수집에 넣을 작업량 등을 조절하려 하지만 매번 50ms 안에 끝난다는 보장은 없습니다. 더 작은 수집을 자주 하거나 추가 CPU 비용을 쓰는 방향의 교환이 있을 수 있습니다. 정지 한 번이 짧아졌더라도 전체 처리량과 CPU 여유가 악화될 수 있습니다.</p>
 <p>비교표에 가장 긴 정지 시간 하나만 적으면 부족합니다. 정지 횟수와 총 정지 시간, 응답 지연 분포도 기록하세요. 처리량과 CPU 사용량까지 함께 비교해야 합니다. 동일한 요청 부하와 충분한 관찰 구간이 필요합니다. “설정을 낮췄다”는 변경 사실과 “사용자가 더 빨라졌다고 느낀다”는 서비스 결과는 구분해서 검증합니다.</p>
-<h3>Humongous 실습은 경계값보다 원리를 먼저 보자</h3>
+<h3>큰 객체가 차지하는 리전 수를 실습으로 확인하기</h3>
 <p>1MiB Region에서 700KiB byte 배열을 만드는 기존 예제는 헤더와 정렬을 고려해도 절반 기준에서 충분히 떨어진 사례입니다. 정확히 경계에 걸친 길이로 실험하면 배열 길이만으로 전체 객체 크기를 판단하는 실수를 하기 쉽습니다.</p>
 <p>먼저 명확한 사례로 Humongous 로그를 확인한 뒤, 경계값은 해당 HotSpot 구현과 객체 배치를 따로 확인하는 편이 좋습니다.</p>
 <details class="question"><summary>확인 문제. GC 후 빈 공간이 충분한데 왜 큰 객체 할당이 어려울 수 있나요?</summary><div class="answer"><p><strong>판단:</strong> 총 빈 용량과 필요한 형태의 빈 공간은 다릅니다. G1의 Humongous 객체는 연속된 Region 공간이 필요하므로 작은 빈 구간이 흩어져 있으면 총량만으로 설명할 수 없습니다.</p><p><strong>조사:</strong> 객체 크기와 Region 크기, Humongous Region 변화, 수집 시점의 여유를 함께 확인합니다. 대용량 응답 전체를 한 배열로 만드는지, 동시에 몇 요청이 같은 작업을 하는지도 봅니다.</p><p><strong>꼬리질문:</strong> Region을 크게 하면 되나요? 경계가 바뀔 수 있지만 Region 개수와 수집 선택의 세밀함 등 다른 조건도 달라집니다. 데이터 스트리밍·분할과 동시성 제한으로 큰 객체 자체를 줄이는 방법도 함께 비교해야 합니다.</p></div></details>
