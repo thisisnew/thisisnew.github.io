@@ -1,43 +1,43 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis 1대가 응답하지 않으면 다른 서버들이 어떻게 고장 여부를 판단하고 대신 일할 서버를 고를까? 서버 6대로 살펴보자."><title>Redis 18 · Redis Cluster: 고장 난 서버를 누가 대신할지 어떻게 결정할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-18.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 18 / 30 · 기초부터 읽기</p><h1>Redis Cluster: 고장 난 서버를 누가 대신할지 어떻게 결정할까?</h1><p class="lead">Redis 1대가 응답하지 않으면 다른 서버들이 어떻게 고장 여부를 판단하고 대신 일할 서버를 고를까? 서버 6대로 살펴보자.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">상품 재고를 B 서버에서 관리한다고 하자. A 서버에서 B에 연락했는데 아무 답도 없다. C 서버는 B와 정상적으로 연락하고 있다. A 혼자 B가 고장 났다고 판단해서 다른 서버에게 재고를 맡기면 어떻게 될까? 아직 B가 살아 있다면 재고를 바꾸는 서버가 2대가 될 수 있다.</p>
-<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>Cluster 버스는 사용자 요청 연결과 별개로 Redis끼리 상태와 슬롯 정보를 주고받는 통신이다.</li><li>FAIL 판정 후 복제 서버가 승격하려면 별도 투표가 필요하다.</li><li>새 담당 서버를 뽑았다고 원본의 성공한 변경이 전부 남는 것은 아니다.</li></ul></div>
-<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><ul class="study-points"><li>A, B, C 3대를 각각 고객 요청을 받는 주 서버(primary)로 두었다고 가정하자. </li><li>각 주 서버의 데이터를 복사하는 서버는 A′, B′, C′다. </li><li>이런 서버를 복제 서버(replica)라고 한다. </li><li>B가 정말 일을 못 하게 되었을 때 B′가 B 대신 일하도록 바꾸는 방법을 알아보자.</li></ul>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Redis 주 서버가 응답하지 않을 때 다른 Redis들이 장애를 어떤 조건으로 판정하며, 어떤 복제 서버가 새 주 서버로 바뀌는지 살펴본다."><title>Redis 18 · Redis Cluster: 고장 난 서버를 누가 대신할지 어떻게 결정할까? | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/redis-study-18.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/redis-study.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/study-visual.css"></head><body data-series="redis"><main><a href="/">← 전체 글</a> · <a href="/posts/redis-study-00.html">Redis 학습 지도</a><header><p class="meta">Redis 18 / 30 · 기초부터 읽기</p><h1>Redis Cluster: 고장 난 서버를 누가 대신할지 어떻게 결정할까?</h1><p class="lead">Redis 주 서버가 응답하지 않을 때 다른 Redis들이 장애를 어떤 조건으로 판정하며, 어떤 복제 서버가 새 주 서버로 바뀌는지 살펴본다.</p></header><article><section class="walk beginner" data-reading-version="course-v3"><p class="redis-intro">A, B, C라는 Redis 주 서버 3대가 있고 각각 다른 슬롯에 속한 데이터를 관리한다고 하자. A는 B에 상태 확인 메시지 PING을 전송했지만 PONG 응답을 받지 못했다. C는 B로부터 정상적으로 PONG을 받았다. 이때 A가 장애 판정을 내리는 것만으로 B의 복제 서버가 새 주 서버가 되면, B가 여전히 쓰기 요청을 처리하고 있을 때 같은 슬롯에서 쓰기를 처리하는 서버가 2대가 될 위험이 있다.</p>
+<div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>cluster bus는 앱의 GET·SET 연결과 별개로 Redis끼리 장애 상태와 슬롯 담당 정보를 교환하는 전용 통신 연결이다.</li><li>FAIL 장애 판정 후 복제 서버가 새 주 서버가 되려면 별도의 승격 승인 메시지를 슬롯 담당 주 서버 과반수로부터 받아야 한다.</li><li>새 주 서버 선정은 슬롯 담당 정보를 바꾸는 절차다. 이전 주 서버가 성공 응답한 모든 쓰기가 이미 복제되었다는 의미는 아니다.</li></ul></div>
+<nav class="redis-lesson-links" aria-label="이 글 바로가기"><a href="#lesson-practice">실습</a><a href="#lesson-check">이해 확인</a><a href="#lesson-reference">상세 설명</a></nav><ul class="study-points"><li>A, B, C를 각각 자신의 슬롯에 속한 쓰기와 읽기 명령을 처리하는 주 서버(primary)로 구성했다고 하자.</li><li>A의 변경 내용을 복제하는 서버 A′, B를 복제하는 B′, C를 복제하는 C′를 각각 연결했다.</li><li>이런 서버를 복제 서버(replica)라고 한다. </li><li>B의 장애를 판정한 뒤 B′가 새 주 서버로 변경되고, B의 슬롯에 대한 사용자 명령을 처리하게 되는 과정을 알아보자.</li></ul>
 
 <h2 id="lesson-1">1. Redis는 다른 서버의 고장을 어떻게 알아챌까?</h2>
-<ul class="study-points"><li>Redis Cluster는 여러 Redis가 데이터의 보관 번호(슬롯)를 나누어 맡는 방식이다. </li><li>A와 B가 맡는 데이터가 다를 수 있다. </li><li>앱에서 Redis에 재고 조회 요청을 보내는 통신과 Redis끼리 서로 살아 있는지 확인하는 통신은 서로 다른 연결이다.</li></ul><ul class="study-points"><li>Redis끼리만 쓰는 전용 통신 연결을 cluster bus라고 부른다. </li><li>이 연결에서 A가 B에게 PING 메시지를 보내 '지금 응답할 수 있니?'라고 확인한다. </li><li>B는 정상이라면 PONG으로 답한다.</li></ul>
-<ul class="study-points"><li>A가 B에 PING을 보내고 설정된 시간(cluster-node-timeout)이 지나도록 답을 못 받으면 B를 <code>PFAIL</code>(Possible Failure, 고장 의심)로 표시할 수 있다. </li><li>이것은 '내가 B에게 연락할 수 없다'는 말이다. </li><li>B가 정말 꺼졌는지, A와 B 사이의 연결만 끊겼는지는 아직 알 수 없다.</li></ul>
+<ul class="study-points"><li>Redis Cluster는 키 문자열로 계산한 슬롯 번호를 기준으로 여러 주 서버에 데이터를 분산하여 저장하고 명령을 처리하는 방식이다.</li><li>A의 슬롯과 B의 슬롯이 다르므로 주 서버 2대에 저장된 사용자 데이터도 다를 수 있다.</li><li>앱이 GET 명령을 전송하는 데이터용 연결과 Redis끼리 PING 및 PONG 상태 확인 메시지를 교환하는 전용 연결은 별개다.</li></ul><ul class="study-points"><li>Redis끼리만 쓰는 전용 통신 연결을 cluster bus라고 부른다. </li><li>A는 이 연결을 통해 B에 PING 메시지를 전송하여 응답 여부를 확인한다.</li><li>B가 해당 메시지를 정상적으로 처리하면 PONG 응답을 반환한다.</li></ul>
+<ul class="study-points"><li>A가 B에 PING을 전송한 뒤 설정된 시간(cluster-node-timeout)보다 오래 PONG을 받지 못하면 A 자신의 구성 정보에 B를 <code>PFAIL</code>(Possible Failure, 장애 의심)로 표시할 수 있다.</li><li>PFAIL은 A가 B의 응답을 제한 시간 내에 받지 못했음을 나타내는 상태다.</li><li>B 프로세스 자체가 종료되었는지, A와 B 사이 네트워크 연결만 끊겼는지는 이 상태만으로 확정할 수 없다.</li></ul>
 
-<ol><li>A는 B의 응답을 기다리다가 PFAIL로 표시한다.</li><li>서로 통신할 수 있는 주 서버들이 장애 보고를 교환한다.</li><li>충분한 동의가 모이면 B의 상태를 FAIL로 판정한다.</li></ol><h2 id="lesson-2">2. 주 서버 과반수가 장애라고 보고하면 FAIL이 된다</h2>
-<figure class="study-visual sv-flow sv-long"><figcaption>A도 C도 B의 응답을 받지 못할 때</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">A에서 PING 실패</span><span class="sv-node-detail">B를 PFAIL로 표시</span></div><div class="sv-edge"><span>감시자가 서로 정보를 공유</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">C도 B의 장애 보고</span><span class="sv-node-detail">최근 장애 보고를 공유</span></div><div class="sv-edge"><span>최근 보고 수를 계산</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">A·C 2대 동의</span><span class="sv-node-detail">3대 중 과반수 충족</span></div><div class="sv-edge"><span>장애 판정 전파</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">B가 FAIL로 표시</span><span class="sv-node-detail">다른 Redis에 장애 정보 전달</span></div></div><p class="sv-takeaway">한 Redis가 연락하지 못한 사실(PFAIL)과 여러 주 서버가 장애를 판단한 사실(FAIL)은 다르다.</p></figure>
-<ul class="study-points"><li>A 1대가 B를 못 본다고 B의 업무를 넘겨 버리면 안 된다. </li><li>그렇다고 B까지 포함한 모든 Redis의 동의를 요구하면 B가 실제로 꺼졌을 때 아무도 일을 대신할 수 없다. </li><li>그래서 절반을 넘는 수의 주 서버가 판단하는 방법을 쓴다.</li></ul>
-<p>A뿐 아니라 C도 B에 연락할 수 없다고 하자. 서로의 장애 보고를 주고받으면 주 서버 3대 중 2대가 같은 상황을 보고하므로 조건을 만족한 Redis는 B를 <code>FAIL</code>(장애 판정)로 표시한다. 그 정보를 다른 Redis에도 보낸다. 2대는 절반보다 많으므로 과반수다. 단, C가 지난주에 B에 연락 못 했던 기록까지 오늘의 고장이라고 세어서는 안 된다. 최근의 보고만 센다.</p>
+<ol><li>A는 B의 PONG 응답을 일정 시간 동안 받지 못하면 B를 PFAIL로 표시한다.</li><li>연결 가능한 Redis들은 PING·PONG 메시지에 자신이 파악한 다른 Redis의 상태와 장애 보고 정보를 포함해 전달한다.</li><li>슬롯을 맡는 주 서버 과반수에서 유효한 장애 보고가 모이면 조건을 만족한 Redis는 B의 상태를 FAIL로 변경한다.</li></ol><h2 id="lesson-2">2. 주 서버 과반수가 장애라고 보고하면 FAIL이 된다</h2>
+<figure class="study-visual sv-flow sv-long"><figcaption>A도 C도 B의 응답을 받지 못할 때</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">A에서 PING 실패</span><span class="sv-node-detail">B를 PFAIL로 표시</span></div><div class="sv-edge"><span>다른 Redis에 장애 보고 전달</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">C에서도 PONG 응답 없음</span><span class="sv-node-detail">C도 B의 PFAIL 상태를 보고</span></div><div class="sv-edge"><span>최근 보고 수를 계산</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">주 서버 A·C의 장애 보고</span><span class="sv-node-detail">슬롯 담당 주 서버 3대 중 2대</span></div><div class="sv-edge"><span>장애 판정 전파</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">B의 상태를 FAIL로 변경</span><span class="sv-node-detail">다른 Redis에 장애 정보 전달</span></div></div><p class="sv-takeaway">PFAIL은 한 Redis가 상대의 응답을 못 받았다는 표시다. FAIL은 주 서버 과반수의 장애 보고로 내린 판정이다.</p></figure>
+<ul class="study-points"><li>A가 B에 연결하지 못한다는 이유만으로 즉시 B의 슬롯을 복제 서버에 배정하면 정상적인 B가 여전히 같은 슬롯의 쓰기를 처리할 수도 있다.</li><li>반대로 장애 상태인 B를 포함한 모든 주 서버의 응답을 요구하면 B가 응답하지 않는 장애에서 새 주 서버를 선정할 수 없다.</li><li>그래서 슬롯 담당 주 서버 전체의 절반을 초과하는 수(과반수)의 최근 장애 보고를 기준으로 판정한다.</li></ul>
+<p>A와 C 모두 B에게 PING을 전송했지만 응답 제한 시간을 초과했다고 가정하자. A와 C는 자신이 기록한 B의 장애 상태를 다른 Redis에 전송한다. A, B, C 3대 중 과반수인 A와 C가 유효한 장애 보고를 하면 조건을 만족한 Redis는 B를 <code>FAIL</code>로 표시하고 다른 Redis들에 FAIL 메시지를 보내 알린다. 단, 보고 시각이 판정에 사용되는 유효 시간 범위 안에 있어야 한다. 과거에 연결이 끊겼다가 복구된 보고를 현재 장애 판정에 포함하면 잘못 판단할 수 있기 때문이다.</p>
 
-<h2 id="lesson-3">3. B′가 B의 일을 맡으려면 투표가 필요하다</h2>
-<figure class="study-visual sv-flow sv-long"><figcaption>복제 B′는 어떤 표를 받아 새 담당자가 될까?</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">복제 B′</span><span class="sv-node-detail">전환 가능한 후보인지 확인</span></div><div class="sv-edge"><span>승인 요청</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">주 서버 A</span><span class="sv-node-detail">현재 선거 번호의 승인</span></div><div class="sv-edge"><span>두 번째 표 확인</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">주 서버 C</span><span class="sv-node-detail">현재 선거 번호의 승인</span></div><div class="sv-edge"><span>과반수 2표 충족</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">복제 B′ 승격</span><span class="sv-node-detail">슬롯 담당자가 됨</span></div></div><p class="sv-takeaway">복제본까지 합해 6대가 아니라 슬롯을 가진 주 서버 3대가 기준이다.</p></figure>
-<ul class="study-points"><li>FAIL은 B가 일을 하기 어렵다고 판정한 단계다. </li><li>아직 B′가 B 대신 일할 수 있다는 뜻은 아니다. </li><li>B′는 복제 상태 등의 조건을 확인하고 다른 주 서버에게 새 담당 서버로 승인해 달라고 요청한다.</li></ul>
-<ul class="study-points"><li>A와 C가 B를 FAIL로 판단했다면 다음은 선거다. </li><li>B′가 A와 C에게 각각 표를 받는다고 하자. </li><li>주 서버는 A, B, C 총 3대이므로 과반수인 2표가 필요하다. </li><li>복제 서버까지 합쳐 6대라고 4표를 받는 것이 아니다. </li><li>B′의 복제 정보가 너무 오래되거나 표를 못 받으면 새 담당자로 올라서지 못할 수도 있다.</li></ul>
-<ul class="study-points"><li>첫 번째 선거 때 온 표가 뒤늦게 다음 선거에 도착한다면 어떻게 할까? </li><li>Redis는 선거를 할 때마다 epoch라는 숫자를 늘려 회차를 구분한다. </li><li>새 주 서버가 맡은 슬롯을 알릴 때도 구성 버전 번호를 붙인다. </li><li>다른 Redis는 번호를 비교해 어떤 서버가 더 최근에 담당자로 정해졌는지 알아낸다.</li></ul>
-<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">B를 장애로 의심한 뒤 B′가 새 주 서버가 되기까지</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">A의 관찰</span><span class="redis-diagram-value">응답 없음 → 장애 의심(PFAIL)</span></li><li><span class="redis-diagram-label">다른 주 서버의 장애 보고</span><span class="redis-diagram-value">최근 보고가 주 서버 과반수에서 옴 → 장애 판정(FAIL)</span></li><li><span class="redis-diagram-label">복제 서버의 승인 요청</span><span class="redis-diagram-value">새 주 서버가 될 조건을 갖춘 B′가 승인표를 요청</span></li><li><span class="redis-diagram-label">장애 전환 완료</span><span class="redis-diagram-value">과반수 승인을 얻은 B′가 새 주 서버가 됨</span></li></ol><p class="redis-diagram-note">서버 이름과 숫자는 설명을 위한 예시다.</p></figure>
+<h2 id="lesson-3">3. B′가 새 주 서버가 되려면 별도 승인 과정이 필요하다</h2>
+<figure class="study-visual sv-flow sv-long"><figcaption>복제 서버 B′는 어떤 승인 응답을 받아 새 주 서버가 될까?</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">복제 서버 B′</span><span class="sv-node-detail">기존 주 서버의 FAIL 상태와 복제 연결 상태 검사</span></div><div class="sv-edge"><span>FAILOVER_AUTH_REQUEST 전송</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">주 서버 A</span><span class="sv-node-detail">현재 epoch의 승인 응답</span></div><div class="sv-edge"><span>별도 승인 요청</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">주 서버 C</span><span class="sv-node-detail">현재 선거 번호의 승인</span></div><div class="sv-edge"><span>현재 회차 승인 응답 2개 수신</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node is-ok"><span class="sv-state">정상</span><span class="sv-node-label">B′의 역할 변경</span><span class="sv-node-detail">B의 슬롯 담당 주소를 B′로 변경</span></div></div><p class="sv-takeaway">승격 승인에 필요한 과반수는 복제 서버를 포함한 6대가 아니라 슬롯을 맡은 주 서버 3대를 기준으로 계산한다.</p></figure>
+<ul class="study-points"><li>FAIL은 주 서버 과반수에서 유효한 장애 보고가 모여 B에 대한 장애 판정이 내려진 상태다.</li><li>FAIL로 표시되었다고 B′의 역할이나 슬롯 담당 정보가 즉시 변경되는 것은 아니다.</li><li>B′는 자신의 복제 상태와 승격 조건을 확인한 뒤 슬롯 담당 주 서버들에 승인 요청 메시지(FAILOVER_AUTH_REQUEST)를 보낸다.</li></ul>
+<ul class="study-points"><li>B의 FAIL 판정과 B′가 새 주 서버로 바뀌기 위한 승격 승인 과정은 서로 다른 단계다.</li><li>예를 들어 B′는 A와 C에 승인 요청 메시지를 전송하고 두 서버에서 승인 응답(FAILOVER_AUTH_ACK)을 받는다.</li><li>슬롯 담당 주 서버 A, B, C의 전체 수는 3대이므로 동일 선거 회차에 대한 과반수 승인 응답은 2개 이상 필요하다.</li><li>복제 서버까지 포함한 6대에서 4개의 승인을 받는 것이 아니다.</li><li>복제 연결이 오랫동안 끊겨 승격 후보의 유효 조건을 만족하지 못하거나 필요한 수의 승인 응답을 받지 못하면 B′는 새 주 서버로 변경되지 않는다.</li></ul>
+<ul class="study-points"><li>이전 선거 회차의 승인 응답이 네트워크 지연 때문에 새 선거 중에 도착한다면 어떻게 구분할까?</li><li>Redis는 선거 회차를 구분하는 증가하는 정수 epoch를 관리한다. 복제 서버가 새 선거를 시작할 때 새 회차 번호를 사용한다.</li><li>승격한 주 서버가 슬롯 담당 정보를 다른 Redis로 전달할 때는 슬롯 구성 버전 번호(configEpoch)를 포함한다.</li><li>다른 Redis는 동일 슬롯에 대해 현재 저장된 구성 버전과 받은 구성 버전을 비교하여 더 최신의 슬롯 담당 정보를 저장한다.</li></ul>
+<figure class="redis-diagram" aria-labelledby="redis-diagram-caption"><figcaption id="redis-diagram-caption">B의 장애 판정부터 B′의 슬롯 담당 정보 변경까지</figcaption><ol class="redis-diagram-grid redis-sequence"><li><span class="redis-diagram-label">A의 상태 조회 결과</span><span class="redis-diagram-value">B의 PONG 시간 초과 → PFAIL 저장</span></li><li><span class="redis-diagram-label">다른 주 서버의 장애 보고</span><span class="redis-diagram-value">최근 장애 보고 수가 과반수 → FAIL 상태로 변경</span></li><li><span class="redis-diagram-label">복제 서버의 승인 요청</span><span class="redis-diagram-value">조건을 만족한 복제 서버 B′가 승인 요청 메시지 전송</span></li><li><span class="redis-diagram-label">장애 전환 완료</span><span class="redis-diagram-value">동일 선거 회차의 과반수 승인 응답 수신 → B′를 주 서버로 변경</span></li></ol><p class="redis-diagram-note">서버 이름과 숫자는 설명을 위한 예시다.</p></figure>
 
 <h2 id="lesson-4">4. 서버 역할을 바꿔도 데이터가 사라질 수 있다</h2>
-<ul class="study-points"><li>B 자체는 아직 켜져 있는데 네트워크 연결만 끊기는 경우도 있다. </li><li>A, C, B′는 서로 연결되어 있으므로 B′가 과반수 표를 받아 새 주 서버가 될 수 있다. </li><li>그러나 혼자 남은 B는 자신이 과반수 서버들과 연락할 수 없다는 사실을 즉시 알아채지는 못한다. </li><li>그 사이 잠깐 쓰기 요청을 받을 수도 있다.</li></ul>
-<ul class="study-points"><li>B가 재고 9개를 8개로 줄이고 앱에는 성공이라고 답했다. </li><li>그런데 B′로 재고 8개를 전달하기 전에 B의 연결이 끊겼다고 하자. </li><li>B′에는 아직 재고 9개가 남아 있다. </li><li>B′가 새 주 서버가 되면 앱에서 읽은 재고는 9개가 된다. </li><li>이것은 Redis의 기본 복제가 비동기 방식이기 때문이다. </li><li>비동기 복제란 B가 복제 서버의 복사가 끝나길 기다리지 않고 먼저 성공이라고 답할 수 있는 방식이다. </li><li>선거는 누가 담당자가 될지 정할 뿐 복사하지 못한 값까지 만들어 주지는 않는다.</li></ul>
+<ul class="study-points"><li>B의 Redis 프로세스가 종료되지 않았더라도 다른 Redis들과 네트워크 연결이 모두 끊길 수 있다.</li><li>A, C, B′ 사이의 전용 연결이 유지된다면 B′는 A와 C로부터 승격 승인 응답을 받아 새 주 서버가 될 수 있다.</li><li>B가 주 서버 과반수와 연결되지 못한 상태가 되어도 장애 판단 제한 시간이 지나기 전에는 이를 반영해 요청 처리를 제한하지 않을 수 있다.</li><li>그 시간 동안 B에 연결된 앱의 쓰기 명령이 B에서 실행될 수 있다.</li></ul>
+<ul class="study-points"><li>B는 재고 차감 명령을 실행해 자신의 메모리에 저장된 재고를 9개에서 8개로 변경하고 앱에 성공 응답을 반환한다.</li><li>해당 변경 명령을 복제 스트림으로 B′에 전송하기 전에 B의 네트워크 연결이 끊겼다고 하자.</li><li>B′의 메모리에는 이전에 복제한 재고 9개가 남아 있다.</li><li>B′가 새 주 서버로 승격되면 앱이 B′로 GET을 보냈을 때 9를 반환할 수 있다.</li><li>이것은 Redis의 기본 복제가 비동기 방식이기 때문이다. </li><li>비동기 복제는 주 서버가 변경 명령을 실행한 후 복제 서버가 그 변경 내용을 자신의 메모리에 적용했다는 확인을 기다리지 않고 앱에 응답할 수 있는 방식이다.</li><li>승격 승인은 새 슬롯 담당 서버를 정하는 절차다. B′에 전달되지 않은 재고 차감 명령을 복원하거나 실행하는 절차는 아니다.</li></ul>
 
 <h2 id="lesson-5">5. 새 주 서버가 정해지면 무엇을 확인할까?</h2>
-<ul class="study-points"><li>새 주 서버 B′에서 재고를 실제로 읽고 쓸 수 있는지 시험하자. </li><li>뒤이어 복제를 정상적으로 받는 서버가 있는지도 확인한다. </li><li>장애 전에 성공한 주문이 모두 남았는지는 주문 시스템의 기록과 다시 비교해야 한다.</li></ul>
-<p>13편에서 준비한 일회용 Redis Cluster에서 아래 상태 조회 명령을 실행하자. 모두 조회용 명령이라 데이터나 서버를 고장 내지 않는다.</p>
-<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">직접 확인: 장애 판정과 승격 상태는 어떻게 조회할까?</h2><p class="redis-lab-link"><a href="/posts/redis-study-13.html#section-8">Cluster 6노드 실습 환경 준비 (13편) →</a></p><p>실제 운영 Redis의 네트워크를 끊지 말고 실습용 서버에서 표시되는 상태를 읽어 보자.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>redis-cli -p 7000 CLUSTER NODES</code></div><p class="redis-lab-expected">예상: Redis마다 하는 일, 장애 표시, 맡은 슬롯 번호가 나옴</p><p>출력의 fail?은 고장 의심(PFAIL), fail은 장애 판정(FAIL)이다. master는 주 서버(primary), slave는 복제 서버(replica)를 뜻한다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 7000 CLUSTER INFO</code></div><p class="redis-lab-expected">예상: cluster_state(Cluster 상태)와 슬롯 번호의 상태</p><p>cluster_state를 확인해 요청을 받을 수 있는 구성이 정상인지 살펴본다. 원하는 슬롯에 실제 요청이 되는지도 별도로 확인하자.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 7000 ROLE</code></div><p class="redis-lab-expected">예상: 접속한 Redis가 주 서버인지 복제 서버인지 나옴</p><p>복제 서버였던 B′의 역할이 primary로 바뀌었는지 조회한다. 앱에서 새 Redis에 연결하고 실습 키를 읽고 쓸 수 있는지도 시험한다.</p></li><li><div class="redis-lab-command"><code>INFO replication</code></div><p class="redis-lab-expected">예상: 복제 연결 상태와 복제 기록에서 따라온 위치(offset)</p><p>복제 서버가 주 서버의 새 변경 내용을 계속 받아오고 있는지 확인한다.</p><p>현재 주 서버로 바뀐 Redis의 포트 번호를 조회 결과에서 찾는다. 그 번호로 redis-cli를 접속한 후 안내한 명령을 입력하자.</p></li></ol><div class="redis-lab-conclusion"><p>B′가 새 주 서버가 되었다고 B의 마지막 재고 변경이 반드시 남았다는 뜻은 아니다. 앱의 읽기와 쓰기가 회복됐는지 확인하고 장애 전 성공 응답을 받은 주문과 현재 데이터를 비교한다.</p></div></section><h2 class="lesson-check-heading">이해 확인</h2><pre><code>A에서 B 확인  응답 없음
-C에서 B 확인  응답 있음
-D에서 B 확인  응답 있음</code></pre><section class="try-it" id="lesson-check"><h3>B에 FAIL 표시가 떴다. 복제 Redis가 없어도 새 쓰기 서버를 만들 수 있을까?</h3><p>답을 고르면 이유를 확인할 수 있다.</p><details name="choice" class="choice"><summary>B의 데이터를 복제한 서버가 필요하다</summary><p>맞다. B가 고장이라고 여러 서버가 판단해도 그 데이터를 복사해 둔 승격 후보가 없다면 일반적인 자동 전환을 할 수 없다.</p></details><details name="choice" class="choice"><summary>다른 primary가 B의 데이터를 즉시 만들어 낸다</summary><p>A와 C는 각자의 슬롯에 들어 있는 데이터를 관리한다. B의 재고를 보관하고 있다는 보장이 없다.</p></details></section><a class="continue" href="/posts/redis-study-19.html">다음 글 · Redis Cluster: 고장 났던 서버가 다시 돌아오면 어떻게 될까? →</a></section><details class="extension" id="lesson-reference"><summary>더 자세히 공부하기: 장애 감지, 선거, 실습과 면접 질문</summary><p class="subtitle">고장 의심(PFAIL)이 표시되면 바로 새 주 서버를 고를까?</p>
-<ul class="study-points"><li>PFAIL은 Redis 1대에서 상대에게 연락하지 못했다는 기록이다. </li><li>주 서버 과반수의 최근 장애 보고가 모이면 FAIL로 바뀔 수 있다. </li><li>이어서 복제 서버가 별도의 선거에서 과반수 표를 얻어야 담당 서버가 바뀐다.</li></ul>
-<p class="note">수치와 상황은 학습용 예시다. 실제 시험 내용과 사용 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-12">직접 실습: 서버를 중지했을 때 장애 판정과 승격을 기록하기</a> · <a href="#worked-example">복습: primary 3대와 replica 3대 중 필요한 승인표는?</a> · <a href="#section-14">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">A만 B와 연결되지 않는다면 어떻게 될까?</a></li>
+<ul class="study-points"><li>새 주 서버 B′에서 재고를 실제로 읽고 쓸 수 있는지 시험하자. </li><li>새 주 서버 B′를 복제하는 서버가 연결되어 있고 새 변경 내용을 수신·실행하여 복제 데이터를 갱신하는지도 확인한다.</li><li>장애 전에 성공한 주문이 모두 남았는지는 주문 시스템의 기록과 다시 비교해야 한다.</li></ul>
+<p>13편에서 구성한 실습용 Redis Cluster에서 아래 조회 명령만 실행한다. 이 명령들은 Redis의 데이터나 구성 상태를 변경하지 않는다.</p>
+<section class="redis-lab" aria-labelledby="redis-lab-title" id="lesson-practice"><h2 id="redis-lab-title">직접 확인: 장애 판정과 승격 상태는 어떻게 조회할까?</h2><p class="redis-lab-link"><a href="/posts/redis-study-13.html#section-8">Cluster 6노드 실습 환경 준비 (13편) →</a></p><p>실제 운영 Redis의 네트워크를 끊지 말고 실습용 서버에서 표시되는 상태를 읽어 보자.</p><ol class="redis-lab-steps"><li><div class="redis-lab-command"><code>redis-cli -p 7000 CLUSTER NODES</code></div><p class="redis-lab-expected">예상: 각 Redis의 주·복제 역할, 장애 상태와 담당 슬롯 번호</p><p>출력의 fail?은 고장 의심(PFAIL), fail은 장애 판정(FAIL)이다. master는 주 서버(primary), slave는 복제 서버(replica)를 뜻한다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 7000 CLUSTER INFO</code></div><p class="redis-lab-expected">예상: cluster_state(Cluster 상태)와 슬롯 번호의 상태</p><p>cluster_state로 설정된 Cluster 상태를 확인하고 원하는 슬롯의 키에 GET이나 SET을 실행할 수 있는지도 별도로 검증한다.</p></li><li><div class="redis-lab-command"><code>redis-cli -p 7000 ROLE</code></div><p class="redis-lab-expected">예상: 접속한 Redis가 주 서버인지 복제 서버인지 나옴</p><p>복제 서버였던 B′의 역할이 primary로 바뀌었는지 조회한다. 앱에서 새 Redis에 연결하고 실습 키를 읽고 쓸 수 있는지도 시험한다.</p></li><li><div class="redis-lab-command"><code>INFO replication</code></div><p class="redis-lab-expected">예상: 복제 연결 상태와 주 서버의 복제 스트림을 어디까지 실행했는지 나타내는 offset</p><p>복제 서버에 주 서버의 변경 명령이 계속 전달되고 메모리에 적용되는지 복제 연결과 offset 정보를 확인한다.</p><p>현재 주 서버로 바뀐 Redis의 포트 번호를 조회 결과에서 찾는다. 그 번호로 redis-cli를 접속한 후 안내한 명령을 입력하자.</p></li></ol><div class="redis-lab-conclusion"><p>B′가 새 주 서버가 되었더라도 B에서 마지막으로 실행한 재고 변경 내용까지 복제됐다는 의미는 아니다. 앱의 읽기·쓰기가 성공하는지 확인하고 장애 전에 성공 응답한 업무 기록과 현재 Redis의 데이터를 비교한다.</p></div></section><h2 class="lesson-check-heading">이해 확인</h2><pre><code>A → B: PING 전송, 제한 시간 내 PONG 없음
+C → B: PING 전송, PONG 수신
+D → B: PING 전송, PONG 수신</code></pre><section class="try-it" id="lesson-check"><h3>B에 FAIL 표시가 떴다. 복제 Redis가 없어도 새 쓰기 서버를 만들 수 있을까?</h3><p>답을 고르면 이유를 확인할 수 있다.</p><details name="choice" class="choice"><summary>B의 데이터를 복제한 서버가 필요하다</summary><p>맞다. B가 고장이라고 여러 서버가 판단해도 그 데이터를 복사해 둔 승격 후보가 없다면 일반적인 자동 전환을 할 수 없다.</p></details><details name="choice" class="choice"><summary>다른 주 서버가 B의 데이터 없이도 승격할 수 있다</summary><p>A와 C는 각각 다른 슬롯의 데이터를 저장한다. B의 슬롯에 해당하는 데이터 사본이 있다는 의미는 아니다.</p></details></section><a class="continue" href="/posts/redis-study-19.html">다음 글 · Redis Cluster: 고장 났던 서버가 다시 돌아오면 어떻게 될까? →</a></section><details class="extension" id="lesson-reference"><summary>더 자세히 공부하기: 장애 감지, 선거, 실습과 면접 질문</summary><p class="subtitle">PFAIL 표시가 생기면 즉시 복제 서버가 승격될까?</p>
+<ul class="study-points"><li>PFAIL은 한 Redis에서 상대에게 보낸 PING의 응답을 정해진 시간 내에 받지 못했다는 상태다.</li><li>슬롯 담당 주 서버 과반수에서 유효한 장애 보고가 모이면 B의 상태를 FAIL로 변경할 수 있다.</li><li>별도의 승격 과정에서 복제 서버가 동일 선거 회차의 과반수 승인 응답을 받아야 새 주 서버가 되어 슬롯 요청을 처리한다.</li></ul>
+<p class="note">수치와 상황은 학습용 예시다. 실제 시험 내용과 사용 버전은 <a href="/learning/redis/verification.html">검증 기록</a>에서 확인할 수 있다.</p><aside class="toc" aria-label="이 글의 목차"><p><a href="#section-12">직접 실습: 서버를 중지했을 때 장애 판정과 승격을 기록하기</a> · <a href="#worked-example">복습: primary 3대와 replica 3대 중 필요한 승인표는?</a> · <a href="#section-14">면접 문답</a></p><details><summary>전체 목차</summary><ol><li><a href="#section-1">A와 B 사이의 연결만 끊겼다면 어떻게 될까?</a></li>
 <li><a href="#section-2">A의 장애 의심이 FAIL로 바뀌는 조건</a></li>
 <li><a href="#section-3">Redis끼리의 통신과 앱에서 Redis로의 연결은 어떻게 다를까?</a></li>
-<li><a href="#section-4">PFAIL: 내가 상대의 응답을 못 받은 상태</a></li>
+<li><a href="#section-4">PFAIL: Redis 간 응답 제한 시간을 초과한 상태</a></li>
 <li><a href="#section-5">FAIL: 여러 주 서버가 장애를 보고한 상태</a></li>
 <li><a href="#section-6">epoch: 선거와 슬롯 담당 버전을 구분하는 번호</a></li>
 <li><a href="#section-7">복제 서버 중 누가 새 주 서버가 될까?</a></li>
-<li><a href="#section-8">복제 서버가 선거에서 승인표를 받는 과정</a></li>
+<li><a href="#section-8">복제 서버가 승격 승인을 요청하고 처리하는 과정</a></li>
 <li><a href="#section-9">서비스가 빨리 복구돼도 일부 주문이 빠질 수 있다</a></li>
 <li><a href="#section-10">네트워크가 둘로 나뉠 때 어떤 주문이 남을까?</a></li>
 <li><a href="#section-11">Spring 앱은 서버가 바뀌는 동안 들어온 요청을 어떻게 처리할까?</a></li>
@@ -45,84 +45,84 @@ D에서 B 확인  응답 있음</code></pre><section class="try-it" id="lesson-c
 <li><a href="#section-13">장애가 어느 단계에서 오래 걸렸는지 기록하기</a></li>
 <li><a href="#worked-example">복습: primary 3대와 replica 3대 중 필요한 승인표는?</a></li>
 <li><a href="#section-14">복습과 면접 질문</a></li>
-<li><a href="#section-15">정리</a></li></ol></details></aside><h3>1. 장애를 판단하는 과정</h3><details class="redis-topic"><summary><h2 id="section-1">A만 B와 연결되지 않는다면 어떻게 될까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>Redis A에서 B에 연락하다 실패했는데 C에서는 B에 잘 연결된다고 하자. </li><li>B가 고장 난 것이 아니라 A의 인터넷 연결에만 문제가 있을 수 있다. </li><li>그래서 A 혼자의 판단만으로 B의 일을 다른 Redis에 맡기면 안 된다.</li></ul>
+<li><a href="#section-15">정리</a></li></ol></details></aside><h3>1. 장애를 판단하는 과정</h3><details class="redis-topic"><summary><h2 id="section-1">A와 B 사이의 연결만 끊겼다면 어떻게 될까?</h2>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>A가 B로 PING을 보냈지만 응답을 받지 못했고 C가 B에서 정상적으로 PONG 응답을 받았다고 가정하자.</li><li>B 프로세스 자체에는 문제가 없고 A와 B 사이 네트워크만 단절되었을 수 있다.</li><li>A의 PFAIL 판정만으로 B의 슬롯 담당 서버를 변경하면 같은 슬롯에 대한 쓰기를 B와 새 주 서버가 동시에 처리할 위험이 있다.</li></ul>
 <table><thead><tr><th scope="col">상태</th><th scope="col">무슨 뜻인가?</th></tr></thead><tbody><tr><td>A에서 <code>PFAIL</code></td><td>A와 B 사이 연결만 끊겼을 수 있다.</td></tr>
-<tr><td>충분한 장애 보고와 <code>FAIL</code></td><td>주 서버 과반수가 B의 장애를 최근에 보고하면 FAIL로 표시한다.</td></tr>
-<tr><td>복제 서버가 새 주 서버가 됨</td><td>충분한 승인표를 얻은 후보가 B의 슬롯을 받는다.</td></tr></tbody></table>
-<ul class="study-points"><li>실제 명령 결과에는 master라는 이름이 나올 수 있다. </li><li>primary, 즉 주 서버와 같은 뜻이다. </li><li>Redis Cluster는 구성 변경에 번호와 투표를 사용하지만 Raft처럼 데이터 변경까지 다수가 기록했는지 확인하는 합의 절차가 모든 사용자 쓰기에 적용되는 것은 아니다. </li><li>선거로 누가 슬롯을 맡을지 정하는 것과 그 서버에 모든 재고가 복사됐는지는 별개다.</li></ul>
+<tr><td>주 서버 과반수에서 유효한 장애 보고 수신</td><td>주 서버 과반수가 B의 장애를 최근에 보고하면 FAIL로 표시한다.</td></tr>
+<tr><td>복제 서버가 새 주 서버가 됨</td><td>조건을 만족한 후보가 과반수 승격 승인 응답을 받고 B의 슬롯 담당 서버가 된다.</td></tr></tbody></table>
+<ul class="study-points"><li>실제 명령 결과에는 master라는 이름이 나올 수 있다. </li><li>primary, 즉 주 서버와 같은 뜻이다. </li><li>Redis Cluster는 구성 변경에 번호와 투표를 사용하지만 Raft처럼 데이터 변경까지 다수가 기록했는지 확인하는 합의 절차가 모든 사용자 쓰기에 적용되는 것은 아니다. </li><li>주 서버 선정에 대한 승인 절차와 B의 모든 재고 변경 명령이 복제 서버에 전달되고 실행되는 과정은 별개다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-2">A의 장애 의심이 FAIL로 바뀌는 조건</h2>
-</summary><div class="redis-topic-body"><p>A에서 B로 가는 연결만 끊어졌고 다른 Redis C와 D는 B에 연락할 수 있다고 하자. A는 기다리는 시간 제한을 넘기면 B를 PFAIL로 표시한다. 이때는 A에서만 고장을 의심한다.</p>
-<ul class="study-points"><li>그 뒤 C와 D도 B에게 연락할 수 없게 되었다고 하자. </li><li>A는 최근에 받은 장애 보고를 센다. </li><li>A 자신도 B를 의심하고 슬롯 담당 주 서버 과반수의 유효한 보고가 모이면 A는 B를 FAIL로 표시하고 그 정보를 다른 Redis에 보낸다.</li></ul>
+</summary><div class="redis-topic-body"><p>A와 B 사이의 연결만 끊어졌고 다른 Redis C와 D는 B의 PONG 응답을 정상적으로 받는다고 하자. A는 설정된 제한 시간 내에 B의 응답을 받지 못하면 자신의 구성 정보에서 B를 PFAIL로 표시할 수 있다. 다른 Redis까지 장애로 판정한 상태는 아니다.</p>
+<ul class="study-points"><li>그 뒤 C와 D도 B에 PING을 보냈지만 응답을 받지 못했다고 하자.</li><li>A는 다른 Redis로부터 받은 B의 최근 장애 보고 수를 계산한다.</li><li>A 자신의 B 장애 의심을 포함해 슬롯 담당 주 서버 과반수의 유효한 보고가 모이면 A는 B를 FAIL로 변경하고 다른 Redis들에게 FAIL 메시지를 전송할 수 있다.</li></ul>
 <ul class="study-points"><li>어제 C와 B 사이 연결이 잠깐 끊겼다가 복구됐다. </li><li>오늘은 A의 연결만 잠깐 끊겼다. </li><li>어제와 오늘의 보고를 한꺼번에 세면 지금 B가 정말 장애라고 오인할 수 있다. </li><li>그래서 오래된 보고는 빼고 최근 보고만 센다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-3">Redis끼리의 통신과 앱에서 Redis로의 연결은 어떻게 다를까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>앱은 보통 Redis의 데이터용 포트로 GET이나 SET을 보내 값을 읽고 쓴다. </li><li>Redis끼리는 다른 포트의 전용 통신 연결(cluster bus)을 사용한다. </li><li>이곳에서 서로 살아 있는지, 각 서버가 어느 슬롯을 맡는지, 장애를 판정했는지, 누구에게 투표하는지를 알려 준다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>앱은 보통 Redis의 데이터용 포트로 GET이나 SET을 보내 값을 읽고 쓴다. </li><li>Redis끼리는 다른 포트의 전용 통신 연결(cluster bus)을 사용한다. </li><li>이 연결에서 PING·PONG 상태 확인 메시지, 노드 ID·슬롯 담당 정보, 장애 보고 및 승격 승인 요청과 응답을 전송한다.</li></ul>
 <p>앱이 보내는 PING에 Redis가 잘 응답해도 Redis끼리 사용하는 전용 연결은 방화벽에 막혔을 수 있다. 따라서 데이터 포트와 cluster bus 포트를 각각 확인한다.</p>
-<p>Redis가 다른 Redis에 주기적으로 '응답할 수 있어?'라고 묻는 것을 heartbeat(하트비트)라고 한다. 전용 연결의 PING과 PONG에는 발신 서버의 ID, 주 서버인지 복제 서버인지, 구성 버전(epoch), 담당 슬롯, 주소 등도 포함된다.</p>
+<p>Redis가 다른 Redis의 응답 여부를 확인하기 위해 주기적으로 전송하는 상태 확인 메시지를 heartbeat(하트비트)라고 한다. cluster bus의 PING과 PONG 메시지에는 발신 노드 ID, 주·복제 역할, 구성 버전(epoch), 담당 슬롯과 주소 등이 포함된다.</p>
 <p>PONG은 PING을 받고 나서만 보낼 수 있는 답변이 아니다. 복제 서버가 새 주 서버가 된 뒤 변경된 슬롯 정보를 빨리 알리려면 먼저 다른 Redis에 PONG을 보낼 수도 있다.</p>
-<p>A가 B의 상태를 안다고 하자. A가 C와 통신할 때 B에 관한 소식도 일부 알려 준다. 받은 정보를 여러 Redis로 차례로 퍼뜨리는 방식을 gossip이라고 한다.</p>
-<ul class="study-points"><li>gossip을 쓰더라도 Redis가 많아지면 확인할 대상이 늘어난다. </li><li>오래 연락하지 못한 서버를 따로 확인하기도 한다. </li><li>전체 서버 수와 장애 감지에 사용할 시간, 현재 연결 상태에 따라 메시지 수도 달라진다.</li></ul>
+<p>A가 B의 노드 ID와 연결 상태, 역할 등 일부 정보를 저장하고 있다고 하자. A는 C에 PING이나 PONG을 전송하면서 B의 상태 정보 일부도 메시지에 포함할 수 있다. 이처럼 여러 노드의 상태를 메시지에 담아 전달하는 방식(gossip)으로 구성 정보가 전파된다.</p>
+<ul class="study-points"><li>gossip을 쓰더라도 Redis가 많아지면 확인할 대상이 늘어난다. </li><li>일정 시간 동안 응답을 받은 적이 없는 Redis에도 상태 확인 메시지를 전송한다.</li><li>전체 서버 수와 장애 감지에 사용할 시간, 현재 연결 상태에 따라 메시지 수도 달라진다.</li></ul>
 <ul class="study-points"><li>Redis 20대가 10초마다 다른 모든 Redis의 상태를 확인한다고 단순하게 가정해 보자. </li><li>A는 다른 19대에 메시지를 보내고 나머지 19대도 각자 19대에 보낸다. </li><li>보내는 쪽을 각각 세면 20 × 19 = 380쌍이다.</li></ul>
-<ul class="study-points"><li>실제 Redis는 메시지를 이렇게 모두 보내는 것은 아니며 확인할 서버를 고르고 다른 서버로부터 얻은 정보도 참고한다. </li><li>위 숫자는 규모를 이해하기 위한 예다. </li><li>timeout을 줄일 때는 더 빨리 장애를 발견할 수도 있지만 정상적인 지연까지 고장이라고 오해할 위험과 통신량 변화도 고려해야 한다.</li></ul>
-</div></details><details class="redis-topic"><summary><h2 id="section-4">PFAIL: 내가 상대의 응답을 못 받은 상태</h2>
+<ul class="study-points"><li>실제 Redis는 메시지를 이렇게 모두 보내는 것은 아니며 확인할 서버를 고르고 다른 서버로부터 얻은 정보도 참고한다. </li><li>위 숫자는 규모를 이해하기 위한 예다. </li><li>timeout을 너무 짧게 설정하면 장애 의심 상태를 빨리 설정할 수 있지만 일시적인 네트워크 지연이나 Redis 실행 지연도 PFAIL로 판정할 수 있다. 상태 확인 메시지 발생 횟수도 확인한다.</li></ul>
+</div></details><details class="redis-topic"><summary><h2 id="section-4">PFAIL: Redis 간 응답 제한 시간을 초과한 상태</h2>
 </summary><div class="redis-topic-body"><ul class="study-points"><li>A가 B에 PING을 보낸 뒤 cluster-node-timeout보다 오래 답을 못 받았다. </li><li>A는 B를 PFAIL로 표시할 수 있다. </li><li>앱의 요청 제한과 Cluster의 장애 판단 시간은 별도다. </li><li>예를 들어 앱은 100ms 뒤 답을 못 받으면 오류 처리하더라도 Redis끼리는 장애 여부를 판단하기 위해 더 오래 기다릴 수 있다.</li></ul>
-<p>Redis가 실제로 꺼지지 않아도 답을 늦게 보낼 때가 있다. 예를 들어 아래와 같은 경우다.</p>
+<p>Redis 프로세스가 실행 중이더라도 PONG을 제한 시간 안에 반환하지 못할 수 있다. 예를 들어 다음과 같은 경우다.</p>
 <ul>
 <li>네트워크가 끊기거나 전송 중인 메시지가 사라지거나 늦게 도착한다.</li>
-<li>Redis가 오래 실행되는 명령이나 fork(백그라운드 작업을 위해 프로세스를 만드는 작업)에 시간을 써서 통신 요청을 기다리게 한다. 운영체제가 Redis에 CPU 실행 시간을 바로 주지 못하는 경우도 있다.</li>
+<li>오래 실행되는 명령이나 fork(백그라운드 작업용 자식 프로세스 생성)가 Redis의 실행을 점유하면 상태 확인 메시지 처리도 늦어질 수 있다. 운영체제가 다른 프로세스의 작업을 실행하느라 Redis가 CPU를 사용하지 못하는 경우도 있다.</li>
 <li>컴퓨터에 처리할 일이 너무 많거나 메모리가 부족해서 Redis의 답이 늦어질 수 있다.</li>
 <li>Redis끼리 사용하는 특정 연결만 끊기고 Redis 프로그램과 나머지 연결은 정상일 수 있다.</li>
 </ul>
-<ul class="study-points"><li>timeout이 너무 짧으면 일시적으로 통신이 느려진 것까지 장애라고 생각한다. </li><li>설정할 때 요청과 응답이 왕복하는 시간(RTT)뿐 아니라 Redis가 디스크에 저장할 때 지연되는 시간, CPU를 기다리는 시간, 평소 가장 바쁠 때의 응답 시간도 고려한다. </li><li>반대로 너무 오래 기다리면 진짜 장애를 빨리 발견하지 못한다.</li></ul>
+<ul class="study-points"><li>timeout이 너무 짧으면 일시적인 전송 지연이나 Redis의 실행 지연으로도 PFAIL 상태가 기록될 수 있다.</li><li>설정할 때 요청과 응답이 왕복하는 시간(RTT)뿐 아니라 Redis가 디스크에 저장할 때 지연되는 시간, CPU를 기다리는 시간, 평소 가장 바쁠 때의 응답 시간도 고려한다. </li><li>반대로 너무 오래 기다리면 진짜 장애를 빨리 발견하지 못한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-5">FAIL: 여러 주 서버가 장애를 보고한 상태</h2>
 </summary><div class="redis-topic-body"><ul class="study-points"><li>A는 자신이 B를 PFAIL로 표시하고 최근에 주 서버 과반수의 장애 보고를 받았다면 B를 FAIL로 바꾸고 다른 Redis에도 FAIL 메시지를 보낸다. </li><li>기존 원문에서는 유효한 보고 시간을 NODE_TIMEOUT × FAIL_REPORT_VALIDITY_MULT로 설명한다. </li><li>예를 들어 상수가 2인 버전에서 timeout이 5초라면 최근 10초 동안의 보고를 참고한다. </li><li>이 값은 Redis 버전별 구현을 확인해야 한다.</li></ul>
-<p>고장을 판정할 때도 새 주 서버에게 표를 줄 때도 전체 Redis 대수가 아니라 슬롯을 맡은 주 서버 대수를 센다. 복제 서버를 늘려도 투표할 주 서버 수는 늘어나지 않는다.</p>
+<p>FAIL 판정의 장애 보고 수와 새 주 서버의 승격 승인 응답 수는 슬롯 담당 주 서버 대수를 기준으로 계산한다. 복제 서버만 추가해도 과반수 기준은 바뀌지 않는다.</p>
 <p>주 서버 3대에 복제 서버가 100대 있다고 하자. 새 주 서버가 되려면 여전히 주 서버 2대의 승인이 필요하다. 주 서버 1대의 승인만으로는 부족하다.</p>
-<ul class="study-points"><li>FAIL은 최근에 주 서버 여러 대가 같은 Redis에 연락하지 못했다는 보고를 토대로 내린 판정이다. </li><li>A에서 FAIL을 표시한 순간 다른 모든 서버가 정확히 동시에 FAIL을 알게 되는 것은 아니다. </li><li>네트워크가 끊겨 있으면 다른 상태를 기억하고 있을 수 있다. </li><li>FAIL은 새 주 서버를 고르기 위한 조건이지 사용자 데이터가 모두 같다는 표시가 아니다.</li></ul>
+<ul class="study-points"><li>FAIL은 슬롯 담당 주 서버 과반수로부터 특정 Redis의 최근 장애 보고가 수신되어 해당 Redis에 내려진 판정이다.</li><li>A가 B를 FAIL로 표시하고 장애 판정 메시지를 전송하는 순간 다른 모든 Redis가 메시지를 동시에 수신하는 것은 아니다.</li><li>네트워크 연결이 끊긴 Redis에는 B의 이전 상태가 유지되어 있을 수 있다.</li><li>FAIL은 새 주 서버 승격을 시도할 조건이다. 주 서버와 복제 서버의 사용자 데이터가 동일한지 검사해 기록한 결과는 아니다.</li></ul>
 <p>고장으로 표시했던 B가 PING에 한 번 답했다고 항상 바로 FAIL 표시를 없애지는 않는다. B가 복제 서버인지, 맡은 슬롯이 없는 주 서버인지, 새 주 서버가 정해지지 않은 채 충분한 시간이 지났는지 등에 따라 해제 규칙이 다르다.</p>
 <p>그래서 Redis 1대에만 접속해 상태를 판단하기보다 여러 주 서버에서 CLUSTER NODES 결과를 각각 비교해 보자.</p>
 </div></details><h3>2. 선거 번호와 후보 선정</h3><details class="redis-topic"><summary><h2 id="section-6">epoch: 선거와 슬롯 담당 버전을 구분하는 번호</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>A는 12시라고 생각하지만 B의 시계는 12시 1초라고 표시할 수도 있다. </li><li>메시지가 늦게 도착할 수도 있다. </li><li>시간만 비교해서 어떤 구성 정보가 새로운지 결정하기는 어렵다. </li><li>그래서 Redis는 회차처럼 증가하는 숫자(epoch)를 사용한다.</li></ul>
-<ul class="study-points"><li><code>currentEpoch</code>는 내가 아는 최신 Cluster 회차다. </li><li>다른 Redis가 더 큰 숫자를 알려 주면 그 숫자로 올린다. </li><li>복제 서버가 새 선거에 나설 때도 증가시킨다. <code>configEpoch</code>는 주 서버의 슬롯 담당 정보에 붙인 버전이다. </li><li>선거 회차가 바뀌었다고 모든 슬롯의 담당자가 바뀌는 것은 아니다.</li></ul>
-<ul class="study-points"><li><code>lastVoteEpoch</code>는 해당 Redis가 마지막으로 표를 준 회차다. </li><li>Redis가 재시작해도 같은 선거에 다시 표를 주지 않도록 Cluster 구성 파일을 디스크에 기록한다. </li><li>AOF는 사용자가 변경한 데이터를 복원하는 기록이고 구성 파일은 Redis의 이름, 역할, 선거 등 Cluster 상태를 저장한다.</li></ul>
-<ul class="study-points"><li>A가 42번 슬롯을 버전 7로 맡고 있었다. </li><li>장애 전환으로 B가 버전 11을 갖고 42번 슬롯을 맡았다. </li><li>A가 다시 연결되어 '42번은 내 것이고 버전은 7'이라고 주장해도, 다른 Redis는 버전 11이 더 최근임을 알고 B를 담당 서버로 인정한다.</li></ul>
-<p>버전 숫자가 7에서 11로 건너뛰었다고 문제는 아니다. 8, 9, 10 회차에 선거가 실패했을 수도 있다. 업무의 주문번호처럼 성공한 변경마다 하나씩 부여하는 번호와는 다르다.</p>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>A의 시스템 시각은 12:00:00인데 B의 시스템 시각은 12:00:01일 수 있다.</li><li>메시지가 늦게 도착할 수도 있다. </li><li>시간만 비교해서 어떤 구성 정보가 새로운지 결정하기는 어렵다. </li><li>Redis는 노드별 시각에 의존하는 대신 증가하는 정수 epoch로 선거 회차 및 슬롯 담당 정보의 버전을 관리한다.</li></ul>
+<ul class="study-points"><li><code>currentEpoch</code>는 해당 Redis가 Cluster 통신에서 확인하거나 자신이 증가시킨 최신 epoch 값이다.</li><li>다른 Redis의 메시지에서 더 큰 epoch를 받으면 자신의 currentEpoch를 그 값으로 갱신한다.</li><li>복제 서버는 새로운 승격 선거를 시작할 때도 currentEpoch를 증가시킨다. <code>configEpoch</code>는 주 서버의 슬롯 담당 정보에 부여된 구성 버전 값이다.</li><li>선거 회차가 바뀌었다고 모든 슬롯의 담당자가 바뀌는 것은 아니다.</li></ul>
+<ul class="study-points"><li><code>lastVoteEpoch</code>는 해당 주 서버가 마지막으로 승격 승인 응답을 반환한 선거 회차 번호다.</li><li>동일한 회차에 다시 승인 응답을 반환하지 않도록 이 상태를 Cluster 구성 파일에 저장해 Redis 재시작 후에도 유지한다.</li><li>AOF는 사용자 변경 명령을 파일에 기록해 데이터 복원에 사용한다. Cluster 구성 파일(nodes.conf 등)은 노드 ID, 역할, 슬롯 담당 정보, 선거 관련 상태 등을 저장한다.</li></ul>
+<ul class="study-points"><li>A가 42번 슬롯을 담당하는 주 서버이고 A의 configEpoch가 7이었다고 하자.</li><li>장애 전환 후 B가 42번 슬롯을 새롭게 담당하고 configEpoch가 11로 등록되었다.</li><li>A가 다시 연결되어 42번 슬롯의 담당 정보와 configEpoch 7을 메시지로 전달하면 configEpoch 11을 저장한 다른 Redis는 버전을 비교해 B의 담당 정보를 유지한다.</li></ul>
+<p>epoch 숫자가 7에서 11로 증가해도 중간 번호가 실제 슬롯 담당 정보로 사용되었다는 뜻은 아니다. 승격 선거가 실패해 epoch만 증가할 수도 있다.</p>
 </div></details><details class="redis-topic"><summary><h2 id="section-7">복제 서버 중 누가 새 주 서버가 될까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>새 주 서버가 되려는 복제 서버는 자신이 복제하던 주 서버가 FAIL 상태이고 슬롯을 맡고 있었는지 확인한다. </li><li>복제 상태가 너무 오래되지는 않았는지도 조건으로 확인한다. </li><li>몇 달 동안 복제하지 않은 서버가 오래된 재고를 가지고 새 주 서버가 되도록 하면 위험하기 때문이다.</li></ul>
-<p>최근까지 복제 연결이 정상이라고 마지막 주문까지 모두 복사했다는 뜻은 아니다. 주 서버가 제일 마지막 값을 보내기 전에 장애가 날 수도 있다.</p>
-<ul class="study-points"><li>복제 offset은 복제 서버가 주 서버의 변경 메시지를 몇 바이트까지 받아 처리했는지 나타내는 위치다. </li><li>책갈피처럼 변경 기록에서 얼마나 따라왔는지 나타낸다. </li><li>주문번호나 디스크에 저장했는지 알려 주는 숫자는 아니다.</li></ul>
-<ul class="study-points"><li>주 서버 B를 복제하는 서버 B1, B2가 있다고 하자. </li><li>B1은 변경 기록을 1000바이트까지, B2는 800바이트까지 따라왔다면 보통 B1이 먼저 선거에 나서도록 한다. </li><li>기다리는 시간에는 기본 시간, 무작위로 더하는 시간, 순위에 따라 더하는 시간이 있다.</li></ul>
-<ul class="study-points"><li>기본 시간은 FAIL 소식이 다른 Redis에 퍼질 시간을 벌기 위한 것이다. </li><li>무작위 시간을 넣으면 후보 여러 대가 정확히 같은 순간에 나서는 가능성이 줄어든다. </li><li>순위별 대기는 복제 기록을 더 많이 받은 서버가 먼저 나설 기회를 준다.</li></ul>
-<ul class="study-points"><li>투표하는 주 서버가 B1과 B2의 실제 재고나 주문 값을 하나씩 비교하는 것은 아니다. </li><li>복제 기록을 더 많이 받은 후보가 먼저 나가도록 해 가능하면 최신 후보를 고르려는 방식이다. </li><li>이를 best-effort라고 한다.</li></ul>
-<p>가장 최신 후보가 먼저 나서더라도 통신이 끊겨 필요한 표를 못 받으면 다른 후보가 나설 수 있다. 항상 offset이 가장 큰 Redis만 승격되는 것은 아니다.</p>
-</div></details><details class="redis-topic"><summary><h2 id="section-8">복제 서버가 선거에서 승인표를 받는 과정</h2>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>승격을 시도하려는 복제 서버는 자신이 복제하는 주 서버가 FAIL 상태이고 기존에 슬롯을 담당했는지 등 조건을 검사한다.</li><li>복제 연결이 끊겨 있었던 시간 등이 설정된 허용 범위 이내인지도 검사한다.</li><li>장기간 복제된 변경 내용이 없는 서버에는 이전의 재고 데이터가 남아 있을 수 있으므로 이 서버를 승격 대상으로 허용할지 제한하는 조건이 필요하다.</li></ul>
+<p>최근까지 복제 연결이 정상이어도 주 서버에서 실행을 완료한 마지막 사용자 명령이 복제 서버의 메모리에 적용되기 전에 장애가 발생할 수 있다.</p>
+<ul class="study-points"><li>복제 offset은 주 서버의 복제 스트림에서 복제 서버가 처리한 바이트 위치를 나타내는 숫자다.</li><li>이 숫자로 복제 서버가 동일한 복제 스트림의 어느 부분까지 처리했는지를 구분할 수 있다.</li><li>offset은 주문번호나 개별 값의 디스크 저장 완료 여부를 나타내는 숫자가 아니다.</li></ul>
+<ul class="study-points"><li>주 서버 B를 복제하는 서버 B1, B2가 있다고 하자. </li><li>동일한 주 서버 B의 복제 스트림을 B1이 1,000바이트 위치까지 처리했고 B2가 800바이트까지 처리했다면 일반적으로 B1의 승격 요청 전송 대기 시간을 B2보다 짧게 설정할 수 있다.</li><li>승격 승인 요청 전까지의 대기 시간에는 기본 대기 시간, 무작위 추가 시간, 복제 offset 순위에 따른 추가 시간이 포함된다.</li></ul>
+<ul class="study-points"><li>기본 대기 시간은 다른 Redis들이 FAIL 판정 메시지를 받아 자신의 상태 목록을 갱신할 여유를 제공한다.</li><li>무작위 추가 시간을 사용하면 여러 승격 후보가 동시에 승인 요청 메시지를 전송할 가능성을 줄인다.</li><li>offset 순위에 따라 대기 시간을 늘리면 동일 복제 스트림에서 더 많이 처리한 복제 서버가 먼저 승인 요청을 전송할 가능성이 높아진다.</li></ul>
+<ul class="study-points"><li>승인 요청을 받은 주 서버가 B1과 B2의 사용자 데이터(재고·주문)를 직접 비교하는 절차는 아니다.</li><li>복제 진행 위치에 따라 승격 시도 순서를 조정하는 방법이다. 반드시 가장 큰 offset의 후보가 승격된다는 보장은 없다.</li><li>가능한 범위에서 최신 복제 서버를 선택하기 위한 정책(best-effort)이다.</li></ul>
+<p>offset이 더 큰 후보가 먼저 승인 요청을 전송하더라도 주 서버 과반수에 연결하지 못해 승인 응답을 충분히 받지 못하면 다른 후보가 승격될 수 있다.</p>
+</div></details><details class="redis-topic"><summary><h2 id="section-8">복제 서버가 승격 승인을 요청하고 처리하는 과정</h2>
 </summary><div class="redis-topic-body"><ol>
-<li>새 주 서버 후보 R이 자신의 선거 회차 번호(currentEpoch)를 올린다.</li>
-<li>R은 새 선거 번호와 함께 <code>FAILOVER_AUTH_REQUEST</code>라는 승인 요청 메시지를 슬롯 담당 primary에 보낸다.</li>
-<li>표를 줄 주 서버들은 이번 회차에 이미 투표했는지, 요청이 오래된 선거인지, R의 원래 주 서버가 FAIL인지, R의 슬롯 담당 정보가 최신인지 확인한다.</li>
-<li>승인할 수 있는 주 서버는 <code>FAILOVER_AUTH_ACK</code>라는 승인 응답을 보내고 표를 준 상태를 저장한다.</li>
-<li>R은 이번 회차에 받은 승인표만 센다. 지난 회차의 표가 늦게 도착했더라도 포함하지 않는다.</li>
-<li>슬롯 담당 주 서버 과반수의 표를 받으면 R은 새 주 서버가 된다. 다른 Redis에 새 슬롯 담당 정보와 구성 버전 번호(configEpoch)를 전한다.</li>
-<li>다른 Redis와 앱도 새 담당 서버를 알아야 한다. 앱에서 실제로 R에 연결해 값을 읽고 쓸 수 있어야 사용자 기능이 정상으로 돌아온다.</li>
+<li>승격 조건을 만족한 복제 Redis R이 새로운 선거를 시작하며 자신의 currentEpoch를 증가시킨다.</li>
+<li>R은 증가시킨 epoch 값과 함께 <code>FAILOVER_AUTH_REQUEST</code> 승인 요청 메시지를 슬롯 담당 primary에 전송한다.</li>
+<li>승인 요청을 받은 주 서버는 해당 회차에 이미 다른 승격 후보에게 승인 응답을 보냈는지, 요청의 epoch가 현재보다 오래됐는지, R의 주 서버가 FAIL인지, R이 전달한 슬롯 담당 정보가 최신인지 등을 검사한다.</li>
+<li>조건을 만족한 주 서버는 <code>FAILOVER_AUTH_ACK</code> 승인 응답을 전송하고 해당 회차에 승인했음을 복구 가능한 구성 상태에 기록한다.</li>
+<li>R은 자신의 현재 선거 회차와 일치하는 승인 응답의 수를 계산한다. 이전 회차의 응답은 포함하지 않는다.</li>
+<li>R이 슬롯 담당 주 서버 과반수의 유효한 승인 응답을 받으면 자신의 역할을 주 서버로 변경하고 configEpoch와 슬롯 담당 정보를 다른 Redis들에게 전송한다.</li>
+<li>다른 Redis는 R의 새 슬롯 담당 정보를 갱신해야 한다. 앱의 Redis 라이브러리도 슬롯 맵에 R의 주소를 등록하고 실제 데이터를 읽고 쓰는 명령을 성공적으로 실행할 수 있어야 한다.</li>
 </ol>
-<ul class="study-points"><li>후보는 정해진 시간 동안 받은 승인표를 센다. </li><li>필요한 표가 모이지 않았다면 즉시 새 주 서버가 될 수 없고 일정 시간 후 다시 선거에 나선다. </li><li>연결이 끊긴 주 서버에게서는 거절표조차 받지 못할 수 있다.</li></ul>
-<p>선거가 반복해서 실패한다면 복제 서버를 계속 재시작하지 말자. 과반수 표를 줄 주 서버와 연결할 수 있는지, 최신 구성 정보를 알고 있는지, 복제 상태 조건이 맞는지 각각 조회 결과와 로그로 확인한다.</p>
-<ul class="study-points"><li>A, B, C 주 서버 3대가 있다고 하자. </li><li>A와 B 또는 B와 C가 과반수 표를 줄 수 있다. </li><li>두 방법 모두 B가 겹친다. </li><li>다른 2대 조합을 골라도 최소 1대는 겹친다. </li><li>Redis는 같은 선거 회차에 주 서버마다 1번만 표를 주게 해 동시에 여러 승격 후보가 과반수 표를 얻는 위험을 막는다.</li></ul>
-<p>이 표로 정해지는 것은 해당 슬롯을 맡을 서버다. 앱이 보낸 주문이나 재고 변경 값이 다른 주 서버에 모두 복사됐다는 뜻은 아니다.</p>
+<ul class="study-points"><li>복제 서버는 정해진 시간 동안 해당 선거 회차의 승인 응답 개수를 계산한다.</li><li>과반수 승인 응답을 받지 못하면 승격하지 않고 설정 및 구현 조건에 따라 새로운 회차의 선거를 다시 시도한다.</li><li>연결이 끊긴 주 서버는 승인 요청 메시지를 받거나 응답을 전송하지 못할 수 있다.</li></ul>
+<p>승격 요청에 대한 과반수 응답이 반복해서 수집되지 않는다면 복제 서버를 재시작하기 전에 원인을 조사한다. 주 서버 과반수와의 전용 연결 상태, 구성 버전 정보, 후보의 복제 상태 및 승인 관련 로그를 확인한다.</p>
+<ul class="study-points"><li>슬롯 담당 주 서버 A, B, C 3대를 구성했다고 하자.</li><li>A와 B가 승인한 경우와 B와 C가 승인한 경우는 각각 과반수인 2개의 승인 응답을 충족한다.</li><li>이 두 승인 집합에는 공통 참가자 B가 포함된다.</li><li>다른 과반수 조합을 선택해도 3대 중 2대라는 조건 때문에 최소 1대가 반드시 포함된다.</li><li>Redis는 같은 회차에서 주 서버마다 한 번의 승격 요청만 승인하도록 기록하고 검사한다. 따라서 동일 선거 회차의 서로 다른 후보들이 모두 과반수 승인 응답을 받는 위험을 줄인다.</li></ul>
+<p>승격 승인 응답은 해당 슬롯의 새 담당 서버를 선정하기 위해 사용된다. 주문이나 재고 변경 데이터가 주 서버 과반수에 복제되었다는 확인 응답은 아니다.</p>
 <p><a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">공식 Cluster 명세의 선거와 epoch</a></p>
 </div></details><h3>3. 전환이 앱과 데이터에 미치는 영향</h3><details class="redis-topic"><summary><h2 id="section-9">서비스가 빨리 복구돼도 일부 주문이 빠질 수 있다</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>예를 들어 0초에 A가 꺼졌다고 하자. </li><li>고장을 발견하는 데 5초, 다른 Redis에 장애 소식을 알리고 후보가 기다리는 데 1초, 선거와 새 구성 전달에 0.5초, 앱에서 새 Redis에 연결하는 데 0.5초가 걸렸다. </li><li>합하면 일부 요청이 다시 성공하기까지 약 7초다.</li></ul>
-<p>위 숫자는 7초 안에 항상 복구된다는 보장이 아니다. 첫 선거가 실패하거나 앱이 예전 서버 주소를 계속 기억해 접속한다면 더 오래 걸릴 수 있다.</p>
-<p>A가 재고를 10개에서 9개로 바꾸고 OK를 답했는데 복제 서버 R에 값을 보내기 전 물리적으로 멈췄다고 하자. R이 새 주 서버가 된 후 재고는 여전히 10개일 수 있다.</p>
-<ul class="study-points"><li>서비스를 몇 초 안에 정상으로 돌아오게 만들 것인가 하는 목표를 RTO라고 한다. </li><li>예를 들어 목표가 10초일 수 있다. </li><li>고장 나기 몇 초 전까지의 데이터가 사라져도 되는가 하는 목표를 RPO라고 부른다. </li><li>예를 들어 재고 데이터는 하나도 사라지면 안 된다면 RPO는 0이다. </li><li>7초 만에 서비스가 복구되더라도 장애 직전의 주문을 잃었을 수 있으므로 두 목표를 별도로 정한다.</li></ul>
-<ul class="study-points"><li><code>WAIT</code>은 같은 연결에서 먼저 보낸 쓰기를 몇 대의 복제 서버가 받았는지 확인하는 명령이다. </li><li>데이터를 잃을 가능성을 낮출 수는 있지만 모든 쓰기가 반드시 남도록 바꾸는 것은 아니다. </li><li>WAIT으로 확인한 서버가 나중에 새 주 서버가 되었는지, 디스크에도 데이터가 저장됐는지에 따라 결과가 다를 수 있다. </li><li>결제나 재고의 유일한 기록이라면 어떤 조건에서 정보가 남는지 특히 명확히 해야 한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>예를 들어 0초에 A의 Redis 프로세스가 종료되었다고 가정하자.</li><li>A의 상태 확인 응답 실패를 감지하는 데 5초, FAIL 메시지 전달과 승격 후보 대기 시간에 1초, 승격 승인과 새 슬롯 담당 정보 전송에 0.5초, 앱의 새 Redis 연결에 0.5초가 걸렸다고 하자.</li><li>합하면 일부 요청이 다시 성공하기까지 약 7초다.</li></ul>
+<p>위 계산은 모든 장애에서 7초 안에 복구된다는 보장이 아니다. 승격 선거가 다시 시작되거나 앱 슬롯 맵에 이전 담당 주소가 남아 재연결이 늦어지면 더 오래 걸릴 수 있다.</p>
+<p>A가 재고 키의 값을 메모리에서 10개에서 9개로 변경하고 OK 응답을 보낸 뒤 복제 서버 R에 변경 명령을 전송하기 전에 종료되었다고 하자. R이 승격된 후에도 자신의 메모리에 복제된 값 10개를 반환할 수 있다.</p>
+<ul class="study-points"><li>서비스를 몇 초 안에 정상으로 돌아오게 만들 것인가 하는 목표를 RTO라고 한다. </li><li>예를 들어 목표가 10초일 수 있다. </li><li>장애 전 마지막 복구 가능한 데이터까지의 시간 차를 얼마나 허용할지 정한 목표를 RPO라고 한다.</li><li>예를 들어 재고 데이터는 하나도 사라지면 안 된다면 RPO는 0이다. </li><li>7초 만에 서비스가 복구되더라도 장애 직전의 주문을 잃었을 수 있으므로 두 목표를 별도로 정한다.</li></ul>
+<ul class="study-points"><li><code>WAIT</code>은 같은 TCP 연결에서 이전에 실행한 쓰기에 해당하는 복제 offset을 지정된 수의 복제 서버가 처리했는지 확인할 때 사용한다.</li><li>데이터를 잃을 가능성을 낮출 수는 있지만 모든 쓰기가 반드시 남도록 바꾸는 것은 아니다. </li><li>WAIT이 확인한 복제 서버와 실제 승격된 복제 서버가 동일한지, AOF 또는 RDB 저장 파일까지 변경 데이터가 저장됐는지에 따라 복구 결과가 달라질 수 있다.</li><li>결제나 재고의 유일한 기록을 Redis로 관리한다면 실패 종류별 복구 가능한 데이터 범위를 확인하고 업무의 데이터 보존 목표를 만족하는지 검증해야 한다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-10">네트워크가 둘로 나뉠 때 어떤 주문이 남을까?</h2>
 </summary><div class="redis-topic-body"><p>A, B, C와 각각의 복제 서버가 있다고 하자. A와 일부 앱이 다른 Redis들에 접근할 수 없게 됐다. 다행히 A의 복제 서버 R은 B, C와 계속 통신하고 있다.</p>
-<ul class="study-points"><li>A는 연결이 끊기자마자 과반수 주 서버와 통신하지 못한다는 사실을 알지 못한다. </li><li>그 짧은 동안 A가 기존 연결에서 쓰기 요청을 받을 수 있다. </li><li>이후 장애 판단 시간 등이 지나면 요청을 제한하고, B와 C가 있는 쪽에서는 R이 과반수 표를 받아 새 주 서버가 될 수 있다.</li></ul>
-<ul class="study-points"><li>연결이 복구됐다고 A가 고립된 동안 받아들인 주문과 R에서 새로 처리한 주문을 Redis가 업무 규칙에 맞춰 합쳐 주는 것은 아니다. </li><li>Redis는 새 슬롯 담당 정보를 따라 A를 새로운 구성에 맞춰 복제 서버로 바꾸는 등의 절차를 거친다. </li><li>누락된 주문은 원본 업무 기록에서 확인하고 처리한다.</li></ul>
-<ul class="study-points"><li>일부 슬롯에 접근할 수 없을 때 모든 요청을 막을지, 정상인 슬롯의 요청은 계속 받을지는 cluster-require-full-coverage 등 옵션에 따라 달라진다. </li><li>읽기를 계속 허용하는 옵션과 복제 정보가 얼마나 최신이어야 하는지도 확인한다. </li><li>이런 설정을 바꾸어도 주 서버의 비동기 복제가 동기 복제로 바뀌는 것은 아니다.</li></ul>
+<ul class="study-points"><li>A가 주 서버 과반수와 연결하지 못하게 되면 설정된 응답 제한 시간으로 장애를 확인하는 과정이 필요하다.</li><li>연결 단절을 아직 확인하지 못했거나 쓰기 중단 조건을 만족하지 않은 동안 A에서 기존 앱의 쓰기 명령이 실행될 수 있다.</li><li>이후 A는 장애 판단 및 Cluster 상태 조건에 따라 사용자 쓰기를 제한하고, R은 B와 C로부터 과반수 승인 응답을 받아 새 주 서버로 승격될 수 있다.</li></ul>
+<ul class="study-points"><li>네트워크가 복구되어도 Redis는 고립된 A의 변경 데이터와 새 주 서버 R의 변경 데이터를 주문 단위로 자동 비교·병합하지 않는다.</li><li>A는 최신 슬롯 담당 정보를 수신한 뒤 해당 정보에 따라 새 주 서버의 복제 서버로 변경될 수 있다.</li><li>누락된 주문은 원본 업무 저장소의 처리 이력과 비교하여 복구한다.</li></ul>
+<ul class="study-points"><li>일부 슬롯에 접근할 수 없을 때 모든 요청을 막을지, 정상인 슬롯의 요청은 계속 받을지는 cluster-require-full-coverage 등 옵션에 따라 달라진다. </li><li>장애 중 복제 서버의 읽기를 계속 허용하는 설정과 승격 후보의 복제 연결 최신성 조건도 확인한다.</li><li>이런 설정을 바꾸어도 주 서버의 비동기 복제가 동기 복제로 바뀌는 것은 아니다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-11">Spring 앱은 서버가 바뀌는 동안 들어온 요청을 어떻게 처리할까?</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>앱이 Redis 선거에 직접 표를 주는 것은 아니다. </li><li>Redis Cluster 접속 라이브러리(드라이버)가 새 슬롯 담당 서버를 알아내고 연결하도록 구성한다. </li><li>다만 장애 직전 주문이 실행됐는지 판단하고 같은 주문을 2번 처리하지 않게 하는 일은 앱이 맡아야 한다.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>앱은 슬롯 담당 주 서버들이 실행하는 승격 요청 및 승인 과정에 참가하지 않는다.</li><li>Redis Cluster용 드라이버가 새 슬롯 담당 정보를 조회·수신해 메모리의 슬롯 맵을 갱신하고 새 주소로 명령을 전송하도록 설정한다.</li><li>앱은 같은 주문번호가 이미 업무 저장소에 기록되었는지 검사하여 실행 결과가 불확실한 주문을 중복 실행하지 않도록 설계한다.</li></ul>
 <ul class="study-points"><li>아래 Java 예제는 상품 설명처럼 Redis 조회가 실패해도 원본 DB에서 다시 읽을 수 있는 경우다. </li><li>Redis가 잠시 실패해도 상품 설명 기능을 유지하도록 했다. </li><li>재고 차감과 결제처럼 변경을 확정해야 하는 요청에 그대로 사용하면 안 된다. </li><li>Spring Data Redis 및 사용하는 드라이버에서 어떤 예외가 발생하는지도 확인한다.</li></ul>
 <pre><code class="language-java">final class CatalogService {
     private final StringRedisTemplate redis;
@@ -146,11 +146,11 @@ D에서 B 확인  응답 있음</code></pre><section class="try-it" id="lesson-c
     }
 }
 </code></pre>
-<p>Redis 장애가 나면 평소 Redis에서 읽던 조회가 모두 DB로 향할 수 있다. DB가 한꺼번에 수천 건의 조회를 받지 않도록 동시에 실행할 요청 수를 제한하거나 같은 상품 요청을 묶어 처리하는 방법을 준비한다.</p>
+<p>Redis 조회가 실패하면 앱이 DB 조회로 대체하여 DB의 동시 조회 요청 수가 크게 늘 수 있다. DB 동시 연결과 실행 요청 수를 제한하거나 동일 상품 요청에서 하나의 조회 결과를 공유하는 구조를 사용한다.</p>
 <ul class="study-points"><li>상품 설명 같은 값은 짧은 동안 앱 메모리에 보관해 읽도록 만들 수도 있다(로컬 캐시). </li><li>필요하면 일부 기능을 잠시 제한한다. </li><li>오류 로그에는 연결한 서버와 오류 종류를 적고 비밀번호나 고객 정보는 넣지 않는다.</li></ul>
-<ul class="study-points"><li>재고 차감 요청을 Redis에 보냈는데 실패했다고 바로 DB에서 재고를 또 줄이면 위험하다. </li><li>실제로 Redis가 실행하고 답만 잃었을 수도 있기 때문이다. </li><li>주문번호로 이미 처리했는지 업무 기록을 확인한다.</li></ul>
+<ul class="study-points"><li>재고 차감 요청을 Redis에 보냈는데 실패했다고 바로 DB에서 재고를 또 줄이면 위험하다. </li><li>Redis가 자신의 메모리에서 재고 차감 명령을 실행했지만 응답이 앱에 도달하지 않았을 수 있기 때문이다.</li><li>주문번호로 이미 처리했는지 업무 기록을 확인한다.</li></ul>
 <ul class="study-points"><li>사용자가 웹 응답을 1초까지만 기다리는데 앱은 Redis에서 3초를 기다리도록 설정했다고 하자. </li><li>사용자는 이미 페이지를 닫았더라도 앱 내부의 요청은 기다릴 수 있다. </li><li>Redis 장애 중 쌓이는 요청을 무한히 기다리게 하면 연결과 메모리 등을 낭비한다.</li></ul>
-<ul class="study-points"><li>bounded queue는 대기 줄에 최대 몇 건까지 넣을지 제한하는 방법이다. </li><li>circuit breaker는 Redis에 요청할 때 계속 실패하면 일정 시간 동안 요청을 보내지 않는 방법이다. </li><li>예를 들어 100건만 기다리도록 정해 다른 기능의 자원도 남겨 둘 수 있다. </li><li>실제 서비스에 맞게 대기 시간과 최대 건수를 함께 정하자.</li></ul>
+<ul class="study-points"><li>bounded queue는 대기 줄에 최대 몇 건까지 넣을지 제한하는 방법이다. </li><li>circuit breaker는 Redis에 요청할 때 계속 실패하면 일정 시간 동안 요청을 보내지 않는 방법이다. </li><li>최대 대기 요청 수를 100건으로 제한하면 그 이상 쌓이는 요청은 거절하도록 구성하여 메모리와 실행 자원을 보호할 수 있다.</li><li>실제 서비스에 맞게 대기 시간과 최대 건수를 함께 정하자.</li></ul>
 </div></details><h3>4. 실습과 장애 기록</h3><details class="redis-topic"><summary><h2 id="section-12">직접 실습: 서버를 중지했을 때 장애 판정과 승격을 기록하기</h2>
 </summary><div class="redis-topic-body"><ul class="study-points"><li>아래는 실제로 실행한 결과가 아니라 실습 절차다. </li><li>로컬에 주 서버 3대와 복제 서버 3대를 준비한다. </li><li>키 이름 앞에는 lab:failover:를 붙이고 없어져도 괜찮은 값만 사용한다. </li><li>외부에서는 연결하지 못하게 하고 종료할 때는 실습 Redis인지 확인한다.</li></ul>
 <p>먼저 각 Redis의 현재 상태를 아래 조회 명령으로 살펴보자.</p>
@@ -162,72 +162,72 @@ redis-cli -p 7002 CLUSTER NODES
 </code></pre>
 <p>각 Redis의 ID, 주 서버인지 복제 서버인지, 담당 슬롯, 슬롯 구성 버전(configEpoch), 복제 연결과 복제 기록 위치(offset)를 적는다. 포트 번호만 보고 주 서버 역할을 추측하지 않는다.</p>
 <p>이 실습에서는 모두 같은 컴퓨터에서 실행한다. 물리적으로 서로 다른 데이터센터 사이의 장애를 견딜 수 있다고 시험한 것은 아니다.</p>
-<ul class="study-points"><li>실습용 주 서버 1대만 중지하자. </li><li>살아 있는 Redis에 CLUSTER NODES를 보내고 로그도 시간 순서대로 적는다. </li><li>FAIL 표시가 나타난 시간, 복제 서버가 주 서버로 바뀐 로그 시간, 슬롯 구성 버전이 몇 번으로 바뀌었는지 확인한다.</li></ul>
+<ul class="study-points"><li>실습용 주 서버 1대만 중지하자. </li><li>응답하는 각 Redis에 CLUSTER NODES를 실행하고 서버 로그도 시간 순서대로 기록한다.</li><li>FAIL 표시가 나타난 시간, 복제 서버가 주 서버로 바뀐 로그 시간, 슬롯 구성 버전이 몇 번으로 바뀌었는지 확인한다.</li></ul>
 <p>상태를 1초 간격으로 조회하면 그 사이 빠르게 바뀐 PFAIL을 놓치고 FAIL만 볼 수도 있다. 화면에 보이지 않았다고 PFAIL 상황이 없었다고 단정하지 않는다.</p>
-<ul class="study-points"><li>앱에서도 일정 간격으로 GET, 그리고 반복해도 결과가 같은 SET 요청을 보내 성공과 실패 시간을 적는다. </li><li>승격 완료 로그와 첫 요청 성공 시간 사이가 길다면 앱이 새 주소를 알아내고 다시 연결하는 데 얼마나 걸렸는지, 기존 연결에서 오랫동안 기다리거나 재시도했는지 확인한다.</li></ul>
-<p>PING은 Redis가 답변을 할 수 있는지 확인하는 명령이다. 그 서버가 원하는 키의 슬롯을 맡았는지는 PING만으로 알 수 없다. 실제 GET과 SET 결과도 확인하자.</p>
-<p>여러 Redis가 같은 서버를 슬롯 담당자로 알고 있는지, 원래 주 서버를 다시 시작하면 새로운 복제 관계로 합류하는지, 복제 연결과 실습 키의 값이 예상대로인지 확인한 뒤 시험을 마친다.</p>
+<ul class="study-points"><li>앱에서도 일정 간격으로 GET, 그리고 반복해도 결과가 같은 SET 요청을 보내 성공과 실패 시간을 적는다. </li><li>승격 완료 로그와 앱의 첫 정상 응답 사이에 시간이 오래 걸렸다면 슬롯 주소 목록 재조회, 새 서버 연결, 이전 연결의 timeout 대기 또는 재시도에 걸린 시간을 각각 조사한다.</li></ul>
+<p>데이터 포트에 PING을 보낸 뒤 PONG이 도착하면 해당 Redis 프로세스가 명령에 응답할 수 있다는 뜻이다. 해당 키의 슬롯 담당 서버인지는 별도로 조회하고 실제 GET과 SET을 시험한다.</p>
+<p>각 Redis의 슬롯 담당 주소 정보가 같은지, 이전 주 서버를 시작했을 때 새 주 서버의 데이터를 복제하는 역할이 되는지, 복제 연결과 테스트 키 값이 예상대로인지 각각 확인한다.</p>
 <ul class="study-points"><li>고장 전에 넣은 데이터가 남았는지 시험하려면 번호를 붙여 테스트 쓰기를 보낸다. </li><li>1번, 2번, 3번까지 성공 답을 받았다면 승격 후 3번까지 있는지 확인한다. </li><li>이번에 모두 남았다고 언제나 남는다는 보장은 아니다.</li></ul>
 </div></details><details class="redis-topic"><summary><h2 id="section-13">장애가 어느 단계에서 오래 걸렸는지 기록하기</h2>
 </summary><div class="redis-topic-body"><p>장애 시간이 길었다고만 기록하면 원인을 찾기 어렵다. t0은 마지막 정상 요청, t1은 서버가 종료되거나 연결이 끊긴 시간, t2는 PFAIL을 처음 본 시간, t3는 FAIL을 처음 본 시간으로 나눠 적는다.</p>
 <ul class="study-points"><li>t4는 승격 로그가 남은 시간, t5는 여러 Redis의 슬롯 담당 정보가 같은 서버로 바뀐 것을 확인한 시간, t6은 앱에서 다시 요청에 성공한 시간이다. </li><li>각 서버의 시계 차이와 조회 간격을 함께 기록하고 실제 시작 시각 대신 관찰한 시각만 기록했다면 명시한다.</li></ul>
 <p>어느 슬롯의 조회가 실패했고 어느 슬롯의 쓰기가 실패했는지, 앱 10대 중 몇 대에서 오류가 났는지도 정리한다. 재시도 때문에 평소보다 요청 수가 얼마나 늘었는지 확인한다.</p>
-<ul class="study-points"><li>Redis 조회가 실패해 DB로 요청이 몰린 탓에 다른 기능까지 느려졌는지 살펴본다. </li><li>성공 응답을 받은 주문 중 새 Redis에 없는 데이터가 있는지 확인한다. </li><li>복구 시간과 주문 기록은 서로 다른 측정이다.</li></ul>
-<ul class="study-points"><li>고장을 알아차리기까지 오래 걸렸다면 timeout과 평소 연결 지연을 본다. </li><li>선거에서 표가 모이지 않았다면 주 서버 사이 전용 연결(cluster bus)에 문제가 없는지 살핀다. </li><li>서버는 빨리 바뀌었는데 앱 연결만 늦었다면 라이브러리의 주소 목록 및 재시도 설정을 살펴보자.</li></ul>
-<p>성공 응답한 주문 값이 사라졌다면 장애 감지 시간을 줄이는 것만으로 해결되지 않는다. 진짜 주문 기록을 어느 저장소에 남길지, 복사 완료와 디스크 저장을 어디까지 확인할지 검토한다.</p>
+<ul class="study-points"><li>Redis 조회가 실패해 DB로 요청이 몰린 탓에 다른 기능까지 느려졌는지 살펴본다. </li><li>성공 응답을 받은 주문 중 새 Redis에 없는 데이터가 있는지 확인한다. </li><li>사용자 API 응답이 회복되기까지의 시간과 장애 전 성공 응답한 데이터가 현재 저장소에 남아 있는지는 각각 검증한다.</li></ul>
+<ul class="study-points"><li>장애 상태 판정까지 시간이 오래 걸렸다면 cluster-node-timeout과 평소 Redis 간 상태 확인 메시지의 왕복 시간을 비교한다.</li><li>승격 승인 응답이 과반수에 이르지 못했다면 주 서버 사이의 전용 연결(cluster bus)과 승인 거절 사유를 확인한다.</li><li>Redis 역할 및 슬롯 담당 정보는 바뀌었는데 앱 연결이 늦었다면 라이브러리의 슬롯 맵 갱신, 연결 제한 시간과 재시도 설정을 확인한다.</li></ul>
+<p>성공 응답한 주문 데이터가 사라졌다면 장애 감지 시간을 줄이더라도 같은 데이터 손실 위험이 남는다. 원본 업무 데이터를 어디에 저장하고 복제 서버 메모리에 적용된 것과 디스크 저장 완료를 어떤 조건에서 확인할지 검토한다.</p>
 </div></details><h2 id="worked-example">복습: primary 3대와 replica 3대 중 필요한 승인표는?</h2>
-<details class="question"><summary>풀이 보기</summary><div class="answer"><ul class="study-points"><li>주 서버가 3대이므로 절반보다 큰 2표가 필요하다. </li><li>복제 서버를 포함한 6대 중 4표가 필요한 것이 아니다. </li><li>후보가 승격되지 못한다면 표를 줄 주 서버 2대에 연결할 수 있는지도 확인한다.</li></ul></div></details>
+<details class="question"><summary>풀이 보기</summary><div class="answer"><ul class="study-points"><li>슬롯 담당 주 서버가 3대이므로 후보는 동일 선거 회차에서 과반수인 2대 이상의 승인 응답을 받아야 한다.</li><li>복제 서버를 합친 전체 Redis 6대의 과반수인 4개를 요구하는 것은 아니다.</li><li>후보가 승격되지 못하면 승격 승인 요청을 보내야 할 주 서버들과 cluster bus 연결을 맺을 수 있는지 확인한다.</li></ul></div></details>
 <h3>5. 면접 질문으로 복습하기</h3><h2 id="section-14">면접 질문과 답변</h2>
 <details class="question"><summary>PFAIL과 FAIL은 어떻게 다른가요?</summary><div class="answer">
 
-<ul class="study-points"><li>PFAIL은 한 Redis가 상대에게 연락하다 실패해 의심하는 상태다. </li><li>FAIL은 슬롯을 맡은 주 서버 과반수의 최근 장애 보고가 모여 판정한 상태다. </li><li>소식이 퍼지는 데 시간이 걸리므로 모든 Redis가 정확히 동시에 FAIL을 알지는 않는다.</li></ul>
+<ul class="study-points"><li>PFAIL은 특정 Redis가 상대에 PING을 보낸 뒤 설정된 제한 시간 안에 PONG 응답을 받지 못했다는 장애 의심 상태다.</li><li>FAIL은 슬롯 담당 주 서버 과반수에서 해당 Redis의 유효한 장애 보고를 수신한 경우 내려지는 판정이다.</li><li>FAIL 상태를 다른 Redis에 전송하는 과정에서 지연이 발생할 수 있으므로 모두 동시에 동일한 상태를 표시하지 않을 수 있다.</li></ul>
 <p>프로그램 자체가 실행 중이어도 네트워크가 끊기면 FAIL로 판정될 수 있다. 서버의 프로세스가 종료됐는지와 그 서버에 접속할 수 있는지는 다른 질문이다.</p>
 </div></details>
 
 <details class="question"><summary>replica가 많아지면 선거 때 필요한 표도 더 받을 수 있나요?</summary><div class="answer">
 
-<p>아니다. 복제 서버가 많으면 데이터 사본과 새로운 주 서버 후보가 많아진다. 표는 슬롯을 맡은 주 서버가 준다. 3대라면 2표다.</p>
+<p>아니다. 복제 서버를 추가하면 사용자 데이터 사본을 저장할 Redis 및 승격 후보 수가 늘어난다. 하지만 승격 승인에 필요한 과반수는 슬롯 담당 주 서버 수를 기준으로 계산한다. 주 서버가 3대라면 2개다.</p>
 <p>복제 서버를 한 물리 장비에 몰아 두면 그 장비가 꺼졌을 때 여러 사본이 함께 사라진다. 복제 서버 대수뿐 아니라 서로 다른 장비나 위치에 있는지도 중요하다.</p>
 </div></details>
 
 <details class="question"><summary>currentEpoch와 configEpoch는 왜 따로 있나요?</summary><div class="answer">
 
-<ul class="study-points"><li>currentEpoch는 Redis가 알고 있는 최신 구성 회차다. </li><li>선거에 이전 회차의 표가 섞이지 않도록 구분한다. </li><li>configEpoch는 특정 주 서버가 슬롯을 맡는다는 정보에 붙인 버전이다. </li><li>currentEpoch가 커졌다고 그 Redis가 모든 슬롯을 맡는 것은 아니다.</li></ul>
-<p>선거 회차를 확인할 때와 어느 서버가 슬롯을 맡는지 버전을 비교할 때 쓰는 번호가 따로 있는 것이다.</p>
+<ul class="study-points"><li>currentEpoch는 해당 Redis가 관리하는 최신 Cluster epoch 번호다.</li><li>승격 후보는 자신이 시작한 회차 번호와 다른 승인 응답을 제외한다.</li><li>configEpoch는 특정 주 서버의 슬롯 담당 정보에 부여된 버전 번호다.</li><li>currentEpoch가 증가해도 해당 Redis가 담당하는 슬롯 번호나 저장된 사용자 데이터가 자동으로 바뀌는 것은 아니다.</li></ul>
+<p>선거 회차 구분에는 currentEpoch를, 동일 슬롯에 대해 충돌하는 담당 정보 버전의 비교에는 configEpoch를 사용한다.</p>
 </div></details>
 
 <details class="question"><summary>복제 offset이 가장 큰 replica가 언제나 승격되나요?</summary><div class="answer">
 
-<p>아니다. 복제 기록을 가장 많이 받은 후보가 선거에 먼저 나서도록 돕지만 그 후보가 주 서버에 접속하지 못하면 다른 후보가 표를 얻을 수 있다. 투표 서버가 실제 주문 데이터를 직접 비교하는 것도 아니다.</p>
-<p>복제 상태가 좋은 후보를 고르려고 해도 비동기 복제에서는 장애 직전에 전달하지 못한 값이 남아 있지 않을 수 있다.</p>
+<p>아니다. 복제 offset 순위에 따라 승격 요청 전송까지의 대기 시간이 결정되므로 offset이 큰 후보가 먼저 요청할 가능성이 높다. 해당 후보가 과반수 승인을 받지 못하면 다른 후보가 승격될 수 있다. 주 서버가 후보들의 실제 주문 데이터를 비교해서 승인하는 것은 아니다.</p>
+<p>승격 후보가 복제 스트림을 최근까지 처리했어도 장애 직전에 주 서버에서 변경한 값이 전달되지 않았을 수 있다.</p>
 </div></details>
 
 <details class="question"><summary>새 주 서버가 과반수 표를 받으면 재고도 과반수 Redis에 복사됐을까?</summary><div class="answer">
 
-<p>아니다. B가 재고 10개를 9개로 바꾸고 OK를 보냈지만 복제 서버 B′가 아직 10개를 가지고 있다면 B′가 정상적으로 승격한 뒤에도 9라는 값은 빠질 수 있다.</p>
-<p>새 주 서버 선거가 성공했다고 주문 기록의 복사가 모두 끝났다는 뜻은 아니다.</p>
+<p>아니다. B가 자신의 메모리에서 재고를 10개에서 9개로 변경하고 OK 응답을 보냈지만 해당 변경 명령을 B′에서 실행하지 못했다면 B′가 승격된 뒤에도 이전 값 10개가 그대로 반환될 수 있다.</p>
+<p>승격 승인 성공은 사용자 명령의 복제 완료를 보장하지 않는다.</p>
 </div></details>
 
 <details class="question"><summary>cluster-node-timeout을 짧게 설정하면 좋은가요?</summary><div class="answer">
 
-<ul class="study-points"><li>장애를 더 일찍 의심할 수 있지만 평소의 잠깐 느린 응답도 장애라고 잘못 판단할 수 있다. </li><li>통신량도 늘 수 있다. </li><li>네트워크 왕복 지연이나 Redis가 오래 걸리는 명령을 실행할 때, CPU를 못 쓰고 기다릴 때의 실제 지연 시간을 보고 정한다.</li></ul>
-<p>서비스가 돌아올 때까지 걸리는 전체 시간에는 선거, 새 담당 서버 정보 전달, 앱에서 연결을 다시 맺는 시간도 포함된다. timeout으로 줄일 수 있는 시간과 다른 작업 시간을 나눠 측정하자.</p>
+<ul class="study-points"><li>장애 의심 상태를 더 일찍 설정할 수 있지만 일시적인 네트워크 지연이나 Redis 프로세스 실행 지연에도 PFAIL을 설정할 가능성이 높아진다.</li><li>통신량도 늘 수 있다. </li><li>평소의 PING·PONG 왕복 시간과 오래 실행되는 명령, fork 작업, CPU 실행 대기 때문에 발생하는 지연을 측정한 후 설정한다.</li></ul>
+<p>전체 서비스 복구 시간에는 장애 감지뿐 아니라 승격 승인 과정, 새 슬롯 담당 정보 전송, 앱의 슬롯 맵 갱신과 재연결에 걸리는 시간이 포함된다. 각 단계의 소요 시간을 나눠 측정한다.</p>
 </div></details>
 
 <details class="question"><summary>선거는 끝났는데 Spring 요청은 왜 실패할까요?</summary><div class="answer">
 
-<p>앱이 기억한 슬롯 담당 주소가 새 Redis 주소인지, 실제로 연결할 수 있는지 먼저 확인한다. 오래된 연결에서 오류를 기다리는 timeout이나 재시도에 오래 걸리지 않는지도 살펴본다.</p>
+<p>앱 메모리에 저장된 슬롯 담당 주소가 현재 주 서버의 주소와 일치하는지 확인한다. 해당 주소로 연결할 수 있는지와 이전 연결에서 timeout 또는 재시도 중인지도 살펴본다.</p>
 <p>앱이 여러 대라면 라이브러리 버전이나 설정이 서로 다를 수 있다. PING으로 연결을 확인한 뒤 실제 키의 GET과 SET이 성공하는지도 따로 확인한다.</p>
 </div></details>
 
 <details class="question"><summary>한 번의 장애 전환 실습에서 데이터가 안 사라졌다면 안전한가요?</summary><div class="answer">
 
-<ul class="study-points"><li>해당 실험에서는 값이 빠지지 않았다는 뜻이다. </li><li>예를 들어 1번부터 10번 쓰기까지 성공 응답을 받았으면 승격한 Redis에서도 10번까지 있는지 비교한다. </li><li>복제 서버가 늦어지는 경우와 네트워크 연결이 끊기는 경우도 따로 시험한다.</li></ul>
+<ul class="study-points"><li>해당 실험의 조건에서는 데이터 손실이 발생하지 않았다는 뜻이다.</li><li>실습에서 1번부터 10번까지의 쓰기 명령마다 성공 응답을 받은 기록을 남기고, 승격한 Redis에서 모든 키의 실제 저장값과 비교한다.</li><li>주 서버의 변경 명령이 복제 서버에 아직 전달되지 않았거나 복제 서버가 실행하지 못한 상태에서 연결이 끊기는 경우도 별도로 시험한다.</li></ul>
 <p>몇 차례 시험을 통과했더라도 비동기 복제에서 데이터 손실이 가능하다는 사실은 바뀌지 않는다. 결제나 재고처럼 반드시 필요한 업무 기록을 어느 저장소에 남길지 따로 결정해야 한다.</p>
 </div></details>
 
 <details class="redis-topic"><summary><h2 id="section-15">정리와 참고 자료</h2>
-</summary><div class="redis-topic-body"><ul class="study-points"><li>A만 B에 연락 못 하면 PFAIL이다. </li><li>주 서버 과반수가 B의 장애를 최근에 보고하면 FAIL로 판정할 수 있다. </li><li>B′가 새 선거에서 과반수 표를 받으면 슬롯 담당자가 바뀐다. </li><li>epoch로 예전 선거와 새 선거, 예전 슬롯 정보와 새 정보를 구분한다. </li><li>앱이 새 서버에서 정상적으로 요청을 처리하는지와 장애 전 성공한 주문 데이터가 남았는지까지 별도로 확인하자.</li></ul>
+</summary><div class="redis-topic-body"><ul class="study-points"><li>A가 B의 PING 응답을 제한 시간 내에 받지 못하면 자신의 구성 정보에 B를 PFAIL로 표시할 수 있다.</li><li>슬롯 담당 주 서버 과반수에서 유효한 B 장애 보고를 수신하면 B를 FAIL로 판정할 수 있다.</li><li>복제 서버 B′가 승격 선거에서 과반수 승인 응답을 받으면 새 주 서버로 변경되고 B가 담당했던 슬롯의 담당 정보를 전송한다.</li><li>currentEpoch로 선거 회차를 구분하고 configEpoch로 동일 슬롯에 대한 담당 정보 버전을 비교한다.</li><li>앱이 새 Redis에 읽기와 쓰기 명령을 성공적으로 실행하는지와 장애 전 성공 응답한 주문 데이터가 새 주 서버에 보관되어 있는지 별도로 확인한다.</li></ul>
 <ul>
 <li><a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">공식 Redis Cluster 명세</a>: 상태 확인 메시지, 장애 판단, 구성 번호와 replica 선거 설명.</li>
 <li>제공 원문의 18장 내용을 바탕으로 장애 의심부터 승격 및 네트워크 단절 사례까지 정리했다.</li>

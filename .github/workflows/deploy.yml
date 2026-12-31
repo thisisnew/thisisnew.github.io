@@ -122,7 +122,6 @@ jobs:
           python3 tools/check_build.py
           (cd _site && node ../tools/check_categories.cjs)
           (cd _site && node ../tools/check_theme.cjs)
-          node tools/check_study_visuals.cjs
       - name: Upload MySQL verification evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -134,8 +133,6 @@ jobs:
             mysql-screenshots/
             learning/jvm-browser-checks.json
             /tmp/jvm-*.png
-            study-visual-checks.json
-            study-visual-screenshots/
             learning/redis/browser-checks.json
             /tmp/redis-*.png
       - name: MySQL logs on failure
@@ -165,9 +162,40 @@ jobs:
           path: |
             learning/redis/sentinel-checks.json
             learning/redis/cluster-checks.json
+  verify-study-visuals:
+    # Layout checks are independent of database integration tests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        run: |
+          npm install --no-save playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Build and verify every article diagram on desktop and phone
+        run: |
+          python3 tools/build_site.py
+          python3 tools/check_build.py
+          node tools/check_study_visuals.cjs
+      - name: Upload layout verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: study-visual-verification
+          path: |
+            study-visual-checks.json
+            study-visual-screenshots/
   deploy:
     if: github.event_name != 'pull_request'
-    needs: [verify, verify-mysql, verify-redis-sentinel]
+    needs: [verify, verify-mysql, verify-redis-sentinel, verify-study-visuals]
     permissions:
       contents: read
       pages: write
