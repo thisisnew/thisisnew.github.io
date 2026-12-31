@@ -50,3 +50,33 @@ body[data-series="kafka"] > main .kafka-course-lesson table{overflow-x:auto;max-
   body[data-series="kafka"] > main .kafka-course-diagram .kafka-flow{grid-template-columns:minmax(0,1fr);gap:10px}
   body[data-series="kafka"] > main .kafka-flow > li{font-size:15px!important}
 }
+
+/* A short first reading, with optional examples and references. */
+body[data-series="kafka"] > main .kafka-course-lesson > h2{
+  margin:40px 0 12px!important;font-size:clamp(21px,3.2vw,24px)!important;
+}
+body[data-series="kafka"] > main .kafka-course-lesson > p{
+  margin:0 0 1em;line-height:1.8!important;
+}
+body[data-series="kafka"] > main .kafka-course-lesson > .kafka-intro{
+  margin-bottom:14px;
+}
+body[data-series="kafka"] > main .kafka-course-lesson > .kafka-course-links{
+  font-size:14px!important;margin:0 0 12px!important;padding:0;
+}
+body[data-series="kafka"] > main .kafka-course-lesson > .study-summary{
+  background:none!important;border-radius:0!important;padding:8px 14px!important;
+}
+body[data-series="kafka"] > main .kafka-course-lesson > figure{
+  margin:18px 0 24px!important;padding:14px!important;
+}
+body[data-series="kafka"] > main .kafka-optional > .kafka-course-lab{
+  margin:4px 0 12px!important;
+}
+body[data-series="kafka"] > main .kafka-course-lesson > .kafka-course-check{
+  margin-top:26px!important;
+}
+@media(max-width:600px){
+  body[data-series="kafka"] > main .kafka-course-lesson > h2{margin-top:34px!important}
+  body[data-series="kafka"] > main .kafka-course-lesson > figure{padding:12px!important}
+}
