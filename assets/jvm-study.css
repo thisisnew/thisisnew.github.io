@@ -1,3 +1,22 @@
 /* 연재 글과 학습 지도의 바탕 스타일. 화면은 post-common.css가 맡는다. */
 article,header,aside,nav,footer{min-width:0;overflow-wrap:anywhere}
 article img{max-width:100%}
+
+/* JVM: show the example, then the steps; keep the reference material secondary. */
+body[data-series="jvm"]>main .beginner>h3{
+  margin:30px 0 10px!important;font-size:clamp(19px,2.8vw,22px)!important;
+}
+body[data-series="jvm"]>main .beginner>p{margin:0 0 1em;line-height:1.8!important}
+body[data-series="jvm"]>main .beginner>.study-summary{
+  background:none!important;border-radius:0!important;padding:8px 14px!important;
+}
+body[data-series="jvm"]>main .beginner>figure{
+  margin:18px 0 24px!important;padding:14px!important;
+}
+body[data-series="jvm"]>main .beginner>.lesson-end{
+  background:none!important;border-radius:0!important;padding:8px 0!important;
+}
+body[data-series="jvm"]>main .beginner>.try-it{margin-top:24px!important}
+@media(max-width:600px){
+  body[data-series="jvm"]>main .beginner>figure{padding:12px!important}
+}

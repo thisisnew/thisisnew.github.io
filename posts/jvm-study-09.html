@@ -1,28 +1,22 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="정적 필드가 준비 단계에서 기본값을 받은 뒤 초기화 코드가 어떤 순서로 실행되는지 확인합니다."><title>JVM 09 · 클래스 초기화: static 필드의 기본값과 실행 순서 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-09.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/study-visual.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 09 / 16 · 초기화 순서 · Java 21</p><h1>클래스 초기화: static 필드의 기본값과 실행 순서</h1><p class="lead">Java에서 static 필드는 장바구니 객체마다 따로 만드는 변수가 아니라 클래스 자체에 속하는 변수입니다. JVM은 클래스를 처음 사용하기 전에 그 변수들을 저장할 공간과 기본값을 먼저 준비합니다. 정수인 int 필드의 기본값은 0입니다.</p><p>이 첫 준비 단계와 소스에 작성한 대입문이나 static 초기화 블록이 실제로 실행되는 초기화 단계는 서로 다릅니다. 따라서 어떤 static 변수의 값을 다른 변수를 만드는 도중에 읽으면 아직 0인 값을 얻을 수도 있습니다. 아래 예의 실행 순서를 따라가 봅시다.</p></header><article><section class="walk beginner"><pre><code>static int first = readSecond();
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="정적 필드가 준비 단계에서 기본값을 받은 뒤 초기화 코드가 어떤 순서로 실행되는지 확인합니다."><title>JVM 09 · 클래스 초기화: static 필드의 기본값과 실행 순서 | thisisnew</title><link rel="canonical" href="https://thisisnew.github.io/posts/jvm-study-09.html"><link rel="stylesheet" href="/assets/pixel-quest.css"><script src="/assets/series-category.js" defer></script><link rel="stylesheet" href="/assets/jvm-study.css"><link rel="stylesheet" href="/assets/study-visual.css"></head><body><main><a href="/">← 전체 글</a> · <a href="/posts/jvm-study-00.html">JVM 학습 지도</a><header><p class="meta">JVM 09 / 16 · 초기화 순서 · Java 21</p><h1>클래스 초기화: static 필드의 기본값과 실행 순서</h1><p class="lead">Java에서 static 필드는 장바구니 객체마다 따로 만드는 변수가 아니라 클래스 자체에 속하는 변수입니다. JVM은 클래스를 처음 사용하기 전에 그 변수들을 저장할 공간과 기본값을 먼저 준비합니다. 정수인 int 필드의 기본값은 0입니다.</p><p>이 첫 준비 단계와 소스에 작성한 대입문이나 static 초기화 블록이 실제로 실행되는 초기화 단계는 서로 다릅니다. 따라서 어떤 static 변수의 값을 다른 변수를 만드는 도중에 읽으면 아직 0인 값을 얻을 수도 있습니다. 아래 예의 실행 순서를 따라가 봅시다.</p></header><article><section class="walk beginner"><p><code>second</code>에 42를 저장하는 코드가 있는데 <code>first</code>를 출력하면 0이 나온다. 왜 0일까?</p><pre><code>static int first = readSecond();
 static int second = 42;
 
 static int readSecond() {
     return second;
-}</code></pre><p>first와 second는 객체가 아닌 클래스에 속한 정적 정수 변수입니다. readSecond는 호출 시점의 second 값을 반환합니다.</p><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>static 필드는 초기화 코드 전 기본값을 갖는다.</li><li>초기화 문장은 선언 순서대로 실행된다.</li><li>실패한 초기화는 같은 클래스 정의에서 자동 반복되지 않는다.</li></ul></div>
-<figure class="study-visual sv-timeline sv-long"><figcaption>static first가 0이 되는 과정을 따라가기</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">초기값 준비</span><span class="sv-node-detail">first=0, second=0</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">readSecond 호출</span><span class="sv-node-detail">아직 42를 저장하기 전이라 0 반환</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">first 대입</span><span class="sv-node-detail">first=0</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">second 대입</span><span class="sv-node-detail">second=42, first는 0 유지</span></div></div><p class="sv-takeaway">정수 값을 한 번 복사한 것이므로 second가 달라져도 first가 자동 갱신되지 않는다.</p></figure>
-<h3><span class="seq">1</span> 초기화 전 필드의 기본값</h3>
-<p>초기화 코드를 실행하기 전에 JVM은 정적 필드를 위한 공간을 준비합니다. 이 예에서는 필드 2개가 정수의 기본값인 0입니다.</p>
-<h3><span class="seq">2</span> first 초기화</h3>
-<pre><code>static int first = readSecond();</code></pre>
-<p>first의 초기값을 구하는 메서드가 먼저 실행됩니다. 아직 second에 42를 저장하지 않았으므로 readSecond는 0을 반환합니다. first에 0이 저장됩니다.</p>
-<h3><span class="seq">3</span> second 초기화</h3>
+}</code></pre><h3><span class="seq">1</span> 코드를 실행하기 전에 변수에는 무엇이 들어 있을까?</h3><p><code>static</code> 변수는 객체마다 따로 만들지 않고 클래스에 속한다. JVM은 클래스 초기화 코드를 실행하기 전에 변수의 공간을 준비한다. 정수(<code>int</code>)인 <code>first</code>와 <code>second</code>에 기본값 0이 들어간다.</p><h3><span class="seq">2</span> first는 언제 0을 읽을까?</h3><p>JVM은 위에서부터 초기화 코드를 실행한다. 첫 줄의 <code>readSecond()</code>가 현재 <code>second</code>의 값 0을 읽어 반환한다. 그래서 <code>first</code>에 0이 저장된다.</p><figure class="study-visual sv-timeline sv-long"><figcaption>static first가 0이 되는 과정을 따라가기</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">초기값 준비</span><span class="sv-node-detail">first=0, second=0</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">readSecond 호출</span><span class="sv-node-detail">아직 42를 저장하기 전이라 0 반환</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">first 대입</span><span class="sv-node-detail">first=0</span></div><div class="sv-edge"><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">second 대입</span><span class="sv-node-detail">second=42, first는 0 유지</span></div></div><p class="sv-takeaway">최종 값: first=0, second=42. first에는 먼저 읽은 값 0이 남아 있다.</p></figure>
+<h3><span class="seq">3</span> second가 42로 바뀌면 first도 바뀔까?</h3><p>다음 줄에서 <code>second</code>에 42를 넣는다. 하지만 <code>first</code>는 이미 읽은 정수 값 0을 저장한 변수다. 다시 계산하는 코드가 없으므로 마지막에는 <code>first=0, second=42</code>가 된다.</p><div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">기억할 것</p><ul><li>일반 static int는 먼저 0을 저장하고 초기화 코드를 선언 순서로 실행한다.</li><li>초기화가 실패하면 같은 클래스 정의에서 자동 재시도하지 않는다.</li></ul></div><details class="jvm-optional"><summary>단계별 코드 다시 보기</summary><pre><code>static int first = readSecond();</code></pre>
 <pre><code>static int second = 42;</code></pre>
-<p>다음 초기화 문장이 second에 42를 저장합니다. first를 다시 계산하는 코드는 없으므로 first=0, second=42입니다.</p><p class="lesson-end">first는 second를 계속 바라보는 수식이 아닙니다. 처음 읽었던 값을 정수 변수에 한 번 대입했으므로 second를 변경해도 first가 자동으로 바뀌지 않습니다.</p><section class="try-it"><h3>second = 42가 있는 선언을 첫 줄로 올리면 first에는 무엇이 들어갈까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>42</summary><p><strong>정답: </strong>이번에는 42를 넣은 다음에 읽습니다. 그래서 읽어서 복사한 값도 42입니다.</p></details><details name="choice" class="choice"><summary>0</summary><p><strong>설명: </strong>처음 기본값은 0이지만 readSecond를 호출할 때는 이미 second에 42가 들어갔습니다.</p></details></section><a class="continue" href="jvm-study-10.html">다음 글 · 자바 객체와 참조 전달: 필드 변경과 변수 재대입 →</a></section><details class="extension"><summary>실습 및 추가 설명 (09편)</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><section class="walk"><h2 id="section-2">정적 필드 준비와 초기화</h2><pre><code>static int first = readSecond();
+</details><section class="try-it"><h3>second = 42가 있는 선언을 첫 줄로 올리면 first에는 무엇이 들어갈까요?</h3><p>답을 고르면 이유를 볼 수 있습니다.</p><details name="choice" class="choice"><summary>42</summary><p><strong>정답: </strong>이번에는 42를 넣은 다음에 읽습니다. 그래서 읽어서 복사한 값도 42입니다.</p></details><details name="choice" class="choice"><summary>0</summary><p><strong>설명: </strong>처음 기본값은 0이지만 readSecond를 호출할 때는 이미 second에 42가 들어갔습니다.</p></details></section><a class="continue" href="jvm-study-10.html">다음 글 · 자바 객체와 참조 전달: 필드 변경과 변수 재대입 →</a></section><details class="extension"><summary>실습 및 추가 설명 (09편)</summary><p class="shortcuts"><a href="#section-4">실습 코드</a> · <a href="#section-11">심화 실습</a> · <a href="#section-12">면접 문답</a></p><details class="topic jvm-optional"><summary>예시로 한 번 더 살펴보기</summary><section class="walk"><h2 id="section-2">정적 필드 준비와 초기화</h2><pre><code>static int first = readSecond();
 static int second = 42;
 
 static int readSecond() {
     return second;
 }</code></pre>
-<ul class="study-points"><li>일반적인 정적 int 필드는 준비 단계에서 기본값 0을 받습니다. </li><li>이후 클래스 초기화가 시작되면 위에서부터 대입 코드를 실행합니다. </li><li>메서드 본문은 호출하는 순간에 실행되므로 아래에 선언되어 있어도 첫 줄에서 second를 읽습니다.</li></ul>
+<p>이 표는 위 코드가 실행되는 각 순간의 변수 값을 비교한다. 메서드 본문은 선언 위치가 아니라 호출 시점에 실행된다.</p>
 <h3>한 줄이 끝날 때마다 값 2개를 적어 보면</h3>
 <table class="steps"><thead><tr><th>시점</th><th>first</th><th>second</th></tr></thead><tbody><tr><td>준비가 끝난 직후</td><td>0</td><td>0</td></tr><tr><td>readSecond()가 0을 반환해 first에 저장</td><td>0</td><td>0</td></tr><tr><td>second = 42 실행 직후</td><td>0</td><td>42</td></tr></tbody></table>
-<ul class="study-points"><li>여기서 <code>first = second;</code>라고 직접 쓰면 어떨까요? </li><li>뒤에 선언한 같은 클래스의 필드를 이렇게 단순 이름으로 참조하면 컴파일 단계에서 <code>illegal forward reference</code> 오류가 납니다. </li><li>그래서 예제는 메서드를 거쳐 읽습니다.</li></ul><details class="check"><summary>필드 2개의 선언 순서를 바꾸면?</summary><p>second에 42를 넣은 뒤 readSecond를 부르므로 둘 다 42입니다. 다른 스레드가 중간에 끼어들지 않아도 초기화 코드의 순서만으로 결과가 달라집니다.</p></details></section><h2 id="practice">실습: 초기화 순서와 실패</h2><details class="topic" id="section-4"><summary>static의 순서를 보여 주는 예제</summary><section>
+<p><code>first = second;</code>처럼 뒤에 선언된 필드를 단순 이름으로 직접 읽으면 컴파일 오류(illegal forward reference)가 발생한다. 예제는 이 오류를 피하려고 <code>readSecond()</code>를 호출한다.</p><details class="check"><summary>필드 2개의 선언 순서를 바꾸면?</summary><p>second에 42를 넣은 뒤 readSecond를 부르므로 둘 다 42입니다. 다른 스레드가 중간에 끼어들지 않아도 초기화 코드의 순서만으로 결과가 달라집니다.</p></details></section></details><h2 id="practice">실습: 초기화 순서와 실패</h2><details class="topic" id="section-4"><summary>static의 순서를 보여 주는 예제</summary><section>
 <pre><code class="language-java">// file: Lesson09.java
 public class Lesson09 {
     static class Config {
@@ -55,11 +49,11 @@ java Lesson09
 javap -c -v -p 'Lesson09$Config'
 javap -c -p Lesson09
 </code></pre>
-<ul class="study-points"><li>논리적 출력은 7, <code>loaded without init request</code>, <code>Config init</code>, 0, 42, 8 순서입니다. <code>Class.forName(..., false, ...)</code>는 초기화를 요청하지 않습니다. </li><li>처음 <code>Config.first</code>를 읽을 때 초기화가 진행됩니다. </li><li>first의 계산 중에는 second의 명시적 대입이 아직 실행되지 않아 기본값 0을 읽습니다.</li></ul>
-<ul class="study-points"><li>이것은 초기화 순서의 효과입니다. </li><li>static int가 항상 0으로 유지된다는 뜻이 아닙니다. </li><li>각 초기화식과 static 블록은 언어 규칙의 순서에 따라 실행되고, 그 뒤 second는 42가 됩니다. </li><li>자기 초기화 과정에서 다른 필드를 읽는 복잡한 코드는 기본값 노출과 순환 의존을 만들기 쉽습니다.</li></ul>
+<ul class="study-points"><li>상수 <code>CONSTANT</code>의 값 7은 호출부에 들어갈 수 있다. <code>Class.forName(..., false, ...)</code>는 클래스를 찾되 초기화를 요청하지 않는다.</li><li><code>Config.first</code>를 처음 읽을 때 실제 초기화가 시작된다.</li></ul>
+<p>초기화식과 static 블록은 소스에 선언된 순서대로 실행된다. <code>first</code>가 뒤의 필드를 읽거나 서로 초기화하는 클래스가 상대를 읽는다면 의도하지 않은 기본값이 보일 수 있다.</p>
 </section></details><details class="topic" id="section-11"><summary>static 초기화 실패는 다음 호출에서 재시도될까</summary><section>
 <h3>두 번째 호출에서 오류 이름이 바뀌는 이유</h3>
-<ul class="study-points"><li>클래스 초기화는 요청마다 호출하는 일반 메서드가 아닙니다. </li><li>JVM은 클래스마다 초기화 상태를 관리합니다. </li><li>실패한 초기화는 해당 클래스 정의를 오류 상태로 남길 수 있으므로 외부 서비스가 잠시 복구되었다고 같은 정의의 static 초기화가 자동으로 다시 실행되는 것은 아닙니다.</li></ul>
+<p>JVM은 각 클래스 정의의 초기화 상태를 관리한다. 처음 실패하면 나중에 같은 클래스를 이용해도 초기화가 자동 재시도되지 않는다.</p>
 <pre><code class="language-java">// file: Deep09.java
 public class Deep09 {
     static class Config {
@@ -87,7 +81,7 @@ NoClassDefFoundError</code></pre><p>실행 명령은 <code>java Deep09</code>입
 <pre><code class="language-sh">javac --release 21 Deep09.java
 java Deep09
 </code></pre>
-<ul class="study-points"><li>출력은 <code>loading config</code>, <code>ExceptionInInitializerError</code>, <code>NoClassDefFoundError</code>입니다. </li><li>loading config가 한 번만 출력되는 점을 확인하세요. </li><li>이 코드는 차이를 관찰하려고 Error를 잡는 실습입니다. </li><li>운영 서비스에서 LinkageError를 잡고 정상 처리한 것처럼 요청을 계속 진행하라는 패턴이 아닙니다.</li></ul>
+<p><code>loading config</code>가 1번만 출력된다. 이 코드는 오류를 비교하기 위해 Error를 잡는다. 운영 코드에서 LinkageError를 무시하고 성공으로 처리하라는 뜻은 아니다.</p>
 <h3>상태가 바뀌는 과정을 읽기</h3>
 <table>
 <thead>
@@ -113,21 +107,21 @@ java Deep09
 <td>NoClassDefFoundError</td>
 </tr>
 </tbody></table>
-<ul class="study-points"><li>초기화에서 이미 Error 계열이 발생한 경우에는 모든 오류가 같은 방식으로 ExceptionInInitializerError에 포장된다고 일반화하면 안 됩니다. </li><li>여기서는 IllegalStateException이 발생하도록 고정했기 때문에 위 출력을 예상할 수 있습니다. </li><li>실제 운영에서는 마지막 에러 이름보다 <strong>처음 실패한 시점의 원인 체인</strong>을 보관해야 합니다.</li></ul>
+<p>이 예제는 IllegalStateException을 던지므로 처음에 ExceptionInInitializerError가 나온다. 초기화에서 처음부터 Error가 발생하면 다른 방식으로 전달될 수 있다. 장애 원인을 찾을 때는 첫 오류부터 기록한다.</p>
 <h3>클래스 초기화 과정의 락과 재고 변경을 보호하는 락은 다르다</h3>
-<ul class="study-points"><li>여러 요청이 동시에 첫 접근을 하면 초기화 중인 스레드 외의 스레드가 완료를 기다릴 수 있습니다. </li><li>static 초기화에서 네트워크 응답을 기다리면 요청 여러 개가 한 클래스의 준비에 묶입니다. </li><li>이 대기는 DB 락과 다른 종류이므로 DB 지표가 정상이어도 애플리케이션은 멈춘 것처럼 보일 수 있습니다.</li></ul>
-<ul class="study-points"><li>또한 초기화 완료 시 안전하게 보이는 상태와 이후 변경의 안전성은 다릅니다. <code>static final Map</code>에 최초 값을 담아 공개했다고 그 Map의 이후 put이 자동으로 스레드 안전해지지는 않습니다. </li><li>final은 참조 재대입을 제한하며 Map 내부 변경 규칙까지 대신하지 않습니다. </li><li>초기화 규약은 출발점의 게시를 다루고, 서비스 실행 중 변경은 별도 동기화가 필요합니다.</li></ul>
+<p>여러 요청이 클래스를 동시에 처음 사용하면 다른 스레드는 초기화가 끝날 때까지 기다릴 수 있다. static 초기화에서 네트워크 응답을 기다린다면 DB 락 지표가 정상이어도 여러 요청이 지연될 수 있다.</p>
+<p>초기화가 끝나면 다른 스레드도 준비된 값을 볼 수 있다. 하지만 <code>static final Map</code>의 이후 <code>put</code>까지 스레드 안전해지는 것은 아니다. 초기화 동기화와 Map 수정 동기화는 별도 문제다.</p>
 <h3>복구 가능한 작업은 복구 가능한 생명주기로</h3>
-<ul class="study-points"><li>영구 불변 설정의 오류라면 기동 실패로 명확히 드러내는 것이 타당할 수 있습니다. </li><li>일시적으로 실패할 수 있는 외부 조회는 별도 컴포넌트에서 다루는 편이 낫습니다. </li><li>준비 상태와 타임아웃, 재시도 방법을 명시하고 실패했을 때 돌려줄 응답도 정해 두세요.</li></ul>
-<ul class="study-points"><li>재시작으로 일시 복구되었다고 설계가 해결된 것은 아닙니다. </li><li>외부 시스템의 일시적인 실패 때문에 클래스 전체를 오랫동안 사용할 수 없게 만들지 마세요. </li><li>외부 작업과 클래스 초기화를 어떻게 나눌지 설계해야 합니다.</li></ul>
+<p>영구적으로 사용할 설정에 오류가 있다면 기동 실패로 알릴 수 있다. 일시적으로 실패할 수 있는 외부 조회는 별도 컴포넌트에서 타임아웃, 재시도, 준비 상태와 실패 응답을 관리한다.</p>
+<p>재시작으로 복구된 경우에도 최초 오류가 무엇이었는지 확인하고 외부 조회와 클래스 초기화를 분리할지 판단한다.</p>
 <details class="question"><summary>심화 면접. NoClassDefFoundError인데 JAR 안에 class가 있습니다. 무엇을 보겠습니까?</summary><div class="answer"><p><strong>답변:</strong> 의존 클래스 누락뿐 아니라 해당 클래스의 이전 초기화 실패를 확인하겠습니다. Could not initialize class 문구와 프로세스 시작 이후 최초 ExceptionInInitializerError 및 원인 예외를 찾겠습니다.</p><p><strong>원리:</strong> JVM은 실패한 초기화를 매 요청마다 재시도하지 않습니다. 같은 이름의 파일이 존재하는 것과 런타임 클래스 정의가 사용 가능한 상태인 것은 다릅니다.</p><p><strong>조치:</strong> 최초 원인을 고친 뒤 올바른 실행 생명주기로 재시작 또는 재배포하고 일시적 외부 장애를 static 초기화에 묶어 두었는지 검토하겠습니다.</p></div></details>
 
 <p>추가 근거: <a href="https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-5.html#jvms-5.5">JVMS 초기화 절차와 오류 상태</a>, <a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.4.2">JLS 상세 초기화 절차</a>.</p>
-</section></details><h2 id="case-study">클래스를 처음 초기화할 때 실패한 뒤 다시 사용하면</h2><figure class="study-visual sv-flow"><figcaption>클래스 초기화가 한번 실패하면?</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">첫 초기화</span><span class="sv-node-detail">static 코드 실행</span></div><div class="sv-edge"><span>예외 발생</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">초기화 실패</span><span class="sv-node-detail">클래스가 오류 상태가 된다</span></div><div class="sv-edge"><span>자동 초기화 재시도 안 함</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">다시 사용</span><span class="sv-node-detail">같은 정의의 클래스 사용에서 다시 실패할 수 있다</span></div></div><p class="sv-takeaway">클래스 초기화 안에 실패할 수 있는 외부 연결을 넣으면 자동 재시도와 복구가 어려워진다.</p></figure>
+</section></details><details class="topic jvm-optional"><summary>심화 사례: 클래스를 처음 초기화할 때 실패한 뒤 다시 사용하면</summary><h2 id="case-study">클래스를 처음 초기화할 때 실패한 뒤 다시 사용하면</h2><figure class="study-visual sv-flow"><figcaption>클래스 초기화가 한번 실패하면?</figcaption><div class="sv-flow"><div class="sv-node"><span class="sv-node-label">첫 초기화</span><span class="sv-node-detail">static 코드 실행</span></div><div class="sv-edge"><span>예외 발생</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">초기화 실패</span><span class="sv-node-detail">클래스가 오류 상태가 된다</span></div><div class="sv-edge"><span>자동 초기화 재시도 안 함</span><svg aria-hidden="true" focusable="false" viewbox="0 0 48 24"><path d="M2 12H41M34 5L42 12L34 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></div><div class="sv-node"><span class="sv-node-label">다시 사용</span><span class="sv-node-detail">같은 정의의 클래스 사용에서 다시 실패할 수 있다</span></div></div><p class="sv-takeaway">클래스 초기화 안에 실패할 수 있는 외부 연결을 넣으면 자동 재시도와 복구가 어려워진다.</p></figure>
 <p class="companion"><a href="#section-11">Deep09.java 코드 보기</a></p>
 <ul class="study-points"><li><code>Deep09</code>에서 loading config는 한 번만 찍힙니다. </li><li>처음 접근했을 때 초기화 코드에서 예외가 나고 호출자는 <code>ExceptionInInitializerError</code>를 받습니다. </li><li>JVM은 이 클래스의 초기화가 실패했다는 사실을 기록합니다.</li></ul>
 <ul class="study-points"><li>같은 실행에서 같은 클래스를 다시 쓰면 초기화 코드를 재시도하지 않고 <code>NoClassDefFoundError</code>가 납니다. </li><li>가장 최근 오류만 검색하면 클래스 파일을 찾느라 시간을 보내기 쉽습니다. </li><li>로그를 처음 실패한 시각까지 거슬러 올라가 첫 예외의 원인을 읽어 보세요.</li></ul>
-<details class="question"><summary>그런데 왜 CONSTANT를 읽을 때는 Config init이 안 찍힐까요?</summary><div class="answer"><ul class="study-points"><li>컴파일 시 값이 정해지는 상수 7이 호출부에 들어갔기 때문입니다. </li><li>Integer 타입인 BOXED는 이 규칙에 해당하지 않습니다. </li><li>새로 실행할 때 BOXED를 맨 먼저 읽도록 바꾸면 초기화 로그가 먼저 나옵니다.</li></ul></div></details>
+</details><details class="question"><summary>그런데 왜 CONSTANT를 읽을 때는 Config init이 안 찍힐까요?</summary><div class="answer"><ul class="study-points"><li>컴파일 시 값이 정해지는 상수 7이 호출부에 들어갔기 때문입니다. </li><li>Integer 타입인 BOXED는 이 규칙에 해당하지 않습니다. </li><li>새로 실행할 때 BOXED를 맨 먼저 읽도록 바꾸면 초기화 로그가 먼저 나옵니다.</li></ul></div></details>
 <h2 id="more">클래스 초기화 추가 설명</h2><details id="section-1"><summary>용어 풀이</summary>
 
 <table>
@@ -191,11 +185,11 @@ java Deep09
 <ul class="study-points"><li>컴파일 타임 상수의 사용은 호출자 코드에 값이 들어갈 수 있어 그 사용만으로 선언 클래스를 초기화하지 않습니다. </li><li>반대로 일반 static 필드의 읽기는 초기화 트리거가 됩니다. </li><li>필드를 실제로 선언한 타입과 소스에서 접근에 사용한 이름도 구분해야 합니다. </li><li>상위 클래스가 선언한 필드를 하위 이름으로 접근했다고 하위까지 반드시 초기화되는 것은 아닙니다.</li></ul>
 <p><a href="https://docs.oracle.com/javase/specs/jls/se21/html/jls-12.html#jls-12.4.1">근거: JLS §12.4.1</a></p>
 </section></details><details class="topic" id="section-6"><summary>ConstantValue 속성의 값이 반영되는 시점</summary><section>
-<ul class="study-points"><li>준비 단계에서 static 필드에는 기본값이 들어갑니다. </li><li>JVM 사양은 ConstantValue 속성이 붙은 static final 필드의 설정 시점을 초기화 절차에서 따로 규정합니다. </li><li>컴파일러가 상수를 호출자 코드에 직접 넣었다면 호출자가 필드를 읽는 명령 자체가 없을 수도 있습니다.</li></ul>
-<ul class="study-points"><li>클래스 초기화 메서드 <code>&lt;clinit&gt;</code>은 컴파일러가 필요한 static 초기화 동작을 모은 특수 메서드입니다. </li><li>모든 클래스에 의미 있는 <code>&lt;clinit&gt;</code>이 반드시 생기는 것은 아닙니다. </li><li>생성자 <code>&lt;init&gt;</code>는 객체 초기화와 연결되며 클래스 초기화와 다른 수명을 갖습니다.</li></ul>
+<p>일반 static 필드는 준비 단계에서 기본값을 얻는다. 클래스 파일의 ConstantValue 속성이 붙은 필드는 JVM 사양에서 별도로 정한 초기화 절차를 따른다. 상수를 사용하는 코드는 실행 시 필드를 읽지 않고 컴파일할 때 계산된 값을 사용할 수도 있다.</p>
+<p><code>&lt;clinit&gt;</code>은 클래스 초기화용 특수 메서드로, 필요한 static 초기화 동작을 담는다. 모든 클래스에 이 메서드가 만들어지는 것은 아니다. <code>&lt;init&gt;</code>은 생성자용 메서드로 객체를 초기화한다.</p>
 </section></details><details class="topic" id="section-7"><summary>초기화는 동시 실행과 실패 상태가 있다</summary><section>
-<ul class="study-points"><li>여러 스레드가 같은 클래스를 처음 사용해도 JVM은 클래스 초기화 절차를 동기화합니다. </li><li>한 스레드가 수행하는 동안 다른 스레드는 완료를 기다릴 수 있습니다. </li><li>이 때문에 static 초기화 안의 느린 네트워크 접근이 여러 요청을 동시에 막을 수 있습니다. </li><li>다른 클래스 초기화와 상호 대기하면 교착 위험도 생깁니다.</li></ul>
-<ul class="study-points"><li>초기화 코드가 실패하면 클래스는 오류 상태가 될 수 있습니다. </li><li>처음 사용할 때는 원인에 따라 <code>ExceptionInInitializerError</code> 등이 나타납니다. </li><li>이후 사용할 때는 <code>NoClassDefFoundError: Could not initialize class</code> 형태로 실패할 수 있습니다. </li><li>실패 후 요청마다 static 블록을 처음부터 재시도하는 모델이 아닙니다. </li><li>정상적으로 복구하려면 초기화 설계를 바꾸고 적절한 배포·재시작 등의 수명 관리가 필요합니다.</li></ul>
+<p>같은 클래스를 처음 사용하는 스레드가 여러 개라면 1개가 초기화하는 동안 다른 스레드는 기다릴 수 있다. 초기화 중 다른 클래스의 초기화가 필요하고 서로 상대의 완료를 기다리면 교착(서로 대기하는 상태)이 생길 수 있다.</p>
+<p>초기화 실패 후 같은 클래스 정의를 다시 쓰면 NoClassDefFoundError가 발생할 수 있다. 처음 발생한 예외를 찾아 원인을 고치고 재시작 또는 재배포로 확인한다.</p>
 </section></details><details class="topic" id="section-8"><summary>장애 사례: 라이브러리 상수만 바꿨는데 값이 옛날 그대로</summary><section>
 <ul class="study-points"><li>공통 라이브러리의 <code>public static final int MAX_BATCH = 100</code>을 200으로 바꾸고 라이브러리 JAR만 교체했다고 가정합니다. </li><li>호출자에 100이 컴파일되어 있으면 호출자 재컴파일 없이 200을 읽지 않을 수 있습니다. </li><li>이것은 JVM 캐시가 갱신되지 않은 문제와 다릅니다.</li></ul>
 <ul class="study-points"><li>javap로 호출자의 getstatic 여부와 값 적재 명령을 확인합니다. </li><li>운영 중 변경 가능한 정책값을 컴파일 타임 상수로 배포하는 것이 적절한지도 검토합니다. </li><li>설정 서버나 DB 조회를 쓰라는 무조건적 결론이 아니라, 변경 수명과 바이너리 호환성을 설계에 반영해야 한다는 뜻입니다.</li></ul>
@@ -207,10 +201,10 @@ java Deep09
 <details class="question"><summary>심화 Q. Class 객체를 얻었으면 그 클래스의 static 블록이 완료됐다고 볼 수 있나요?</summary><div class="answer"><p>볼 수 없습니다. 클래스 리터럴이나 초기화를 요청하지 않는 로딩으로 Class 객체를 얻을 수 있습니다. '타입을 나타내는 객체가 있다'와 '초기화가 끝났다'는 다른 상태입니다.</p><p>동적 등록 시스템에서는 타입 정보를 수집하는 단계와 실제 인스턴스 생성·초기화 단계를 구분하면 기동 비용과 실패 위치를 더 명확히 관리할 수 있습니다.</p></div></details>
 
 </section></details><details class="topic" id="section-10"><summary>static 필드가 0에서 선언한 값으로 바뀌는 시점</summary><section>
-<ul class="study-points"><li><code>static int value = 42;</code>에서 준비 단계의 기본값은 0입니다. </li><li>이후 초기화 절차에서 일반적인 static 초기화식과 static 블록이 소스에 선언된 순서대로 실행됩니다. </li><li>따라서 앞에 있는 초기화 코드가 뒤에 선언한 필드를 읽을 때 기본값을 관찰할 수 있습니다.</li></ul>
-<ul class="study-points"><li><code>static final</code> 중에서도 컴파일할 때 값이 결정되는 기본형 또는 String 상수는 특별한 규칙을 따릅니다. </li><li>클래스 파일의 ConstantValue 정보에 저장될 수 있으며 일반적인 static 필드 대입문과 초기화 순서를 똑같이 설명할 수 없습니다. </li><li>아래 비교 예제로 일반 필드와 컴파일 상수를 확인합니다.</li></ul>
+<p>일반 static 필드는 먼저 기본값을 받은 뒤 소스에 적힌 초기화식을 순서대로 실행한다.</p>
+<p>컴파일할 때 값이 정해지는 기본형 또는 String 타입의 static final 상수에는 별도 규칙이 있다. ConstantValue에 관한 설명은 위 항목에서 확인할 수 있다.</p>
 <h3>first가 0인 장면을 느리게 재생하기</h3>
-<p>예제 Config에는 <code>first = readSecond()</code>가 <code>second = 42</code>보다 먼저 있습니다. <code>readSecond()</code>를 호출하는 것 자체는 second의 초기화식을 앞으로 당겨 실행하지 않습니다.</p>
+<p>readSecond()는 호출 시 현재 second를 읽을 뿐, 뒤의 초기화 문장을 먼저 실행하지 않는다.</p>
 <table>
 <thead>
 <tr>
@@ -251,15 +245,15 @@ java Deep09
 <td>first가 자동 재계산되지는 않음</td>
 </tr>
 </tbody></table>
-<ul class="study-points"><li>first는 second와 실시간으로 연결된 수식 셀이 아닙니다. </li><li>초기화식이 실행된 그 순간의 값을 받아 저장한 변수입니다. </li><li>스프레드시트처럼 의존 값 변경에 따라 자동 갱신된다고 생각하면 42를 예상하게 됩니다. </li><li>Java의 대입은 일반적으로 그 시점에 평가한 값을 저장하는 동작입니다.</li></ul>
+<p>대입은 실행하는 순간의 값을 변수에 저장하는 동작이다. 표의 마지막 줄처럼 second가 42가 되어도 first는 다시 대입하지 않는 한 0이다.</p>
 <h3>상수 읽기가 초기화를 일으키지 않는 이유</h3>
-<p>컴파일 상수인 필드를 사용하는 호출자에는 값 자체가 들어갈 수 있습니다. 그러면 실행 시 선언 클래스를 읽어 값을 얻는 명령이 필요하지 않을 수 있습니다.</p>
-<p>반면 Integer 객체를 담은 static final 필드는 참조형이므로 이 예제에서 말하는 컴파일 상수 변수와 다릅니다. final은 한 번 대입된 참조를 바꾸지 못하게 한다는 뜻이지, 언제나 값을 호출자 코드에 복사한다는 뜻이 아닙니다.</p>
-<p>이 차이는 라이브러리 배포에서 실제 문제가 됩니다. 상수 값을 7에서 8로 바꾸고 라이브러리만 교체해도, 예전 7을 포함해 컴파일된 호출자는 계속 7을 사용할 수 있습니다.</p>
-<p>호출자의 javap 출력에 상수 적재 명령이 있는지, 필드 읽기 명령이 있는지 비교하면 원인을 설명할 수 있습니다. 소스 파일을 2개로 나누고 호출자를 재컴파일하는 경우와 하지 않는 경우를 비교하는 것이 좋은 후속 실습입니다.</p>
+<p>컴파일 상수의 값은 호출자 클래스 파일에 들어갈 수 있다. 그러면 실행할 때 해당 필드 값을 읽기 위해 선언 클래스를 초기화할 필요가 없다.</p>
+<p><code>static final Integer</code>는 참조형이라 이 상수 변수 규칙에 해당하지 않는다. final이라고 항상 값이 호출자 코드에 복사되는 것은 아니다.</p>
+<p>라이브러리의 상수를 7에서 8로 바꿔도 이전에 컴파일한 호출자는 계속 7을 사용할 수 있다.</p>
+<p>호출자와 라이브러리를 별도 파일로 컴파일한 뒤 라이브러리만 교체해 보자. 호출자의 javap 출력에 상수를 직접 적재하는 명령이 있는지, 필드를 읽는 명령이 있는지 비교한다.</p>
 <h3>초기화의 동기화는 언제까지 보호할까</h3>
-<ul class="study-points"><li>여러 스레드가 같은 클래스를 초기화하려고 하면 JVM은 정해진 초기화 상태와 동기화 절차를 사용합니다. </li><li>이는 초기화 코드가 중복으로 마구 실행되지 않고 완료 상태를 적절하게 관찰하도록 하는 장치입니다. </li><li>그러나 초기화가 끝난 뒤 여러 스레드가 그 클래스의 가변 컬렉션을 수정하는 동작까지 자동으로 직렬화하지는 않습니다.</li></ul>
-<ul class="study-points"><li>또한 초기화 코드 안에서 외부 자원을 기다리거나 서로 다른 클래스의 초기화를 순환적으로 요구하면 복잡한 대기 문제가 생길 수 있습니다. </li><li>static 초기화에는 실패할 수 있는 외부 업무를 과도하게 넣지 않는 편이 좋습니다. </li><li>실패를 처리하고 재시도해야 하는 작업이라면 언제 시작하고 끝낼지 명시적으로 설계하세요. </li><li>그래야 동작을 이해하고 장애를 진단하기 쉽습니다.</li></ul>
+<p>클래스 초기화 완료는 이후의 가변 컬렉션 변경까지 보호하지 않는다. 여러 스레드가 컬렉션을 바꾼다면 별도의 동시성 제어가 필요하다.</p>
+<p>초기화 중에는 느린 외부 자원 접근이나 상호 의존을 피하는 편이 좋다. 실패 후 재시도가 필요한 업무는 초기화와 분리한다.</p>
 <details class="question"><summary>확인 문제. static 초기화가 한 번 실패하면 설정을 고친 다음 같은 클래스에 다시 접근하면 되나요?</summary><div class="answer"><p><strong>판단:</strong> 같은 클래스 정의의 초기화는 단순히 자동 재시도되지 않습니다. 초기화 실패로 잘못된 상태가 기록되면 이후 사용에서 NoClassDefFoundError가 발생할 수 있습니다.</p><ul class="study-points"><li><strong>조사:</strong> 처음의 예외가 무엇이었는지 확인해야 합니다. </li><li>초기화 코드가 던진 예외가 Error인지 등에 따라 처음 드러나는 오류 형태도 달라질 수 있으므로, 항상 ExceptionInInitializerError 하나로만 단정하지 않습니다. </li><li>원래 원인과 이후 오류를 시간순으로 연결하세요.</li></ul><ul class="study-points"><li><strong>꼬리질문:</strong> 프로세스 재시작 없이 해결할 수 있나요? </li><li>별도 로더로 새로운 클래스 정의를 만드는 설계는 있을 수 있지만 단순한 필드 재접근과 다릅니다. </li><li>보통은 원인을 수정한 뒤 정상적인 재시작·재배포 절차로 검증합니다.</li></ul></div></details>
 
 </section></details><h2 id="section-12">확인 문제</h2>
