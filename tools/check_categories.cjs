@@ -55,7 +55,7 @@ for(const width of [390,1440]){
 console.log('PASS: home shows topic cards, and topics, show-all, search and back/forward open and close the list');
 await p.goto('http://localhost:8123/?category=all');
 const groups=()=>p.locator('.post-group:visible').evaluateAll(gs=>gs.map(g=>g.id+':'+[...g.querySelectorAll('.post:not([hidden])')].length));
-for(const [cat,want] of [['all','experience:16,notes:188'],['douglas','experience:6'],['project','experience:6'],['suite','experience:3'],['inbound','experience:1'],['sre','notes:44']]){await p.click('[data-filter="'+cat+'"]');const got=(await groups()).join();if(got!==want)throw Error('group '+cat+' '+got)}
+for(const [cat,want] of [['all','experience:15,domain:1,notes:188'],['douglas','experience:6'],['project','experience:6'],['suite','experience:3'],['inbound','domain:1'],['sre','notes:44']]){await p.click('[data-filter="'+cat+'"]');const got=(await groups()).join();if(got!==want)throw Error('group '+cat+' '+got)}
 console.log('PASS: experience posts come before study notes and empty groups are hidden');
 console.log('PASS: system design archive, all map links, samples, keyboard and mobile width');
 for(const [series,slug,size,repo,word,hit,linked=size] of [['project','dougle-dev',6,'dougle','Haiku',2],['douglas','douglas-dev',6,'douglas-ai','토론하면 답이',2],['suite','suite-dev',3,'ai-suite','심볼릭',0,1],['inbound','inbound-domain',1,'','발주번호',0,0]]) // linked: 저장소 링크가 있어야 하는 앞쪽 글 수
