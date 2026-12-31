@@ -340,6 +340,24 @@ KKKyKKKKKKKyKKKK
 ................
 ................
 """,
+    'inventory': """
+................
+KKKKKKKKKKKKKKKK
+KnKKKKK..KKKKKnK
+KnKYyAK..KbBnKnK
+KnKYAAK..KBBnKnK
+KKKKKKKKKKKKKKKK
+KnnnnnnnnnnnnnnK
+KnKKKKKKKKK...nK
+KnKbBnKYyAK..KnK
+KnKBBnKYAAK...nK
+KKKKKKKKKKKKKKKK
+KnnnnnnnnnnnnnnK
+KnK..........KnK
+KKK..........KKK
+................
+................
+""",
 }
 
 # ---------------------------------------------------------------- 글자 로고(7×7)

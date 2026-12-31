@@ -92,7 +92,7 @@ python3 -m http.server 8000 -d _site
 
 ## 홈의 글 구분
 
-홈은 글을 DEV LOG, DOMAIN KNOWLEDGE, STUDY NOTES로 나누고 이 순서로 보여준다. `data-category="project"`(더글), `data-category="douglas"`(DOUGLAS), `data-category="suite"`(INBOUND-AI-SUITE) 카드는 `#experience`에, `data-category="inbound"`(입고 도메인) 카드는 `#domain`에, 나머지는 `#articles`에 둔다. 첫 화면에는 연재마다 앞 2편만 보이고 나머지는 사이드바의 연재 이름이나 "전체 글"로 연다. 새 DEV LOG나 DOMAIN KNOWLEDGE 주제를 만들면 `index.html`의 `experience`나 `domain` 목록과 사이드바 링크에 추가한다.
+홈은 글을 DEV LOG, DOMAIN KNOWLEDGE, STUDY NOTES로 나누고 이 순서로 보여준다. `data-category="project"`(더글), `data-category="douglas"`(DOUGLAS), `data-category="suite"`(INBOUND-AI-SUITE) 카드는 `#experience`에, `data-category="inbound"`(입고 도메인), `data-category="inventory"`(재고 도메인) 카드는 `#domain`에, 나머지는 `#articles`에 둔다. 첫 화면에는 연재마다 앞 2편만 보이고 나머지는 사이드바의 연재 이름이나 "전체 글"로 연다. 새 DEV LOG나 DOMAIN KNOWLEDGE 주제를 만들면 `index.html`의 `experience`나 `domain` 목록과 사이드바 링크에 추가한다.
 
 첫 화면에서는 STUDY NOTES를 주제 카드(`#topics`)로만 보여준다. 주제를 고르거나 검색하거나 전체 글을 누르면 글 목록을 펼친다. STUDY NOTES에 글을 추가하면 주제 카드의 편 수도 함께 고친다. 편 수가 실제 글 수와 다르면 `tools/check_categories.cjs`가 실패한다.
 

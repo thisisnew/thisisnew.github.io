@@ -177,7 +177,7 @@ footer{max-width:1240px;margin:auto;padding:24px 56px 40px;color:var(--soft);fon
   .sidebar nav{display:none;position:absolute;inset:56px 0 auto;grid-template-columns:1fr 1fr;gap:2px 8px;max-height:calc(100dvh - 56px);padding:12px 12px 20px;overflow-y:auto;background:var(--surface);border-bottom:1px solid var(--rule-strong);box-shadow:0 18px 30px -18px rgba(23,35,63,.45)}
   .menu-toggle[aria-expanded=true]~nav{display:grid}
   .sidebar nav a{min-height:44px;font-size:15px}
-  .sidebar nav a[data-category-link=suite],.sidebar nav a[data-category-link=inbound]{grid-column:1/-1}
+  .sidebar nav a[data-category-link=suite]{grid-column:1/-1}
   .sidebar nav .navgroup{grid-column:1/-1;margin-top:12px}
   .sidebar nav a[data-category-link=all]{grid-column:1/-1}
   .sidebar nav a[href="/about.html"]{grid-column:1/-1;margin-top:8px}

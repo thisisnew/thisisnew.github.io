@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prevent all 226 archive cards, article headings, and share metadata from diverging."""
+"""Prevent all 232 archive cards, article headings, and share metadata from diverging."""
 import collections
 import html
 import json
@@ -7,7 +7,7 @@ import re
 import sys
 from pathlib import Path
 
-COUNTS={'sre':44,'kafka':35,'redis':31,'system-design':26,'aws':23,'jvm':17,'mysql':12,'douglas':6,'project':6,'suite':3,'inbound':23}
+COUNTS={'sre':44,'kafka':35,'redis':31,'system-design':26,'aws':23,'jvm':17,'mysql':12,'douglas':6,'project':6,'suite':3,'inbound':23,'inventory':6}
 def plain(value):
     return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]*>', '', value))).strip()
 
@@ -32,7 +32,7 @@ def check_study_labels(root,built=False):
     expected={str(p.relative_to(root)) for p in (root/'posts').glob('*.html')}
     if set(cards)!=expected:errors.append(f'missing or extra archive cards: {sorted(expected.symmetric_difference(cards))}')
     if dict(categories)!=COUNTS:errors.append(f'category counts differ: {dict(categories)}')
-    if len(cards)!=226:errors.append(f'expected 226 articles, got {len(cards)}')
+    if len(cards)!=232:errors.append(f'expected 232 articles, got {len(cards)}')
     for path in sorted(expected&set(cards)):
         raw=(root/path).read_text(encoding='utf-8')
         card_title,card_desc=cards[path]

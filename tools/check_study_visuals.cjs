@@ -19,7 +19,7 @@ const server=http.createServer((req,res)=>{
  const origin='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const failures=[];const rows=[];let cursor=0;
- const sample=new Set(['redis-study-05.html','kafka-study-01.html','mysql-study-01.html','jvm-study-01.html','aws-study-01.html','sre-study-01.html','system-design-study-01.html','inbound-domain-01.html','dougle-dev-01.html','douglas-dev-01.html','suite-dev-01.html']);
+ const sample=new Set(['redis-study-05.html','kafka-study-01.html','mysql-study-01.html','jvm-study-01.html','aws-study-01.html','sre-study-01.html','system-design-study-01.html','inbound-domain-01.html','inventory-domain-01.html','dougle-dev-01.html','douglas-dev-01.html','suite-dev-01.html']);
  const screenshots=path.resolve(__dirname,'../study-visual-screenshots');fs.mkdirSync(screenshots,{recursive:true});
  async function worker(){
   const page=await browser.newPage({viewport:{width:1440,height:960}});
@@ -28,7 +28,7 @@ const server=http.createServer((req,res)=>{
    const file=pages[cursor++];let issues=[];
    try{
     await page.goto(origin+'/posts/'+file,{waitUntil:'domcontentloaded',timeout:30000});
-    const figures=page.locator('figure.study-visual');
+    const figures=page.locator('figure.study-visual,figure.ib-fig');
     const count=await figures.count();
     const summary=page.locator('.study-summary li');
     if(count<1||await summary.count()<2)throw Error('missing article diagram or bullet summary');
@@ -37,7 +37,7 @@ const server=http.createServer((req,res)=>{
     for(const width of [1440,390]){
      await page.setViewportSize({width,height:960});
      const result=await page.evaluate(()=>{
-      const targets=[...document.querySelectorAll('.study-visual,.study-visual .sv-node,.study-visual .sv-edge,.study-summary,.study-points')];
+      const targets=[...document.querySelectorAll('.study-visual,.ib-fig,.study-visual .sv-node,.study-visual .sv-edge,.study-summary,.study-points')];
       const issues=targets.filter(x=>x.getBoundingClientRect().width===0||x.scrollWidth>x.clientWidth+2).map(x=>({class:x.className,width:x.clientWidth,actual:x.scrollWidth,text:(x.textContent||'').trim().slice(0,80)}));
       const visuallyStyled=[...document.querySelectorAll('figure.study-visual')].every(x=>getComputedStyle(x).borderTopWidth!=='0px'&&getComputedStyle(x).paddingTop!=='0px');
       return {issues,visuallyStyled,overflow:document.documentElement.scrollWidth>innerWidth+2};
