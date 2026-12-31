@@ -6,9 +6,13 @@
 <a class="series-home" href="/?category=douglas#archive">DOUGLAS 개발기 · 전체 목록 →</a>
 <header><p class="meta">DOUGLAS 개발기 04 / 06</p><h1>작업 중 승인을 줄이고 시작 전에 확인하기</h1></header>
 <article>
-<ul class="study-points"><li>DOUGLAS를 만들면서 자주 바꾼 게 승인 절차였다. </li><li>AI가 작업할 때마다 ‘이대로 진행할까요?’라고 물으면 사용자가 화면 앞에서 계속 버튼을 눌러 줘야 한다. </li><li>반대로 한 번도 묻지 않으면 AI가 내 요청을 잘못 이해했더라도 그 상태로 작업을 끝낼 수 있다.</li></ul>
+<p>DOUGLAS를 만들면서 자주 바꾼 게 승인 절차였다. </p>
+<p>AI가 작업할 때마다 ‘이대로 진행할까요?’라고 물으면 사용자가 화면 앞에서 계속 버튼을 눌러 줘야 한다. </p>
+<p>반대로 한 번도 묻지 않으면 AI가 내 요청을 잘못 이해했더라도 그 상태로 작업을 끝낼 수 있다.</p>
 <div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>중간에 계속 확인하면 AI에 일을 맡겨 둘 수 없다.</li><li>처음부터 잘못 이해했거나 위험한 계획인지 시작 전에 확인한다.</li><li>코드 작업 후 커밋을 남겨 이전 변경 상태를 찾아볼 수 있다.</li></ul></div>
-<ul class="study-points"><li>처음에는 버튼을 누르는 게 귀찮아서 2월 28일에 <a href="https://github.com/thisisnew/douglas-ai/commit/c77965d">승인 단계를 거의 다 제거했다</a>. </li><li>3월 7일에는 <a href="https://github.com/thisisnew/douglas-ai/commit/0141ad4">계획 승인까지 없앴는데</a> 그날 바로 <a href="https://github.com/thisisnew/douglas-ai/commit/f68c411">다시 추가했다</a>. </li><li>AI가 잘못 세운 계획으로 코드를 전부 수정하고 나면 처음부터 다시 작업해야 할 수도 있기 때문이다.</li></ul>
+<p>처음에는 버튼을 누르는 게 귀찮아서 2월 28일에 <a href="https://github.com/thisisnew/douglas-ai/commit/c77965d">승인 단계를 거의 다 제거했다</a>. </p>
+<p>3월 7일에는 <a href="https://github.com/thisisnew/douglas-ai/commit/0141ad4">계획 승인까지 없앴는데</a> 그날 바로 <a href="https://github.com/thisisnew/douglas-ai/commit/f68c411">다시 추가했다</a>. </p>
+<p>AI가 잘못 세운 계획으로 코드를 전부 수정하고 나면 처음부터 다시 작업해야 할 수도 있기 때문이다.</p>
 <p>승인을 되살릴 때는 실행 계획을 세운 직후와 마지막 작업에 들어가기 직전, 이렇게 2번 물어보게 했다. 결과가 마음에 들지 않으면 이전 단계로 돌아가 다시 처리하는 기능도 넣었다.</p>
 <ul class="study-points"><li>작업 중에 ‘아, 그 방향 아니야’라고 말하면 AI가 진행 중인 일에 바로 반영하는 기능도 만들었다. </li><li>하지만 <a href="https://github.com/thisisnew/douglas-ai/commit/6c208c9">5일 만에 제거했다</a>. </li><li>계속 화면을 지켜봐야 한다면 AI에게 일을 맡겨 두고 다른 작업을 하기 어렵다. </li><li>중간에 방향을 바꾸기보다는 시작 전에 원하는 결과를 제대로 설명했을 때 결과가 좋았다. </li><li>이전 단계로 돌아가는 기능도 이때 같이 뺐다.</li></ul>
 <h2>작업을 시작하기 전에 요청과 계획을 확인한다</h2>
