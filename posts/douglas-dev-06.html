@@ -9,7 +9,12 @@
 <p>AI에게 코드 작성을 맡겨 사용할 만한 제품을 만드는 것까지는 가능했다. 그런데 DOUGLAS를 개발하면서 예상했던 동작과 다른 결과 때문에 답답한 일이 많아졌다.</p>
 <div class="study-summary" role="group" aria-label="이 글의 핵심 내용"><p class="study-summary-title">먼저 이해할 내용</p><ul><li>설명하지 않은 요구사항이 AI의 예상 밖 동작으로 이어질 수 있었다.</li><li>처음부터 한 앱에 너무 많은 기능을 담기보다 목적별 도구를 나눌 수 있었다.</li><li>Swift로 작성한 내부 구현은 작업 흐름 설명과 별도로 이해해야 했다.</li></ul></div>
 <figure class="study-visual sv-compare"><figcaption>같은 요청에도 AI가 매번 같은 답을 내는 것은 아니다</figcaption><div class="sv-compare"><div class="sv-node"><span class="sv-node-label">일반 프로그램</span><span class="sv-node-detail">같은 입력과 조건 → 자동화 테스트로 기대 동작 검사</span></div><div class="sv-node"><span class="sv-node-label">AI 답변</span><span class="sv-node-detail">같은 요청 → 문장이나 실행 선택이 달라질 수 있음</span></div><div class="sv-node"><span class="sv-node-label">현재 남은 과제</span><span class="sv-node-detail">어떤 결과를 합격·실패로 판정할지 기준 마련</span></div></div><p class="sv-takeaway">AI가 코드를 작성할 수 있어도 요구사항과 실제 동작을 검증하는 일은 남는다.</p></figure>
-<ul class="study-points"><li>AI에게 입력하는 지시문을 프롬프트라고 한다. </li><li>프롬프트의 문장을 조금만 바꿔도 이전과 다른 답변이 나왔다. </li><li>돌아보면 내가 당연하게 생각해서 설명하지 않은 요구사항이 많았다. </li><li>일반 프로그램의 코드를 수정하면 자동화 테스트로 예상한 동작을 하는지 검사할 수 있다. </li><li>하지만 AI의 답변은 같은 질문에도 매번 달라질 수 있다. </li><li>이런 경우 무엇을 기준으로 검사를 해야 하는지 아직 잘 모르겠다.</li></ul>
+<p>AI에게 입력하는 지시문을 프롬프트라고 한다. </p>
+<p>프롬프트의 문장을 조금만 바꿔도 이전과 다른 답변이 나왔다. </p>
+<p>돌아보면 내가 당연하게 생각해서 설명하지 않은 요구사항이 많았다. </p>
+<p>일반 프로그램의 코드를 수정하면 자동화 테스트로 예상한 동작을 하는지 검사할 수 있다. </p>
+<p>하지만 AI의 답변은 같은 질문에도 매번 달라질 수 있다. </p>
+<p>이런 경우 무엇을 기준으로 검사를 해야 하는지 아직 잘 모르겠다.</p>
 <p>답변을 기다리다가 내가 또 요청을 입력해서 작업이 꼬인 적도 있다. 이 문제는 AI가 아직 작업 중이라는 표시를 추가해 해결했다.</p>
 <ul class="study-points"><li>앱을 만든 뒤 누가 ‘그건 어떻게 작동해요?’라고 물으면 작업의 전체 순서는 설명할 수 있었다. </li><li>그러나 Swift로 구현한 코드 내부까지 자신 있게 설명하기는 어려웠다. </li><li>Mac에 설치해서 쓰는 앱이다 보니 다른 사람의 Mac에서도 작동하는지 알아보고 업데이트도 관리해야 했다. </li><li>다시 만든다면 내가 익숙한, 브라우저에서 사용하는 웹 서비스로 개발할 것 같다.</li></ul>
 <ul class="study-points"><li>처음부터 너무 많은 일을 한 앱에서 처리하게 만든 게 아쉽다. </li><li>목적이 분명한 도구를 몇 개 만들어 뒀다가 필요에 따라 <a href="https://github.com/thisisnew/douglas-ai">DOUGLAS</a>가 골라 실행하게 했으면 더 나았을 것 같다. </li><li>다른 팀에서 프로그램의 동작을 검사할 테스트 케이스를 만드는 데 시험 삼아 써 보기도 했는데, 나는 정작 앱을 고치는 데 시간을 써서 많이 활용하지 못했다.</li></ul>
