@@ -1,0 +1,192 @@
+name: Study examples and layout verification (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: study-verification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify all static pages and local links
+        run: |
+          python tools/verify_site.py
+          python scripts/check-aws.py
+          python scripts/check-redis.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            examples/kafka-lab/pom.xml
+            examples/redis-foundations/pom.xml
+      - name: Verify complete Redis Java examples and expansion progress
+        run: |
+          mvn -B -f examples/redis-foundations/pom.xml dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
+          python scripts/check-redis-foundations.py --java-home "$JAVA_HOME" --spring-classpath "$(cat examples/redis-foundations/target/classpath.txt)"
+          python scripts/check-redis-expansion.py
+      - name: Upload Redis Java execution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redis-java-verification
+          path: learning/redis/expansion-code-checks.json
+      - name: Verify JVM series links, content, and Java 21 examples
+        run: |
+          python scripts/check-jvm.py
+          python scripts/check-jvm-java.py
+          python scripts/check-jvm-deep.py
+          python scripts/check-jvm-diagnostics.py
+      - name: Upload JVM execution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-execution-verification
+          path: learning/jvm-*-checks.json
+      - name: Compile Java and Spring examples and test topology and offset boundaries
+        run: mvn -B -f examples/kafka-lab/pom.xml test
+      - name: Start Kafka 4.3.1 single-broker lab
+        run: docker run -d --name kafka-study -p 9092:9092 apache/kafka:4.3.1
+      - name: Wait for broker readiness
+        run: |
+          for attempt in $(seq 1 60); do
+            if docker exec kafka-study /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs kafka-study
+          exit 1
+      - name: Produce consume commit and clean up real lab data
+        run: mvn -B -f examples/kafka-lab/pom.xml exec:java -Dexec.mainClass=study.Lab
+      - name: Verify Spring publisher listener and manual acknowledgment against Kafka
+        run: mvn -B -f examples/kafka-lab/pom.xml test -Dkafka.it=true
+      - name: Broker logs on failure
+        if: failure()
+        run: docker logs kafka-study || true
+  verify-mysql:
+    # Playwright 1.51.1 supports Ubuntu 24.04, not the moving ubuntu-latest image.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install MySQL test client
+        run: pip install 'PyMySQL[rsa]==1.1.1'
+      - name: Start isolated MySQL 8.0.36 lab
+        run: docker run -d --name mysql-school -e MYSQL_ROOT_PASSWORD=LocalStudyOnly_83 -e MYSQL_ROOT_HOST=% -p 127.0.0.1:3307:3306 mysql:8.0.36
+      - name: Wait for MySQL
+        run: |
+          for attempt in $(seq 1 60); do
+            if docker exec -e MYSQL_PWD=LocalStudyOnly_83 mysql-school mysql -uroot -e 'SELECT 1'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs mysql-school
+          exit 1
+      - name: Verify published SQL, concurrency, restart, and restore
+        run: python tools/verify_mysql.py --database
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        run: |
+          npm install --no-save playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Verify desktop mobile search and expandable answers
+        run: |
+          node tools/check_mysql_browser.cjs
+          node tools/check_categories.cjs
+          node scripts/check-aws-browser.cjs
+          node scripts/check-jvm-browser.cjs
+          node scripts/check-redis-browser.cjs
+      - name: Verify the pages that will be published
+        run: |
+          python3 tools/build_site.py
+          python3 tools/check_build.py
+          (cd _site && node ../tools/check_categories.cjs)
+          (cd _site && node ../tools/check_theme.cjs)
+      - name: Upload MySQL verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysql-verification
+          path: |
+            learning/mysql-*-checks.json
+            learning/aws/*checks.json
+            mysql-screenshots/
+            learning/jvm-browser-checks.json
+            /tmp/jvm-*.png
+            learning/redis/browser-checks.json
+            /tmp/redis-*.png
+      - name: MySQL logs on failure
+        if: failure()
+        run: docker logs mysql-school || true
+  verify-redis-sentinel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build pinned Redis 7.2.5 local test binaries
+        run: |
+          git clone --depth 1 --branch 7.2.5 https://github.com/redis/redis.git "$RUNNER_TEMP/redis-sentinel-source"
+          make -C "$RUNNER_TEMP/redis-sentinel-source/src" -j4 MALLOC=libc BUILD_TLS=no redis-server redis-cli
+      - name: Verify Sentinel discovery automatic failover rejoin and discovery ACL
+        run: python scripts/check-redis-sentinel.py --bin-dir "$RUNNER_TEMP/redis-sentinel-source/src"
+      - name: Verify Cluster migration redirects TTL and coordinated manual failover
+        run: python scripts/check-redis-cluster.py --bin-dir "$RUNNER_TEMP/redis-sentinel-source/src"
+      - name: Upload Sentinel and Cluster integration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redis-sentinel-verification
+          path: |
+            learning/redis/sentinel-checks.json
+            learning/redis/cluster-checks.json
+  verify-study-visuals:
+    # Layout checks are independent of database integration tests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        run: |
+          npm install --no-save playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Build and verify every article diagram on desktop and phone
+        run: |
+          python3 tools/build_site.py
+          python3 tools/check_build.py
+          node tools/check_study_visuals.cjs
+      - name: Upload layout verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: study-visual-verification
+          path: |
+            study-visual-checks.json
+            study-visual-screenshots/
